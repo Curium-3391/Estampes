@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Estampes U0.5 host probe</title>
+<style>
+:root{color-scheme:light dark;font-family:system-ui,sans-serif}
+body{margin:12px;font-size:14px}
+button{font:inherit;padding:6px 12px;margin:2px}
+pre{white-space:pre-wrap;word-break:break-word;border:1px solid #8886;padding:8px;border-radius:6px;max-height:420px;overflow:auto}
+.ok{color:#0a7d2c}.bad{color:#b3261e}.note{opacity:.7}
+</style></head><body>
+<h3>Estampes U0.5 host probe</h3>
+<p class="note">Reads facts about this host's widget frame. Nothing here touches Estampes data. Press <b>Run all</b>, then <b>Copy results</b> and paste them into the record sheet.</p>
+<div><button id="run">Run all</button><button id="copy" disabled>Copy results</button><span id="status"></span></div>
+<pre id="out">(not run)</pre>
+<script>
+"use strict";
+const out=document.getElementById("out"),status=document.getElementById("status");
+const R={probe:"estampes-u0.5/2",startedAt:null,checks:{}};
+const nowMs=()=>performance.now();
+let rpcId=0;const pending=new Map();
+const notify=(method,params)=>window.parent.postMessage({jsonrpc:"2.0",method,params},"*");
+const request=(method,params,timeout=60000)=>new Promise((resolve,reject)=>{const id=++rpcId;pending.set(id,{resolve,reject});
+ window.parent.postMessage({jsonrpc:"2.0",id,method,params},"*");
+ setTimeout(()=>{if(pending.has(id)){pending.delete(id);reject(Error("Host timeout: "+method))}},timeout);});
+window.addEventListener("message",e=>{if(e.source!==window.parent)return;const m=e.data;if(m?.jsonrpc!=="2.0"||typeof m.id!=="number")return;
+ const p=pending.get(m.id);if(!p)return;pending.delete(m.id);m.error?p.reject(Error(m.error.message||JSON.stringify(m.error))):p.resolve(m.result);});
+const call=(name,args)=>request("tools/call",{name,arguments:args});
+const safe=async(name,fn)=>{try{R.checks[name]=await fn()}catch(err){R.checks[name]={error:String(err&&err.message||err)}}render()};
+const render=()=>{out.textContent=JSON.stringify(R,null,1)};
+
+// ---- nested frame variants ------------------------------------------------
+// The child reports its own facts through a MessageChannel port it is handed.
+const CHILD=`<!doctype html><meta charset=utf-8><script>
+addEventListener("message",e=>{const port=e.ports[0];if(!port)return;
+ const f={};
+ try{f.origin=String(self.origin)}catch(x){f.origin="error"}
+ for(const k of ["localStorage","sessionStorage"]){try{f[k]=typeof window[k]+":"+(window[k]?(window[k].setItem("p","1"),"works"):"none")}catch(x){f[k]="blocked:"+x.name}}
+ try{f.serviceWorker=("serviceWorker" in navigator)?(navigator.serviceWorker?"present":"null"):"absent"}catch(x){f.serviceWorker="blocked:"+x.name}
+ try{f.parentDocument=String(parent.document&&parent.document.title)}catch(x){f.parentDocument="blocked:"+x.name}
+ try{f.cookie=document.cookie===""?"empty":"readable"}catch(x){f.cookie="blocked:"+x.name}
+ fetch("https://example.com/",{mode:"no-cors"}).then(()=>{f.fetchNoCors="SENT (not blocked)";port.postMessage(f)},err=>{f.fetchNoCors="blocked:"+err.name;port.postMessage(f)});
+});
+<\/script>`;
+function nested(kind){return new Promise(resolve=>{
+ const fr=document.createElement("iframe");fr.style.cssText="width:1px;height:1px;border:0;position:absolute;left:-9999px";
+ const mc=new MessageChannel();const t=nowMs();let done=false;
+ const finish=v=>{if(done)return;done=true;fr.remove();resolve(v)};
+ mc.port1.onmessage=e=>finish({scriptRan:true,roundTripMs:Math.round(nowMs()-t),facts:e.data});
+ setTimeout(()=>finish({scriptRan:false,note:"no reply in 5 s: frame blocked, script blocked or channel failed"}),5000);
+ try{
+  if(kind==="srcdoc+sandbox"){fr.setAttribute("sandbox","allow-scripts");fr.srcdoc=CHILD}
+  else if(kind==="srcdoc-no-sandbox (security point)"){fr.srcdoc=CHILD}
+  else if(kind==="blob+sandbox"){fr.setAttribute("sandbox","allow-scripts");fr.src=URL.createObjectURL(new Blob([CHILD],{type:"text/html"}))}
+  else if(kind==="data+sandbox"){fr.setAttribute("sandbox","allow-scripts");fr.src="data:text/html;charset=utf-8,"+encodeURIComponent(CHILD)}
+  document.body.appendChild(fr);
+  fr.addEventListener("load",()=>fr.contentWindow.postMessage("hi","*",[mc.port2]));
+ }catch(err){finish({error:String(err)})}
+});}
+
+// ---- host CSP, read from a violation report -------------------------------
+function readCsp(){return new Promise(resolve=>{
+ const seen=[];const h=e=>seen.push({directive:e.violatedDirective,blocked:e.blockedURI,policy:(e.originalPolicy||"").slice(0,1200)});
+ document.addEventListener("securitypolicyviolation",h);
+ fetch("https://example.invalid/csp-probe",{mode:"no-cors"}).catch(()=>{});
+ setTimeout(()=>{document.removeEventListener("securitypolicyviolation",h);resolve(seen.slice(0,3))},800);
+});}
+
+// ---- bulk transfer: N sequential calls vs one call ------------------------
+async function bulk(){
+ const res={};
+ let t=nowMs();let bytes=0;
+ for(let i=0;i<14;i++){const r=await call("probe_chunk",{index:i,kb:93});bytes+=(r?.structuredContent?.data?.length||0)}
+ res.fourteenCalls={ms:Math.round(nowMs()-t),bytes};
+ for(const kb of [256,1300]){
+  t=nowMs();
+  try{const r=await call("probe_blob",{kb});res["oneCall_"+kb+"KB"]={ms:Math.round(nowMs()-t),bytes:(r?.structuredContent?.data?.length||0)}}
+  catch(err){res["oneCall_"+kb+"KB"]={error:String(err.message||err)}}
+ }
+ return res;
+}
+
+// Handshake on load (some hosts keep the frame hidden until it initializes) and report the height.
+const initP=request("ui/initialize",{appInfo:{name:"estampes-u05-probe",version:"2"},appCapabilities:{availableDisplayModes:["inline"]},protocolVersion:"2026-01-26"})
+ .then(init=>{notify("ui/notifications/initialized",{});const sz=()=>notify("ui/notifications/size-changed",{height:Math.ceil(document.documentElement.scrollHeight)+4});sz();new ResizeObserver(sz).observe(document.body);status.textContent=" handshake ok";return init});
+initP.catch(e=>{status.textContent=" handshake failed: "+e.message});
+async function runAll(){
+ document.getElementById("run").disabled=true;R.startedAt=new Date().toISOString();R.checks={};status.textContent=" running...";render();
+ await safe("widget",async()=>{const f={};f.origin=String(self.origin);f.ancestor=(location.ancestorOrigins&&location.ancestorOrigins[0])||"n/a";
+  try{localStorage.setItem("p","1");f.localStorage="works"}catch(x){f.localStorage="blocked:"+x.name}
+  f.userAgent=navigator.userAgent;f.touch=navigator.maxTouchPoints;f.screen=innerWidth+"x"+innerHeight+"@"+devicePixelRatio;
+  try{await fetch("https://example.com/",{mode:"no-cors"});f.widgetFetch="SENT (not blocked)"}catch(x){f.widgetFetch="blocked:"+x.name}
+  f.hasWindowOpenai=typeof window.openai;return f});
+ await safe("hostInit",async()=>{const init=await initP;return{hostInfo:init?.hostInfo,locale:init?.hostContext?.locale,platform:init?.hostContext?.platform,displayMode:init?.hostContext?.displayMode}});
+ await safe("hostCsp",readCsp);
+ for(const k of ["srcdoc+sandbox","srcdoc-no-sandbox (security point)","blob+sandbox","data+sandbox"])await safe("nested:"+k,()=>nested(k));
+ try{await call("probe_report",{result:Object.assign({partial:"before bulkTransfer"},R)})}catch(err){R.partialReport="failed: "+err.message}
+ await safe("bulkTransfer",bulk);
+ try{await call("probe_report",{result:R})}catch(err){R.reportToServer="failed: "+err.message}
+ render();status.textContent=" done";document.getElementById("run").disabled=false;document.getElementById("copy").disabled=false;
+}
+document.getElementById("run").onclick=runAll;
+document.getElementById("copy").onclick=async()=>{try{await navigator.clipboard.writeText(out.textContent);status.textContent=" copied"}catch(e){status.textContent=" copy blocked: select the text and copy it by hand"}};
+</script></body></html>
