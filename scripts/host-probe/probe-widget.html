@@ -38,15 +38,21 @@ addEventListener("message",e=>{const port=e.ports[0];if(!port)return;
  try{f.serviceWorker=("serviceWorker" in navigator)?(navigator.serviceWorker?"present":"null"):"absent"}catch(x){f.serviceWorker="blocked:"+x.name}
  try{f.parentDocument=String(parent.document&&parent.document.title)}catch(x){f.parentDocument="blocked:"+x.name}
  try{f.cookie=document.cookie===""?"empty":"readable"}catch(x){f.cookie="blocked:"+x.name}
- fetch("https://example.com/",{mode:"no-cors"}).then(()=>{f.fetchNoCors="SENT (not blocked)";port.postMessage(f)},err=>{f.fetchNoCors="blocked:"+err.name;port.postMessage(f)});
+ port.postMessage({facts:f});
+ fetch("https://example.com/",{mode:"no-cors"}).then(()=>port.postMessage({fetchNoCors:"SENT (not blocked)"}),err=>port.postMessage({fetchNoCors:"blocked:"+err.name}));
 });
 <\/script>`;
 function nested(kind){return new Promise(resolve=>{
  const fr=document.createElement("iframe");fr.style.cssText="width:1px;height:1px;border:0;position:absolute;left:-9999px";
  const mc=new MessageChannel();const t=nowMs();let done=false;
  const finish=v=>{if(done)return;done=true;fr.remove();resolve(v)};
- mc.port1.onmessage=e=>finish({scriptRan:true,roundTripMs:Math.round(nowMs()-t),facts:e.data});
- setTimeout(()=>finish({scriptRan:false,note:"no reply in 5 s: frame blocked, script blocked or channel failed"}),5000);
+ // Frame support is decided by the first message; the network check is reported separately and may be slow.
+ let first=null;
+ const done2=()=>{if(first){if(!first.facts.fetchNoCors)first.facts.fetchNoCors="no result within 5 s (not blocked, not confirmed sent)";finish(first)}};
+ mc.port1.onmessage=e=>{const d=e.data||{};
+  if(d.facts&&!first){first={scriptRan:true,roundTripMs:Math.round(nowMs()-t),facts:d.facts};setTimeout(done2,5000)}
+  else if(d.fetchNoCors&&first){first.facts.fetchNoCors=d.fetchNoCors;done2()}};
+ setTimeout(()=>{if(!first)finish({scriptRan:false,note:"no reply in 5 s: frame blocked, script blocked or channel failed"})},5000);
  try{
   if(kind==="srcdoc+sandbox"){fr.setAttribute("sandbox","allow-scripts");fr.srcdoc=CHILD}
   else if(kind==="srcdoc-no-sandbox (security point)"){fr.srcdoc=CHILD}
@@ -69,11 +75,11 @@ function readCsp(){return new Promise(resolve=>{
 async function bulk(){
  const res={};
  let t=nowMs();let bytes=0;
- for(let i=0;i<14;i++){const r=await call("probe_chunk",{index:i,kb:93});bytes+=(r?.structuredContent?.data?.length||0)}
+ for(let i=0;i<14;i++){const r=await call("probe_chunk",{index:i,kb:93});if(r?.isError)throw Error("tool error: "+JSON.stringify(r.content).slice(0,300));bytes+=(r?.structuredContent?.data?.length||0)}
  res.fourteenCalls={ms:Math.round(nowMs()-t),bytes};
  for(const kb of [256,1300]){
   t=nowMs();
-  try{const r=await call("probe_blob",{kb});res["oneCall_"+kb+"KB"]={ms:Math.round(nowMs()-t),bytes:(r?.structuredContent?.data?.length||0)}}
+  try{const r=await call("probe_blob",{kb});if(r?.isError)throw Error("tool error: "+JSON.stringify(r.content).slice(0,300));res["oneCall_"+kb+"KB"]={ms:Math.round(nowMs()-t),bytes:(r?.structuredContent?.data?.length||0)}}
   catch(err){res["oneCall_"+kb+"KB"]={error:String(err.message||err)}}
  }
  return res;
