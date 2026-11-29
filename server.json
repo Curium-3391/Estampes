@@ -1,0 +1,79 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.Curium-3391/estampes",
+  "title": "Estampes",
+  "description": "Shared image canvas: you and the AI draw, point and measure on the same picture. Self-hosted.",
+  "websiteUrl": "https://github.com/Curium-3391/Estampes",
+  "repository": {
+    "url": "https://github.com/Curium-3391/Estampes",
+    "source": "github"
+  },
+  "version": "0.20.1",
+  "packages": [
+    {
+      "registryType": "oci",
+      "identifier": "ghcr.io/curium-3391/estampes:0.20.1",
+      "transport": {
+        "type": "streamable-http",
+        "url": "http://localhost:{host_port}/mcp",
+        "headers": [
+          {
+            "name": "Authorization",
+            "description": "Bearer <access key>. The key is generated on first start and saved as /data/access-key (docker exec <container> cat /data/access-key); or set ESTAMPES_ACCESS_KEY yourself.",
+            "value": "Bearer {access_key}",
+            "isRequired": true,
+            "isSecret": true,
+            "variables": {
+              "access_key": {
+                "description": "The server's access key",
+                "isRequired": true,
+                "isSecret": true
+              }
+            }
+          }
+        ],
+        "variables": {
+          "host_port": {
+            "description": "Host port published for the container",
+            "default": "8787",
+            "isRequired": true
+          }
+        }
+      },
+      "runtimeArguments": [
+        {
+          "type": "named",
+          "name": "-p",
+          "description": "Publish the MCP port on this machine only",
+          "value": "127.0.0.1:{host_port}:8787",
+          "variables": {
+            "host_port": {
+              "description": "Host port",
+              "default": "8787",
+              "isRequired": true
+            }
+          }
+        },
+        {
+          "type": "named",
+          "name": "-v",
+          "description": "Persistent storage for canvases, images and the access key",
+          "value": "estampes-data:/data"
+        }
+      ],
+      "environmentVariables": [
+        {
+          "name": "ESTAMPES_ACCESS_KEY",
+          "description": "Optional fixed access key. Leave empty to have one generated and saved in /data/access-key.",
+          "isRequired": false,
+          "isSecret": true
+        },
+        {
+          "name": "PUBLIC_BASE_URL",
+          "description": "Public https origin used in download links (set it when the server is behind a proxy or tunnel).",
+          "isRequired": false
+        }
+      ]
+    }
+  ]
+}
