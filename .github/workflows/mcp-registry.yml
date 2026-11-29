@@ -1,0 +1,67 @@
+name: Publish to MCP Registry
+
+# Runs only after the "Docker image" workflow has published a stable v* release
+# image (that workflow already checks the tag against package.json and main).
+# Publishes server.json to the Official MCP Registry with GitHub OIDC; no
+# secret is stored. A pre-release tag (v1.2.3-rc.1) is never published.
+on:
+  workflow_run:
+    workflows: ["Docker image"]
+    types: [completed]
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      startsWith(github.event.workflow_run.head_branch, 'v') &&
+      !contains(github.event.workflow_run.head_branch, '-')
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write # GitHub OIDC login to the registry
+      contents: read
+    env:
+      MCP_PUBLISHER_VERSION: v1.8.1
+      TAG: ${{ github.event.workflow_run.head_branch }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - name: server.json matches the release and the image
+        run: |
+          set -euo pipefail
+          version="${TAG#v}"
+          test "$(jq -r .version server.json)" = "$version"
+          image=$(jq -r '.packages[] | select(.registryType=="oci") | .identifier' server.json)
+          test "$image" = "ghcr.io/curium-3391/estampes:$version"
+          name=$(jq -r .name server.json)
+          docker pull --quiet "$image" >/dev/null
+          label=$(docker inspect -f '{{ index .Config.Labels "io.modelcontextprotocol.server.name" }}' "$image")
+          test "$label" = "$name"
+      - name: Install cosign
+        uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+      - name: Download and verify mcp-publisher
+        run: |
+          set -euo pipefail
+          os="$(uname -s | tr '[:upper:]' '[:lower:]')"
+          arch="$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')"
+          archive="mcp-publisher_${os}_${arch}.tar.gz"
+          base_url="https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}"
+          curl --fail --location --silent --show-error --output "$archive" "$base_url/$archive"
+          curl --fail --location --silent --show-error --output "$archive.sigstore.json" "$base_url/$archive.sigstore.json"
+          cosign verify-blob \
+            --bundle "$archive.sigstore.json" \
+            --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/${MCP_PUBLISHER_VERSION}" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+            "$archive"
+          tar xzf "$archive" mcp-publisher
+          rm -f "$archive" "$archive.sigstore.json"
+      - name: Validate and publish
+        run: |
+          ./mcp-publisher validate
+          ./mcp-publisher login github-oidc
+          ./mcp-publisher publish

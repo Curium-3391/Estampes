@@ -4,7 +4,9 @@ The version in `package.json` is the single source of truth. Earlier milestone d
 
 ## Unreleased
 
-- Official MCP Registry entry: `server.json` (name `io.github.Curium-3391/estampes`, OCI package `ghcr.io/curium-3391/estampes`, streamable-http on localhost:8787) and the `io.modelcontextprotocol.server.name` image label the registry checks for ownership. `release:check` now requires `server.json` to match the release version and the Dockerfile label. Published by hand with `mcp-publisher` after the release tag exists; nothing is published by CI.
+- Registry publishing workflow (`.github/workflows/mcp-registry.yml`): after the "Docker image" workflow succeeds for a stable `v*` tag, it checks `server.json` against the tag and the pushed image label, installs a pinned, cosign-verified `mcp-publisher` and publishes with GitHub OIDC (no stored secret). Pre-release tags are skipped. Not yet run on a real release.
+
+- Official MCP Registry entry: `server.json` (name `io.github.Curium-3391/estampes`, OCI package `ghcr.io/curium-3391/estampes`, streamable-http on localhost:8787) and the `io.modelcontextprotocol.server.name` image label the registry checks for ownership. `release:check` now requires `server.json` to match the release version and the Dockerfile label. The first publish is done by hand with `mcp-publisher`.
 
 - MCP tool annotations (#293): every tool now declares all four hints (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`), decided per handler in one reviewed table (`src/tool-annotations.js`). Corrections: `validate_visual_annotations`, `load_image` and `render_pdf_page` save state and are no longer marked read-only; tools that can remove or overwrite data (`edit_visual_canvas`, `execute_module`, ...) are marked destructive. A test fails when a tool lacks a hint. `present_visual` keeps its earlier read-only hint for now. README shows the M8ven score badge.
 
