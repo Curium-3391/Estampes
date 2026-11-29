@@ -75,8 +75,10 @@ function readCsp(){return new Promise(resolve=>{
 async function bulk(){
  const res={};
  let t=nowMs();let bytes=0;
+ try{
  for(let i=0;i<14;i++){const r=await call("probe_chunk",{index:i,kb:93});if(r?.isError)throw Error("tool error: "+JSON.stringify(r.content).slice(0,300));bytes+=(r?.structuredContent?.data?.length||0)}
  res.fourteenCalls={ms:Math.round(nowMs()-t),bytes};
+ }catch(err){res.fourteenCalls={error:String(err.message||err),afterMs:Math.round(nowMs()-t),bytes}}
  for(const kb of [256,1300]){
   t=nowMs();
   try{const r=await call("probe_blob",{kb});if(r?.isError)throw Error("tool error: "+JSON.stringify(r.content).slice(0,300));res["oneCall_"+kb+"KB"]={ms:Math.round(nowMs()-t),bytes:(r?.structuredContent?.data?.length||0)}}
@@ -94,7 +96,7 @@ async function runAll(){
  await safe("widget",async()=>{const f={};f.origin=String(self.origin);f.ancestor=(location.ancestorOrigins&&location.ancestorOrigins[0])||"n/a";
   try{localStorage.setItem("p","1");f.localStorage="works"}catch(x){f.localStorage="blocked:"+x.name}
   f.userAgent=navigator.userAgent;f.touch=navigator.maxTouchPoints;f.screen=innerWidth+"x"+innerHeight+"@"+devicePixelRatio;
-  try{await fetch("https://example.com/",{mode:"no-cors"});f.widgetFetch="SENT (not blocked)"}catch(x){f.widgetFetch="blocked:"+x.name}
+  try{await Promise.race([fetch("https://example.com/",{mode:"no-cors"}).then(()=>{f.widgetFetch="SENT (not blocked)"}),new Promise(r=>setTimeout(()=>{f.widgetFetch="no result within 5 s (inconclusive)";r()},5000))])}catch(x){f.widgetFetch="blocked:"+x.name}
   f.hasWindowOpenai=typeof window.openai;return f});
  await safe("hostInit",async()=>{const init=await initP;return{hostInfo:init?.hostInfo,locale:init?.hostContext?.locale,platform:init?.hostContext?.platform,displayMode:init?.hostContext?.displayMode}});
  await safe("hostCsp",readCsp);
