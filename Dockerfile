@@ -62,6 +62,8 @@ RUN node scripts/check-fonts.mjs --require cjk,cjk-tc
 # here so a new named volume starts owned by that user.
 RUN chmod -R u=rwX,go=rX /app \
  && mkdir -p /data /run/estampes-cas /uva-beta && chown node:node /data /run/estampes-cas /uva-beta && chmod 700 /uva-beta
+# Ownership proof for the official MCP Registry (server.json "name" must match).
+LABEL io.modelcontextprotocol.server.name="io.github.Curium-3391/estampes"
 USER node
 VOLUME ["/data"]
 EXPOSE 8787
