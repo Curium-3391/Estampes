@@ -25,6 +25,8 @@ import {
 } from "./src/canvas-state.js";
 import { CONFIDENCE, EVIDENCE_KINDS, evidenceCount, verificationOf, needsReview, rejectionText } from "./src/assessment.js";
 import { renderVerification, inkReport } from "./src/mark-render.js";
+import { fitText, fitReport } from "./src/fit-report.js";
+import { overlayGridRuled } from "./src/grid-ruler.js";
 import { exportMarksSvg, parseMarksFile, fileLayers } from "./src/marks-file.js";
 import { cleanNameFields } from "./src/i18n/names.js";
 import { downloadImage, entrySharp, MAX_DOWNLOAD_BYTES } from "./src/image-store.js";
@@ -372,6 +374,13 @@ const GeometrySchema = z.array(z.discriminatedUnion("op", [
   z.object({ op: z.literal("mask"), polygon: z.array(Pt01).min(3).max(64).describe("0..1 of the FULL image"), fill: z.enum(["white", "black"]).optional() }).describe("Keep only the inside of a polygon so background does not disturb the result"),
 ])).max(6);
 
+// The verification image plus a numeric FIT CHECK of the new boxes (src/fit-report.js).
+async function verificationWithFit(entry, marks, ids) {
+  const check = await renderVerification(entry, marks, ids);
+  const fit = await fitReport(entry, marks, ids).catch(() => []);
+  return fit.length ? { ...check, fit } : check;
+}
+
 // What the widget needs to explain the verification image to the user.
 const CheckSummarySchema = z.object({
   layout: z.enum(["side-by-side", "stacked"]),
@@ -633,7 +642,7 @@ async function presentPair({ left, right, annotations, findings, remove, reset, 
   for (const side of ["left", "right"]) {
     const entry = sides[side], own = canvasMarks(entry);
     const drawn = changed.filter((id) => annotations.some((a) => a.id === id && (a.side ?? "left") === side));
-    if (verify && drawn.length) checks.push({ side, check: await renderVerification(visibleEntry(entry), own, drawn) });
+    if (verify && drawn.length) checks.push({ side, check: await verificationWithFit(visibleEntry(entry), own, drawn) });
     ink.push(...inkReport(own.filter((m) => drawn.includes(m.id)), entry).map((i) => ({ ...i, side })));
   }
   const pending = linkList.filter(needsReview);
@@ -649,7 +658,7 @@ async function presentPair({ left, right, annotations, findings, remove, reset, 
     (ink.length ? ". Ink in image px: " + ink.map((i) => i.side + ":" + i.id + " " + i.pen + "/" + i.size + " " + i.px + "px" + (i.warn ? " WARNING " + i.warn : "")).join("; ") : "") +
     checks.map(({ side, check }) => ". VERIFICATION image for the " + side.toUpperCase() + " image follows: crop " + JSON.stringify(check.region) + ", " +
       (check.layout === "side-by-side" ? "left half" : "top") + " = original pixels, other half = with marks numbered " +
-      check.numbers.map((n) => n.n + "=" + n.id).join(", ") + "; check each mark sits on its target and fix it (same id) if not").join("");
+      check.numbers.map((n) => n.n + "=" + n.id).join(", ") + "; check each mark sits on its target and fix it (same id) if not" + fitText(check.fit)).join("");
   return logSizes("present_visual", {
     content: [{ type: "text", text }, ...checks.map(({ check }) => pixelsBlock(check))],
     structuredContent: {
@@ -724,7 +733,7 @@ async function presentWorkspace(workspaceId, { annotations, findings, remove, re
     const drawn = changed.filter((c) => c.item === id && annotations.some((a) => a.id === c.id && (a.item ?? items[0].id) === id)).map((c) => c.id);
     if (!drawn.length) continue;
     const own = canvasMarks(entry);
-    if (verify) checks.push({ item: id, check: await renderVerification(visibleEntry(entry), own, drawn) });
+    if (verify) checks.push({ item: id, check: await verificationWithFit(visibleEntry(entry), own, drawn) });
     ink.push(...inkReport(own.filter((m) => drawn.includes(m.id)), entry).map((i) => ({ ...i, item: id })));
   }
   const pending = linkList.filter(needsReview);
@@ -740,7 +749,7 @@ async function presentWorkspace(workspaceId, { annotations, findings, remove, re
     (ink.length ? ". Ink in image px: " + ink.map((i) => i.item + ":" + i.id + " " + i.pen + "/" + i.size + " " + i.px + "px" + (i.warn ? " WARNING " + i.warn : "")).join("; ") : "") +
     checks.map(({ item, check }) => ". VERIFICATION image for item " + item + " follows: crop " + JSON.stringify(check.region) + ", " +
       (check.layout === "side-by-side" ? "left half" : "top") + " = original pixels, other half = with marks numbered " +
-      check.numbers.map((n) => n.n + "=" + n.id).join(", ") + "; check each mark sits on its target and fix it (same id and item) if not").join("");
+      check.numbers.map((n) => n.n + "=" + n.id).join(", ") + "; check each mark sits on its target and fix it (same id and item) if not" + fitText(check.fit)).join("");
   const first = items[0].entry;
   return logSizes("present_visual", {
     content: [{ type: "text", text }, ...checks.map(({ check }) => pixelsBlock(check))],
@@ -1061,7 +1070,7 @@ function makeServer() {
         }
         const resolved = canvasMarks(entry), layers = canvasLayers(entry);
         const drawn = changed.filter(id => annotations.some(a => a.id === id));
-        const check = verify && drawn.length ? await renderVerification(visibleEntry(entry), resolved, drawn) : null;
+        const check = verify && drawn.length ? await verificationWithFit(visibleEntry(entry), resolved, drawn) : null;
         const ink = inkReport(resolved.filter(m => drawn.includes(m.id)), entry);
         const exports = exportLinks(imageId);
         const shown = await shownBase(entry, INLINE_IMAGE_CHARS);
@@ -1094,7 +1103,7 @@ function makeServer() {
                 (check.layout === "side-by-side" ? "left" : "top") + " = original pixels, " +
                 (check.layout === "side-by-side" ? "right" : "bottom") + " = with marks numbered " +
                 check.numbers.map(n => n.n + "=" + n.id).join(", ") +
-                ". Compare them: say whether each mark really sits on its target; if not, fix it (same id) before claiming it is done. The user can open the same image in the canvas tab 「AI 驗收圖」." : ""), // model-facing (T3) text naming a zh-TW UI label; Phase 2. i18n-ignore
+                ". Compare them: say whether each mark really sits on its target; if not, fix it (same id) before claiming it is done. The user can open the same image in the canvas tab 「AI 驗收圖」." + fitText(check.fit) : ""), // model-facing (T3) text naming a zh-TW UI label; Phase 2. i18n-ignore
           }, ...(check ? [imageBlock(check)] : [])],
           structuredContent: {
             kind: "estampes.visual_surface", protocol: VISUAL_PROTOCOL, imageId, width: entry.width, height: entry.height,
@@ -2743,24 +2752,28 @@ function makeServer() {
     {
       title: "Overlay a labelled grid",
       description:
-        "Draw a labelled grid (rows A,B,C..., columns 1,2,3...) over a loaded image or a region of it, so you can name where something is ('it is in C7') instead of guessing decimals. structuredContent.cellCenters gives each cell's centre in source coordinates; use those values as present_visual x/y. For finer positioning call again with region set to the chosen cell or neighbourhood.",
+        "Draw a labelled grid (rows A,B,C..., columns 1,2,3...) over a loaded image or a region of it, so you can name where something is ('it is in C7') instead of guessing decimals. structuredContent.cellCenters gives each cell's centre in source coordinates; use those values as present_visual x/y. For finer positioning call again with region set to the chosen cell or neighbourhood; the grid lines carry source-pixel rulers (xLines/yLines), so coordinates read between two labelled lines are exact enough to mark with. Works on any kind of image.",
       inputSchema: z.object({
         imageId: ImageIdSchema,
         region: RegionSchema.optional(),
         rows: z.number().int().min(2).max(12).default(8),
         cols: z.number().int().min(2).max(12).default(8),
+        ruler: z.boolean().default(true).describe("Label every grid line with its position in source image pixels (x along the bottom, y along the right edge)"),
       }),
       outputSchema: z.object({
         kind: z.literal("estampes.grid"),
+        pixelRegion: z.object({ left: z.number(), top: z.number(), width: z.number(), height: z.number() }).optional(),
+        xLines: z.array(z.object({ px: z.number(), norm: z.number() })).optional(),
+        yLines: z.array(z.object({ px: z.number(), norm: z.number() })).optional(),
         imageId: z.string(),
         region: z.object({ x: z.number(), y: z.number(), x2: z.number(), y2: z.number() }),
         rows: z.number(), cols: z.number(),
         cellCenters: z.record(z.string(), z.object({ x: z.number(), y: z.number() })),
       }),
     },
-    async ({ imageId, region, rows, cols }) => {
+    async ({ imageId, region, rows, cols, ruler }) => {
       try {
-        const out = await overlayGrid(await ensureImage(imageId), { region, rows, cols });
+        const out = await overlayGridRuled(await ensureImage(imageId), { region, rows, cols, ruler });
         const cellCenters = {};
         for (let r = 0; r < rows; r++) for (let c = 1; c <= cols; c++) {
           const label = rowLabel(r) + c;
@@ -2770,10 +2783,12 @@ function makeServer() {
         return {
           content: [
             { type: "text", text: "Grid " + rows + "x" + cols + " over " + imageId + " region " + JSON.stringify(out.region) +
-              ". Rows are letters from the top, columns numbers from the left. The next block is the gridded image." },
+              ". Rows are letters from the top, columns numbers from the left." +
+              (out.xLines ? " Brown numbers on the bottom edge (x) and right edge (y) are SOURCE-image pixel positions of the grid lines; xLines/yLines in structuredContent give each with its normalized value, so read a position off the picture, find the nearest two lines and interpolate, instead of guessing decimals. Source image is " + (await ensureImage(imageId)).width + "x" + (await ensureImage(imageId)).height + " px." : "") +
+              " The next block is the gridded image." },
             imageBlock(out),
           ],
-          structuredContent: { kind: "estampes.grid", imageId, region: out.region, rows, cols, cellCenters },
+          structuredContent: { kind: "estampes.grid", imageId, region: out.region, rows, cols, cellCenters, pixelRegion: out.pixelRegion, ...(out.xLines ? { xLines: out.xLines, yLines: out.yLines } : {}) },
         };
       } catch (error) { return fail(error); }
     }

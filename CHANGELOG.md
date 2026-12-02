@@ -4,6 +4,8 @@ The version in `package.json` is the single source of truth. Earlier milestone d
 
 ## Unreleased
 
+- Precise boxing for any image: `present_visual` now adds a FIT CHECK for each new box (per side, how many pixels the strongest nearby edge is outside or inside it, a reference only), `overlay_grid` labels its grid lines with source-image pixel positions (`xLines`/`yLines`, `ruler: false` to turn off), and the server instructions give a generic zoom, mark, check, nudge loop (at most 3 rounds). No format or tool-surface change.
+
 - Registry publishing workflow (`.github/workflows/mcp-registry.yml`): after the "Docker image" workflow succeeds for a stable `v*` tag, it checks `server.json` against the tag and the pushed image label, installs a pinned, cosign-verified `mcp-publisher` and publishes with GitHub OIDC (no stored secret). Pre-release tags are skipped. Not yet run on a real release.
 
 - Official MCP Registry entry: `server.json` (name `io.github.Curium-3391/estampes`, OCI package `ghcr.io/curium-3391/estampes`, streamable-http on localhost:8787) and the `io.modelcontextprotocol.server.name` image label the registry checks for ownership. `release:check` now requires `server.json` to match the release version and the Dockerfile label. The first publish is done by hand with `mcp-publisher`.

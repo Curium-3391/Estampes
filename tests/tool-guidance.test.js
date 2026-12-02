@@ -35,6 +35,11 @@ test("instructions name the follow-up tools for an uploaded image and a running 
   assert.match(SERVER_INSTRUCTIONS, /not attempted, called and failed/);
 });
 
+test("instructions give a generic zoom, mark, check, nudge loop for precise boxes", () => {
+  for (const word of ["overlay_grid", "FIT CHECK", "at most 3 rounds", "any kind of object"]) assert.match(SERVER_INSTRUCTIONS, new RegExp(word));
+  assert.doesNotMatch(SERVER_INSTRUCTIONS, /PCB|circuit|IC\b/);
+});
+
 test("the canvas upload message names the imageId and the tools to call on it", () => {
   const html = readFileSync(new URL("../public/visual-surface.html", import.meta.url), "utf8");
   // The widget fills the catalog message with the exact tool calls for this image.
