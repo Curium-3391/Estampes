@@ -1,6 +1,6 @@
 # Derived bindings
 
-A derived binding is the record that says: this object in a document was made by a module capability from a source that can change, and it may be refreshed from that source. It is the generic form of what used to be a calculator-only plot link (UVA Phase 5B). Any module can be the producer. Status: schema, state machine and conflict rule exist (5B-1); nothing writes a derived binding yet, and nothing reads one except document validation. Connecting the calculator is 5B-2.
+A derived binding is the record that says: this object in a document was made by a module capability from a source that can change, and it may be refreshed from that source. It is the generic form of what used to be a calculator-only plot link (UVA Phase 5B). Any module can be the producer. Status: shipped (UVA Phase 5B). The calculator is the first producer; any v2 module can be another. Conflict resolution (preview, overwrite, fork, detach), bundles and widget buttons are in.
 
 ## What the core knows and what the module owns
 
@@ -91,7 +91,7 @@ Built-in modules may use a `estampes.module/2` manifest (a package may not name 
 
 The calculator (`org.estampes.cas`) is a built-in `estampes.module/2` module and uses exactly the contract above; nothing in the core names it. `plot_result` declares `derives.refresh: refresh_plot` and returns the plot it made as `derived` (`sourceRef` is `<notebook>/<cell>`, `sourceRevision` the cell's revision); `calculate` on an existing cell, `define` and `recompute` broadcast the cells whose result changed; `refresh_plot` recomputes a stale cell and redraws only that plot. The notebook's own graph links are still written beside this.
 
-One visible change: a plot the person edited by hand is no longer redrawn by an automatic refresh. The refresh reports it as failed with the reason, the hand edit stays, and the plot's link does not claim to be fresh (before this, the edit was silently lost). The `update_derived` tool shows such a plot as a conflict. Choosing overwrite, fork or detach from the widget comes with 5B-3.
+One visible change: a plot the person edited by hand is no longer redrawn by an automatic refresh. The refresh reports it as failed with the reason, the hand edit stays, and the plot's link does not claim to be fresh (before this, the edit was silently lost). The `update_derived` tool shows such a plot as a conflict. Overwrite, fork and detach are available from the widget and from `update_derived`.
 
 ## Earlier objects (adoption)
 
@@ -115,7 +115,7 @@ Export writes each set's bindings next to its objects. Import checks each one li
 
 ## Compatibility and downgrades
 
-`cas-plot`, the earlier binding kind, was never written by any code, so no stored document contains one and none is migrated. A document that contains a derived binding is not readable by a build that predates the kind: it fails validation and opens read-only. Back up before downgrading once a build starts writing them (5B-2). Format version stays `estampes.document/1`. This is checked at schema level; an older build was not run against such a document.
+`cas-plot`, the earlier binding kind, was never written by any code, so no stored document contains one and none is migrated. A document that contains a derived binding is not readable by a build that predates the kind: it fails validation and opens read-only. Back up before downgrading now that builds write them. Format version stays `estampes.document/1`. This is checked at schema level; an older build was not run against such a document.
 
 The notebook's own link records (`cells[].links`) keep only what adoption and the refresh button need: the canvas, the plot's object id, the expression and domain, and `cellRevision` (the revision of the cell the plot was last drawn from). They no longer carry a status; a plot is waiting when its cell has moved past that revision, and the binding on the document holds the real state. Links written by older builds may still have a `status`; it is read, never written.
 
