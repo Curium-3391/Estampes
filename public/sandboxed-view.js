@@ -160,8 +160,9 @@ async function svSync(id){
  if((inst?.revision??null)===(s.inst?.revision??null)&&(inst?.id??null)===(s.inst?.id??null))return;
  s.inst=inst;s.basis=inst?{id:inst.id,revision:inst.revision}:null;svSend(s,"changed",{revision:inst?.revision??null,data:inst?.value??null,own:s.own});s.own=false;
 }
-// own is set only while this refresh reads the instance, so an action that changed nothing (or failed) leaves no mark that a later outside edit could be mistaken for.
-async function svRefreshAfter(id){const s=sv.get(id);if(!s)return;s.own=true;try{await wbLoad();await svSync(id);}finally{s.own=false;}}
+// own is set only while this refresh reads the instance, and only when this view's own write succeeded (wrote). After a refused or failed write whatever the refresh
+// reads was written by somebody else, so it must reach the frame as an outside change; marking it own would make the frame keep its old state while believing it is current.
+async function svRefreshAfter(id,wrote){const s=sv.get(id);if(!s)return;s.own=wrote===true;try{await wbLoad();await svSync(id);}finally{s.own=false;}}
 // Actions and reports run one at a time, in order; at most SV.queue wait. A job belongs to the frame it was queued for: after that frame is stopped,
 // closed or reloaded it does not run, and what it was doing is not delivered to a newer frame. job(live) gets live(), true while its frame is current.
 function svEnqueue(id,job,onFull){
@@ -182,12 +183,14 @@ function svAction(id,m){
  if(!svPlain(params)||JSON.stringify(params).length>SV.paramBytes)return svDeny(id,s,m,"input","params must be a plain object of at most "+SV.paramBytes+" characters");
  if(m.expectedRevision!==undefined&&m.expectedRevision!==null&&m.expectedRevision!==(s.inst?.revision??null))return svDeny(id,s,m,"conflict","the stored data changed since the frame read it");
  svEnqueue(id,async live=>{
+  let wrote=false;
   try{
    const r=await wbCall("execute_module",{module:p.module,capability:m.action,params});
+   wrote=true;
    const data=r.data!==undefined&&JSON.stringify(r.data).length<=SV.resultBytes?r.data:undefined;
    if(live())svSend(s,"result",{replyTo:m.id,...(data!==undefined?{data}:{})});
   }catch(err){if(err.code!=="stale"&&live())svSend(s,"error",{replyTo:m.id,code:String(err.code||"failed"),message:String(err.message||err).slice(0,300)});}
-  if(live())await svRefreshAfter(id);
+  if(live())await svRefreshAfter(id,wrote);
  },()=>svDeny(id,s,m,"busy","too many actions waiting"));
 }
 // A report: the frame's latest state, kept at most once per minIntervalMs, written by the view's own action (never by the host directly).
@@ -231,7 +234,7 @@ function svFlushReport(id){
     if(mine&&(s.report.basis?.id??null)===(basis?.id??null)&&(s.report.basis?.revision??null)===(basis?.revision??null))s.report.basis={id:now.id,revision:now.revision};
    }catch{}
   }
-  if(live())await svRefreshAfter(id);
+  if(live())await svRefreshAfter(id,wrote);
  },()=>{ // the queue is full: the report stays pending and is tried again shortly
   s.flushQueued=false;clearTimeout(s.timer);s.timer=setTimeout(()=>{s.timer=null;svFlushReport(id);},500);
  });
