@@ -277,6 +277,26 @@ test("a report that waits behind this frame's own slow save is based on that sav
   } finally { await s.close(); }
 });
 
+test("a refused (stale) report does not make the outside edit it ran into look like this frame's own write", { skip: noBrowser, timeout: 120000 }, async () => {
+  const s = await startStack({ cas: false });
+  try {
+    const sc = script({ interval: 1500 });
+    const ui = await openIt(s, sc);
+    await ui.frame.locator("iframe.sv-frame").waitFor({ timeout: 30000 });
+    const f = inner(ui);
+    await f.waitForFunction(() => window.__init, null, { timeout: 15000 });
+    await f.evaluate(() => estampes.report({ text: "first" }));
+    await f.waitForFunction(() => document.getElementById("out").textContent === "changed:first:own", null, { timeout: 15000 });
+    await f.evaluate(() => estampes.report({ text: "second" }));              // waits for the 1.5 s window, based on the revision after "first"
+    sc.inst.value.text = "edited elsewhere"; sc.inst.revision++;               // an outside save lands before the frame has been told about it
+    await ui.frame.locator(".sv-status[data-kind=error]").waitFor({ timeout: 30000 });   // the report was refused
+    await f.waitForFunction(() => (window.__changed || []).some((m) => m.data.text === "edited elsewhere"), null, { timeout: 20000 });
+    const m = await f.evaluate(() => window.__changed.find((x) => x.data.text === "edited elsewhere"));
+    assert.equal(m.own, false, "an outside change must reach the frame as an outside change, so it reloads it");
+    assert.equal(sc.inst.value.text, "edited elsewhere");
+  } finally { await s.close(); }
+});
+
 test("an action that changed nothing does not make a later outside edit look like this frame's own write", { skip: noBrowser, timeout: 120000 }, async () => {
   const s = await startStack({ cas: false });
   try {
