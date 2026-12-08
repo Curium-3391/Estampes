@@ -181,3 +181,18 @@ test("render verification crops show the solid colour; the stored image stays un
   assert.equal(red, 0, "nothing of the stored image shows");
   assert.deepEqual([...e.pixels.subarray(0, 3)], [255, 0, 0], "the stored pixels are unchanged");
 });
+
+test("render verification crops include Scene objects (axes and curves), not only base pixels", async () => {
+  const { renderVerification } = await import("../src/mark-render.js");
+  const e = await createBlankCanvas({ width: 800, height: 800 });
+  applySceneOps(e, [{ op: "object.create", ref: "a", type: "axes-2d", props: { region: { x: 0.08, y: 0.07, x2: 0.96, y2: 0.9 }, xRange: [-6, 6], yRange: [-2, 2] } },
+    { op: "object.create", type: "function-plot", props: { frame: "$a", expression: "sin(x)" } }], { author: "user" });
+  const mark = { id: "p1", type: "point", x: 0.5, y: 0.5 };
+  const check = await renderVerification(e, [mark], ["p1"]);
+  const { data, info } = await sharp(check.data).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  // Left panel (side by side) or top panel (stacked) must contain non-white pixels from the axes.
+  const half = check.layout === "side-by-side" ? { w: Math.floor((info.width - 8) / 2), h: info.height } : { w: info.width, h: Math.floor((info.height - 8) / 2) };
+  let dark = 0;
+  for (let y = 0; y < half.h; y++) for (let x = 0; x < half.w; x++) { const i = (y * info.width + x) * 3; if (data[i] < 200 || data[i + 1] < 200 || data[i + 2] < 200) dark++; }
+  assert.ok(dark > 20, "the original half shows the axes (" + dark + " non-white pixels)");
+});
