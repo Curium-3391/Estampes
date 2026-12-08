@@ -746,6 +746,7 @@
   "vs.upload.prompt": "按「選擇圖片／拍照」放一張圖片到畫布。",
   "vs.upload.text": "選擇圖片／拍照",
   "vs.upload.title": "從裝置選一張圖片或用相機拍照，直接放到這個畫布；不經過聊天附件",
+  "vs.dataOnly.text": "這個結果沒有畫布可顯示，所以這裡沒有內容。AI 已把它當成資料讀取，會在對話中說明。",
   "vs.uploadEmpty.text": "把要討論的圖片放到這個畫布。可以選擇裝置上的檔案，手機也可以直接拍照。",
   "vs.value.answer-question.text": "回答你剛剛問我的問題",
   "vs.value.ask-about-region.text": "請解釋這個區域",
