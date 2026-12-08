@@ -43,7 +43,8 @@
     "src/oauth.js",
     "src/modules/json-schema.js",
     "src/modules/permissions.js",
-    "src/mark-render.js"
+    "src/mark-render.js",
+    "src/image-store.js"
   ],
   "files": [
     {
@@ -996,6 +997,14 @@
       "reason": "U3 sandboxed-web renderer: the new high-risk permission ui.sandboxed-frame is listed in src/modules/permissions.js; other legacy source fingerprints stay intact",
       "files": [
         "src/modules/permissions.js"
+      ]
+    },
+    {
+      "date": "2026-12-08",
+      "authorizedBy": "user decision card 2026-12-08 (\u6388\u6b0a\u52a0\u5165\u6574\u5408\u7e2b) adding src/image-store.js to authorizedIntegrationSeams",
+      "reason": "downloadImage sent no User-Agent so Wikimedia answered 403 (#302); add a generic User-Agent header to image downloads; other legacy source fingerprints stay intact",
+      "files": [
+        "src/image-store.js"
       ]
     },
     {

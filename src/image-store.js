@@ -84,6 +84,10 @@ export function pinnedFetch(url, { signal, headers } = {}, { request = httpsRequ
   });
 }
 
+// Wikimedia and other hosts reject requests without a User-Agent (HTTP 403).
+// Generic, contains no personal information.
+export const DOWNLOAD_USER_AGENT = "Estampes-ImageFetcher/1.0 (+https://github.com/Curium-3391/Estampes)";
+
 export async function downloadImage(rawUrl, { fetchImpl = pinnedFetch, checkUrl = assertPublicHttpsUrl, maxBytes = MAX_DOWNLOAD_BYTES, accept = "image/*" } = {}) {
   let current = rawUrl;
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
@@ -91,7 +95,7 @@ export async function downloadImage(rawUrl, { fetchImpl = pinnedFetch, checkUrl 
     const response = await fetchImpl(url, {
       redirect: "manual",
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-      headers: { accept },
+      headers: { accept, "user-agent": DOWNLOAD_USER_AGENT },
     });
     if (response.status >= 300 && response.status < 400 && response.headers.get("location")) {
       response.body?.destroy?.();
