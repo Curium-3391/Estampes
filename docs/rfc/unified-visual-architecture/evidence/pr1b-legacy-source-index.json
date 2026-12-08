@@ -43,6 +43,7 @@
     "src/oauth.js",
     "src/modules/json-schema.js",
     "src/modules/permissions.js",
+    "src/mark-render.js",
     "src/image-store.js"
   ],
   "files": [

@@ -746,6 +746,7 @@
   "vs.upload.prompt": "Press Choose image / take photo to put an image on the canvas.",
   "vs.upload.text": "Choose image / take photo",
   "vs.upload.title": "Pick an image on your device or take a photo and put it straight on this canvas, without a chat attachment",
+  "vs.dataOnly.text": "This result has no canvas to draw, so there is nothing to show here. The AI read it as data and will tell you about it in the chat.",
   "vs.uploadEmpty.text": "Put the image you want to discuss on this canvas. Choose a file on your device, or take a photo on a phone.",
   "vs.value.answer-question.text": "Answer the question you just asked me",
   "vs.value.ask-about-region.text": "Please explain this area",

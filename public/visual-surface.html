@@ -212,6 +212,9 @@ math{font-family:"STIX Two Math","Cambria Math","Latin Modern Math",serif}
 .background-run>*:not(.background-note){display:none!important}.background-note{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px 12px;border:1px dashed #8aa4c8;border-radius:10px;font-size:.88rem;color:GrayText}
 body.estampes-background #wb-bar,body.estampes-background #wb-help{display:none!important}
 .awaiting-upload #upload-empty{display:flex;flex-direction:column;align-items:center;gap:10px;padding:48px 16px;border:2px dashed #8aa4c8;border-radius:12px;text-align:center}
+#data-only{display:none}
+.data-only #data-only{display:block;padding:16px;border:1px dashed #8aa4c8;border-radius:12px;font-size:.9rem;color:GrayText}
+.data-only #upload,.data-only #surface,.data-only #caption,.data-only #edit-tools,.data-only #style-tools,.data-only #zoom-tools,.data-only .view-tabs,.data-only #context-details,.data-only .actions:not(#extra-actions){display:none}
 .awaiting-upload #upload,.awaiting-upload #surface,.awaiting-upload #caption,.awaiting-upload #edit-tools,.awaiting-upload #style-tools,.awaiting-upload #zoom-tools,.awaiting-upload .view-tabs,.awaiting-upload #context-details,.awaiting-upload .actions:not(#extra-actions){display:none}
 </style></head><body><div id="wb" class="solo"><div id="wb-bar"></div><p id="wb-help" hidden data-i18n="vs.wb-help.text"></p><div id="wb-area"><template id="viewer-tpl"><main id="panel-canvas">
 <header><h2>Estampes · Visual Surface</h2><small>v__ESTAMPES_VERSION__</small></header>
@@ -258,6 +261,7 @@ body.estampes-background #wb-bar,body.estampes-background #wb-help{display:none!
 <button data-mode="pan" aria-pressed="false" data-i18n-title="vs.mode.pan.title" data-i18n="vs.mode.pan.text"></button>
 <span class="hint" data-i18n="vs.zoom.hint"></span>
 </div>
+<div id="data-only" role="status" data-i18n="vs.dataOnly.text"></div>
 <div id="upload-empty"><p data-i18n="vs.uploadEmpty.text"></p><button id="upload-big" class="primary" data-i18n="vs.upload-big.text"></button></div>
 <svg id="surface" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" role="img" data-i18n-aria-label="vs.surface.aria-label">
 
@@ -1692,7 +1696,11 @@ async function completeViews(list){
 // changed host output/metadata still refreshes the canvas.
 let hostResultKey=null;
 function applyHostResult(result){
- const r=result?.structuredContent;if(r?.kind!=="estampes.visual_surface")return;
+ const r=result?.structuredContent;
+ // A module result with no canvas (models.get, a calculation) opens this widget too, because execute_module declares it
+ // statically. With nothing loaded there is nothing to show: say so, not the sample picture (#304).
+ if(r?.kind==="estampes.module_result"){if(!gotResult&&!imageId&&!pair&&!ws)rootEl.classList.add("data-only");return;}
+ if(r?.kind!=="estampes.visual_surface")return;
  const meta=result?._meta??window.openai?.toolResponseMetadata??{};
  const key=JSON.stringify([r,meta]);
  if(key===hostResultKey)return;
@@ -1717,7 +1725,7 @@ function showBackground(result,key){
 }
 function applyResult(result){
  const r=result?.structuredContent;if(r?.kind!=="estampes.visual_surface")return;
- gotResult=true;
+ gotResult=true;rootEl.classList.remove("data-only");
  // An empty canvas waiting for the user's own picture.
  if(r.awaitingUpload&&!r.imageId){rootEl.classList.add("awaiting-upload");status.textContent=isLibreChat()?"":t("vs.upload.prompt");return;}
  rootEl.classList.remove("awaiting-upload");
