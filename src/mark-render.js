@@ -8,6 +8,8 @@ import { labelSvg } from "./pixel-font.js";
 import { inkUnits } from "./visual/ink.js";
 import { renderItem } from "./visual/render-plan.js";
 import { itemSvg } from "./visual/render-svg.js";
+import { renderedObjects } from "./scene/scene-ops.js";
+import { primitivesSvg } from "./scene/objects.js";
 
 const PANEL_LONG_SIDE = 900;
 const MAX_ZOOM = 6;
@@ -60,7 +62,20 @@ export async function renderVerification(entry, marks, focusIds = []) {
   const px = regionToPixels(region, entry.width, entry.height);
   const scale = Math.min(MAX_ZOOM, PANEL_LONG_SIDE / Math.max(px.width, px.height));
   const w = Math.max(1, Math.round(px.width * scale)), h = Math.max(1, Math.round(px.height * scale));
-  const crop = await entrySharp(entry).extract(px).resize({ width: w, height: h, kernel: "lanczos3" }).png().toBuffer();
+  // The canvas as the user sees it: base pixels, then the public Scene
+  // objects (axes, function plots, images) in the same crop. A promoted base
+  // is not drawn, as in the widget.
+  const hidden = new Set((entry.layers ?? []).filter((l) => l.visible === false).map((l) => l.id));
+  const objects = renderedObjects(entry).filter((r) => r.object.visibility === "public" && !hidden.has(r.object.layer));
+  const base = entry.baseAsObject
+    ? sharp({ create: { width: entry.width, height: entry.height, channels: 3, background: "#ffffff" } })
+    : entrySharp(entry);
+  let crop = await base.extract(px).resize({ width: w, height: h, kernel: "lanczos3" }).png().toBuffer();
+  if (objects.length) {
+    const sceneSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="${px.left} ${px.top} ${px.width} ${px.height}" preserveAspectRatio="none">` +
+      objects.map((r) => primitivesSvg(r.primitives, entry.width, entry.height)).join("") + "</svg>";
+    crop = await sharp(crop).composite([{ input: Buffer.from(sceneSvg) }]).png().toBuffer();
+  }
   const map = (nx, ny) => [Math.round((nx * entry.width - px.left) * scale * 10) / 10, Math.round((ny * entry.height - px.top) * scale * 10) / 10];
   const toPx = entry.width / 1000 * scale;
   const glyph = Math.max(2, Math.round(Math.max(w, h) / 220));
