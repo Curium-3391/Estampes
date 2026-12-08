@@ -42,7 +42,8 @@
     "src/modules/admin.js",
     "src/oauth.js",
     "src/modules/json-schema.js",
-    "src/modules/permissions.js"
+    "src/modules/permissions.js",
+    "src/mark-render.js"
   ],
   "files": [
     {
