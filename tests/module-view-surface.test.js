@@ -29,11 +29,11 @@ function fakeService() {
   return { held, noteMirror() {}, recordKeys: async () => [...held.keys()], recordState: async (key) => held.get(key) ?? null,
     async syncRecord({ key, value, seq, log }) { held.set(key, { value, seq, log, valueHash: hashJson(value) }); return { status: "created", sourceHash: hashJson(value), logHash: hashJson(log ?? []), seq }; } };
 }
-async function setup(t) {
+async function setup(t, extra = []) {
   process.env.ESTAMPES_MODULE_V2 = "on";
   const storage = await mkdtemp(join(tmpdir(), "module-view-"));
   t.after(() => rm(storage, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
-  const h = await createModuleHost({ storageDir: storage, coreVersion: "0.10.0", builtins: [{ manifest, run: () => ({}) }], canvases: { ensure: ensureImage, create: async (o) => createBlankCanvas(o), save: async () => {} } });
+  const h = await createModuleHost({ storageDir: storage, coreVersion: "0.10.0", builtins: [{ manifest, run: () => ({}) }, ...extra], canvases: { ensure: ensureImage, create: async (o) => createBlankCanvas(o), save: async () => {} } });
   const records = await createRecordStore({ service: fakeService(), storageDir: storage, idleMs: 600000, retryEveryMs: 0 });
   t.after(() => records.close());
   h.models = createModelStore({ records });
@@ -105,4 +105,19 @@ test("a disabled module keeps its panel and its instances; a removed view leaves
   assert.equal((await moduleViewsOf({ view: ghost, registry: s.h.registry, models: s.h.models }))[p.panelId].unavailable, "no-view");
   const none = { ...st, panels: [{ ...p, open: true, module: "org.example.removed" }] };
   assert.equal((await moduleViewsOf({ view: none, registry: s.h.registry, models: s.h.models }))[p.panelId].unavailable, "no-module");
+});
+
+test("two modules that declare the same view id get distinct panel instances (#305)", async (t) => {
+  const MOD2 = "org.example.other";
+  const manifest2 = { ...manifest, id: MOD2, name: "Other", models: [{ id: "adder", dataVersion: 1, schema: SCHEMA }], runtime: { kind: "builtin", entry: "other", abi: 1 } };
+  const s = await setup(t, [{ manifest: manifest2, run: () => ({}) }]);
+  for (const id of [MOD, MOD2]) { const p = await s.h.lifecycle.prepare("enable", id); await s.h.lifecycle.commit(p.planId, { consent: p.consent }); }
+  await s.service.apply(s.key, { ops: [{ op: "open-panel", module: MOD, panel: "view-adder-view" }] });
+  const st = await s.service.apply(s.key, { ops: [{ op: "open-panel", module: MOD2, panel: "view-adder-view" }] });
+  const views = st.panels.filter((x) => x.kind === "module-view");
+  assert.equal(views.length, 2);
+  assert.equal(new Set(views.map((x) => x.panelId)).size, 2, "panel instance ids are unique");
+  assert.deepEqual(views.map((x) => x.module).sort(), [MOD, MOD2].sort());
+  const out = await moduleViewsOf({ view: st, registry: s.h.registry, models: s.h.models });
+  for (const v of views) assert.equal(out[v.panelId].module, v.module);
 });

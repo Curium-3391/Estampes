@@ -313,7 +313,7 @@
     },
     {
       "path": "src/surface/service.js",
-      "sha256": "db6bbb71c448fd1ffd88d1e00d8ffe954da75a8d057723214ae4c1ff154c44fa"
+      "sha256": "c7a2c9ca9820a124cd007c455763014ab6f36e3ec86a3a70177e39391b2fbf10"
     },
     {
       "path": "src/surface/store.js",
@@ -1006,6 +1006,15 @@
       "files": [
         "src/image-store.js"
       ]
+    },
+    {
+      "date": "2026-12-08",
+      "authorizedBy": "User chose the decision card option \"\u6388\u6b0a\u4e26\u66f4\u65b0\u5c01\u5b58\u7d00\u9304\" (2026-12-08, thread \u4fee\u5fa9\u6a21\u7d44\u5171\u7528 view id \u885d\u7a81)",
+      "reason": "#305: surface panel instance ids were counted per module, so two modules declaring the same view id got the same instance id; the number is now the first one free across the whole surface",
+      "files": [
+        "src/surface/service.js"
+      ],
+      "previousSha256": "db6bbb71c448fd1ffd88d1e00d8ffe954da75a8d057723214ae4c1ff154c44fa"
     }
   ]
 }
