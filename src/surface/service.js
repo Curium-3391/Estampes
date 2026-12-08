@@ -79,7 +79,10 @@ export function createSurfaceService({ store, registry, notebooks, models = () =
             if (existing.length >= desc.maxInstances) throw new SurfaceError(desc.title + " can be open at most " + desc.maxInstances + " time(s)", "limit");
             if (mod.record.state !== "enabled") throw new SurfaceError(mod.manifest.name + " is " + mod.record.state + "; the user enables it in the Store first", "disabled");
             if (doc.panels.length >= MAX_PANELS) throw new SurfaceError("at most " + MAX_PANELS + " panels");
-            const n = existing.length + 1;
+            // Instance ids are keys of the whole surface (layout, moduleViews), so they must be unique across modules: two modules may declare the
+            // same view/panel id, and a long id is truncated. Take the first free number rather than counting this module's own instances.
+            let n = existing.length + 1;
+            while (doc.panels.some((x) => x.panelId === "p:" + desc.id.slice(0, 20) + n)) n++;
             const inst = { panelId: "p:" + desc.id.slice(0, 20) + n, module: op.module, panel: desc.id, kind: desc.kind, title: desc.title, open: true };
             if (desc.kind === "module-view") {
               inst.view = desc.view;
