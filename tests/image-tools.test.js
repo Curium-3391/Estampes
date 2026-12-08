@@ -46,6 +46,14 @@ test("downloads follow redirects through the guard and enforce the size cap", as
   );
 });
 
+test("downloads send a generic User-Agent and the accept header", async () => {
+  let headers;
+  const checkUrl = async (raw) => new URL(raw);
+  await downloadImage("https://upload.wikimedia.org/a.png", { fetchImpl: async (_u, opts) => { headers = opts.headers; return new Response("ok"); }, checkUrl });
+  assert.match(headers["user-agent"], /^Estampes-ImageFetcher\/\d/);
+  assert.equal(headers.accept, "image/*");
+});
+
 test("registerImage applies EXIF orientation, rejects non-images and caches by content", async () => {
   clearImages();
   const rotated = await registerImage(await sampleImage({ orientation: 6 }), { source: "url" });
