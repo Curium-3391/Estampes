@@ -1182,7 +1182,7 @@ function makeServer() {
     "upload_visual_image",
     {
       title: "Upload an image to the canvas",
-      description: "Receive an image the user picked in the Estampes canvas, in base64 slices. A PDF is stored instead (needs storage) and answered with its documentSha256 for render_pdf_page.",
+      description: "Receive an image the user picked in the Estampes canvas, in base64 slices. A PDF is accepted too (needs server storage): it is kept and its documentSha256 returned, for render_pdf_page.",
       inputSchema: z.object({
         uploadId: z.string().regex(/^up[0-9a-f]{16}$/).optional().describe("From the first slice's result; omit on the first slice"),
         fileName: z.string().max(120).optional(),
@@ -1217,18 +1217,20 @@ function makeServer() {
         uploads.delete(uploadId);
         const bytes = Buffer.from(u.parts.join(""), "base64");
         if (!bytes.length || bytes.length > MAX_DOWNLOAD_BYTES) throw new Error("The image must be 1 byte to " + Math.round(MAX_DOWNLOAD_BYTES / 1048576) + " MB");
+        // A PDF is not an image: keep it by its hash and hand the hash back, so the
+        // model can open pages with render_pdf_page {documentSha256, pageIndex}.
         if (isPdf(bytes)) {
-          // A PDF from a host that has no public URL for the chat attachment: keep it and hand back its digest for render_pdf_page({ documentSha256 }).
-          const avail = await pdfAvailable();
-          if (!avail.ok) throw new Error(avail.reason + ". Ask the server owner to enable it (docs/IMAGE-PIPELINE.md#pdf-pages)");
-          if (!config.storageDir) throw new Error("This server has no storage, so it cannot keep an uploaded PDF; give render_pdf_page a pdfUrl instead");
-          const info = await pdfInfo(bytes);
-          await saveDocument(bytes, info.documentSha256);
-          log("info", "[upload] pdf " + info.documentSha256.slice(0, 12) + " " + bytes.length + "B");
-          return {
-            content: [{ type: "text", text: "Stored PDF " + info.documentSha256 + ": " + info.pageCount + " pages (physical, 0-based index). Call render_pdf_page with documentSha256 and pageIndex." }],
-            structuredContent: { kind: "estampes.pdf_info", ...info, uploaded: { documentSha256: info.documentSha256, fileName: u.fileName } },
-          };
+          if (!config.storageDir) throw new Error("This server has no storage, so it cannot keep the PDF; pass it to render_pdf_page as pdf or pdfUrl");
+          const documentSha256 = createHash("sha256").update(bytes).digest("hex");
+          await saveDocument(bytes, documentSha256);
+          if (!(await loadDocument(documentSha256))) throw new Error("The PDF could not be stored");
+          let pageCount = null;
+          try { if ((await pdfAvailable()).ok) pageCount = (await pdfInfo(bytes)).pageCount; } catch {}
+          log("info", "[upload] pdf " + documentSha256.slice(0, 12) + " " + bytes.length + "B");
+          return logSizes("upload_visual_image", {
+            content: [{ type: "text", text: "Stored PDF " + documentSha256.slice(0, 12) + (pageCount ? " (" + pageCount + " pages)" : "") + ". Call render_pdf_page with documentSha256 and pageIndex (0-based) to open a page." }],
+            structuredContent: { kind: "estampes.document_uploaded", documentSha256, byteLength: bytes.length, pageCount, fileName: u.fileName },
+          }, { appOnly: true });
         }
         const entry = await intakeImage(bytes, { source: "upload", fileName: u.fileName });
         const payload = await canvasPayload(entry);
@@ -2363,12 +2365,9 @@ function makeServer() {
       record.analysis.width + "x" + record.analysis.height + " px; " + ev.sourcePixelsPerOutputPixel + " source px per output px). " +
       "derivedViewId " + record.derivedViewId + ". The next block is the result, " + out.width + "x" + out.height + " px" +
       (ev.warnings.length ? ". Caveats: " + ev.warnings.join("; ") : "") +
-      (Array.isArray(record.coordinateMapping?.derivedToNormalized) && record.coordinateMapping.derivedToNormalized.length === 9
-        // The same numbers as structuredContent.coordinateMapping, for hosts that pass only the text on to the model (#300).
-        ? ". A pixel (px,py) of this " + out.width + "x" + out.height + " image is at original 0-1 coordinates x=(m0*px+m1*py+m2)/w, y=(m3*px+m4*py+m5)/w, w=m6*px+m7*py+m8 with m=[" +
-          record.coordinateMapping.derivedToNormalized.map((v) => Number(v.toPrecision(7))).join(",") + "]" : "") +
       ". To mark something you see in it, call present_visual with coordinateFrame {derivedViewId: " + JSON.stringify(record.derivedViewId) +
-      "} and pixel coordinates from this image. If the host result budget resizes it, include width and height from the delivered image in coordinateFrame (older form: {region: " + JSON.stringify(out.region) + ", width: " + out.width + ", height: " + out.height + "}).";
+      "} and pixel coordinates from this image. Pixel-to-source-normalized matrix (row-major 3x3 [a,b,c,d,e,f,g,h,i]; w=g*px+h*py+i, x=(a*px+b*py+c)/w, y=(d*px+e*py+f)/w): " +
+      JSON.stringify(record.coordinateMapping?.derivedToNormalized ?? null) + " (valid for the full-size output, " + out.width + "x" + out.height + " px). If the host result budget resizes it, include width and height from the delivered image in coordinateFrame (older form: {region: " + JSON.stringify(out.region) + ", width: " + out.width + ", height: " + out.height + "}).";
   };
   // What the model gets about a view: everything except the step list.
   const viewSummary = (record) => {
@@ -2802,8 +2801,9 @@ function makeServer() {
             { type: "text", text: "Grid " + rows + "x" + cols + " over " + imageId + " region " + JSON.stringify(out.region) +
               ". Rows are letters from the top, columns numbers from the left." +
               (out.xLines ? " Brown numbers on the bottom edge (x) and right edge (y) are SOURCE-image pixel positions of the grid lines; xLines/yLines in structuredContent give each with its normalized value, so read a position off the picture, find the nearest two lines and interpolate, instead of guessing decimals. Source image is " + (await ensureImage(imageId)).width + "x" + (await ensureImage(imageId)).height + " px." : "") +
-              (rows * cols <= 144 ? " Cell centers (original-image 0-1 x,y; also in structuredContent.cellCenters): " +
-                Object.entries(cellCenters).map(([k, v]) => k + "=" + v.x + "," + v.y).join(" ") + "." : "") +
+              " Cell centre formula (source-normalized): x = " + out.region.x + " + (col-0.5)/" + cols + " * " + Number((out.region.x2 - out.region.x).toFixed(6)) +
+              ", y = " + out.region.y + " + (row-0.5)/" + rows + " * " + Number((out.region.y2 - out.region.y).toFixed(6)) + " (col = column number, row = letter index A=1). cellCenters: " +
+              Object.entries(cellCenters).map(([k, p]) => k + "=" + p.x + "," + p.y).join(" ") +
               " The next block is the gridded image." },
             imageBlock(out),
           ],
