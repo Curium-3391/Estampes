@@ -147,6 +147,7 @@ A rectangle read off a rotated or warped view is not a rectangle on the image an
 - The image covers the page's visible box with its rotation applied, at `dpi` 36–600 (limited by `ESTAMPES_MAX_IMAGE_MEGAPIXELS`). Normalized coordinates are the same at every DPI, so a layout read at 150 dpi lines up with a 600 dpi render of the same page. Each render is a separate image (its own `imageId`); re-marking at a higher DPI is a copy of normalized coordinates.
 - `text: true` returns the embedded text layer with boxes normalized to the page image, so text can be read without OCR. Scanned pages have no text layer. Box positions are approximate for rotated text.
 - The page is described in `entry.page` and in `images/<hash>/meta.json`: `documentSha256`, `pageIndex`, `pageCount`, `pageLabel`, `dpi`, `rotation`, `cropBox`, `widthPt`, `heightPt`, `renderer`. With storage, the PDF is kept under `documents/<sha256>/source.pdf` and later calls can pass `documentSha256` instead of the file.
+- A host that has no public URL for a chat attachment can send the PDF through the app-only `upload_visual_image` (same slices as an image). When the bytes are a PDF and the server has storage, it keeps the file and returns `structuredContent { kind: "estampes.document_uploaded", documentSha256, pageCount }` instead of a canvas; then call `render_pdf_page { documentSha256, pageIndex }`.
 - PDFs are untrusted: no scripts run, and size, page count and pixel limits apply.
 
 ## Analysis engines
