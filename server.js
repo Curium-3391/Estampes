@@ -2366,7 +2366,8 @@ function makeServer() {
       "derivedViewId " + record.derivedViewId + ". The next block is the result, " + out.width + "x" + out.height + " px" +
       (ev.warnings.length ? ". Caveats: " + ev.warnings.join("; ") : "") +
       ". To mark something you see in it, call present_visual with coordinateFrame {derivedViewId: " + JSON.stringify(record.derivedViewId) +
-      "} and pixel coordinates from this image. If the host result budget resizes it, include width and height from the delivered image in coordinateFrame (older form: {region: " + JSON.stringify(out.region) + ", width: " + out.width + ", height: " + out.height + "}).";
+      "} and pixel coordinates from this image. Pixel-to-source-normalized matrix (row-major 3x3 [a,b,c,d,e,f,g,h,i]; w=g*px+h*py+i, x=(a*px+b*py+c)/w, y=(d*px+e*py+f)/w): " +
+      JSON.stringify(record.coordinateMapping?.derivedToNormalized ?? null) + " (valid for the full-size output, " + out.width + "x" + out.height + " px). If the host result budget resizes it, include width and height from the delivered image in coordinateFrame (older form: {region: " + JSON.stringify(out.region) + ", width: " + out.width + ", height: " + out.height + "}).";
   };
   // What the model gets about a view: everything except the step list.
   const viewSummary = (record) => {
@@ -2800,6 +2801,9 @@ function makeServer() {
             { type: "text", text: "Grid " + rows + "x" + cols + " over " + imageId + " region " + JSON.stringify(out.region) +
               ". Rows are letters from the top, columns numbers from the left." +
               (out.xLines ? " Brown numbers on the bottom edge (x) and right edge (y) are SOURCE-image pixel positions of the grid lines; xLines/yLines in structuredContent give each with its normalized value, so read a position off the picture, find the nearest two lines and interpolate, instead of guessing decimals. Source image is " + (await ensureImage(imageId)).width + "x" + (await ensureImage(imageId)).height + " px." : "") +
+              " Cell centre formula (source-normalized): x = " + out.region.x + " + (col-0.5)/" + cols + " * " + Number((out.region.x2 - out.region.x).toFixed(6)) +
+              ", y = " + out.region.y + " + (row-0.5)/" + rows + " * " + Number((out.region.y2 - out.region.y).toFixed(6)) + " (col = column number, row = letter index A=1). cellCenters: " +
+              Object.entries(cellCenters).map(([k, p]) => k + "=" + p.x + "," + p.y).join(" ") +
               " The next block is the gridded image." },
             imageBlock(out),
           ],
