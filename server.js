@@ -1182,7 +1182,7 @@ function makeServer() {
     "upload_visual_image",
     {
       title: "Upload an image to the canvas",
-      description: "Receive an image the user picked in the Estampes canvas, in base64 slices.",
+      description: "Receive an image the user picked in the Estampes canvas, in base64 slices. A PDF is accepted too (needs server storage): it is kept and its documentSha256 returned, for render_pdf_page.",
       inputSchema: z.object({
         uploadId: z.string().regex(/^up[0-9a-f]{16}$/).optional().describe("From the first slice's result; omit on the first slice"),
         fileName: z.string().max(120).optional(),
@@ -1217,6 +1217,21 @@ function makeServer() {
         uploads.delete(uploadId);
         const bytes = Buffer.from(u.parts.join(""), "base64");
         if (!bytes.length || bytes.length > MAX_DOWNLOAD_BYTES) throw new Error("The image must be 1 byte to " + Math.round(MAX_DOWNLOAD_BYTES / 1048576) + " MB");
+        // A PDF is not an image: keep it by its hash and hand the hash back, so the
+        // model can open pages with render_pdf_page {documentSha256, pageIndex}.
+        if (isPdf(bytes)) {
+          if (!config.storageDir) throw new Error("This server has no storage, so it cannot keep the PDF; pass it to render_pdf_page as pdf or pdfUrl");
+          const documentSha256 = createHash("sha256").update(bytes).digest("hex");
+          await saveDocument(bytes, documentSha256);
+          if (!(await loadDocument(documentSha256))) throw new Error("The PDF could not be stored");
+          let pageCount = null;
+          try { if ((await pdfAvailable()).ok) pageCount = (await pdfInfo(bytes)).pageCount; } catch {}
+          log("info", "[upload] pdf " + documentSha256.slice(0, 12) + " " + bytes.length + "B");
+          return logSizes("upload_visual_image", {
+            content: [{ type: "text", text: "Stored PDF " + documentSha256.slice(0, 12) + (pageCount ? " (" + pageCount + " pages)" : "") + ". Call render_pdf_page with documentSha256 and pageIndex (0-based) to open a page." }],
+            structuredContent: { kind: "estampes.document_uploaded", documentSha256, byteLength: bytes.length, pageCount, fileName: u.fileName },
+          }, { appOnly: true });
+        }
         const entry = await intakeImage(bytes, { source: "upload", fileName: u.fileName });
         const payload = await canvasPayload(entry);
         log("info", "[upload] " + entry.imageId + " " + bytes.length + "B from the canvas");
