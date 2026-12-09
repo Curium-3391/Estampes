@@ -259,6 +259,23 @@ test("a package script with CRLF line endings runs: the hash covers the text the
   } finally { await s.close(); }
 });
 
+test("an @font-face with a data: URL becomes a FontFace built from its bytes, so a host that blocks font-src data: still shows icon fonts (#306)", { skip: noBrowser, timeout: 120000 }, async () => {
+  const s = await startStack({ cas: false });
+  try {
+    const css = CSS + '@font-face{font-family:"Icons";font-weight:400;src:url(data:font/woff2;base64,' + Buffer.from("not a real font, but enough to be registered").toString("base64") + ') format("woff2");}';
+    const sc = script({ files: { ...FILES, "ui/app.css": Buffer.from(css) } });
+    const ui = await openIt(s, sc);
+    await ui.frame.locator("iframe.sv-frame").waitFor({ timeout: 30000 });
+    await inner(ui).waitForFunction(() => window.__init, null, { timeout: 15000 });
+    const r = await inner(ui).evaluate(() => ({
+      faces: [...document.fonts].map((f) => f.family.replace(/["']/g, "")),
+      rules: [...document.styleSheets].reduce((n, sh) => n + [...sh.cssRules].filter((x) => x.type === 5).length, 0),
+    }));
+    assert.ok(r.faces.includes("Icons"), JSON.stringify(r));
+    assert.equal(r.rules, 0, "the blocked data: rule is replaced, not left beside the FontFace");
+  } finally { await s.close(); }
+});
+
 test("a report that waits behind this frame's own slow save is based on that save, not on the old revision", { skip: noBrowser, timeout: 120000 }, async () => {
   const s = await startStack({ cas: false });
   try {
