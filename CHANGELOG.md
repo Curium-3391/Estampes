@@ -4,6 +4,8 @@ The version in `package.json` is the single source of truth. Earlier milestone d
 
 ## Unreleased
 
+- Scratch object lifecycle (#242, scene objects): new tool `manage_scratch_objects` (list, publish, discard; public objects refused, dependents checked, `expectedRevision`), `render_canvas` gets `includeScratch` (read-only), and the visibility rules are documented. The assistant may publish or discard scratch objects only. Additive: no format change. Scratch image marks are a separate follow-up. Tested in-process only, not on a live host.
+
 - Precise boxing for any image: `present_visual` now adds a FIT CHECK for each new box (per side, how many pixels the strongest nearby edge is outside or inside it, a reference only), `overlay_grid` labels its grid lines with source-image pixel positions (`xLines`/`yLines`, `ruler: false` to turn off), and the server instructions give a generic zoom, mark, check, nudge loop (at most 3 rounds). No format or tool-surface change.
 
 - Registry publishing workflow (`.github/workflows/mcp-registry.yml`): after the "Docker image" workflow succeeds for a stable `v*` tag, it checks `server.json` against the tag and the pushed image label, installs a pinned, cosign-verified `mcp-publisher` and publishes with GitHub OIDC (no stored secret). Pre-release tags are skipped. Not yet run on a real release.
