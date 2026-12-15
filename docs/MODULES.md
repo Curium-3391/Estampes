@@ -114,7 +114,22 @@ Lifecycle (scene objects; `visibility` is a top-level `execute_module` argument 
 | Publish | `manage_scratch_objects` with `action: "publish"` and `ids`: the same id, geometry, label and creation provenance; only the visibility, `revision` and `updatedAt` change. An object that depends on another scratch object (a plot on scratch axes) is refused unless that one is published in the same call. |
 | Discard | `manage_scratch_objects` with `action: "discard"` and `ids`. An object that others depend on needs `cascade: true`, which removes only dependents that are scratch too; a public dependent makes the call fail and changes nothing. |
 
-Rules: the tool only ever works on scratch objects (a public object is refused); the model may publish or discard scratch objects whichever module drew them (it asked for them), a locked layer still blocks both; `expectedRevision` refuses the call if the canvas changed; a refused batch changes nothing. Scratch objects count in the scene revision, the layer's object count and the history, and they are saved with the canvas (they survive a restart and are in a bundle export, though never in exported pictures). Publishing and discarding are recorded in the history as `manage_scratch_objects` by the assistant. Non-scene module output (calculator cells, definitions, jobs) has no scratch state: `visibility` applies to scene objects only. Scratch image **marks** (points, boxes, arrows, polylines) are not available yet; see issue #242.
+Rules: the tool only ever works on scratch objects (a public object is refused); the model may publish or discard scratch objects whichever module drew them (it asked for them), a locked layer still blocks both; `expectedRevision` refuses the call if the canvas changed; a refused batch changes nothing. Scratch objects count in the scene revision, the layer's object count and the history, and they are saved with the canvas (they survive a restart; they are not in exported pictures). Publishing and discarding are recorded in the history as `manage_scratch_objects` by the assistant. Non-scene module output (calculator cells, definitions, jobs) has no scratch state: `visibility` applies to scene objects only.
+
+### Scratch marks (image annotations)
+
+The same lifecycle for points, boxes, arrows and polylines, on an image or a Graph canvas. A scratch mark lives in a **scratch layer**: a layer record with `scratch: true` (optional; absent means a normal layer). The mark itself is an ordinary mark; nothing about marks, claims or links changes.
+
+| Step | How |
+|---|---|
+| Create / update | `present_visual` with `scratch: true` (single image or Graph only: not with a workspace, paired view, scene, marks file, links, `reset` or `priorUserAnnotations`). The canvas is not reopened for the user. Re-use a scratch mark's id to update it; it stays scratch. |
+| Look | The result lists the scratch marks and the verification crop includes them; `render_canvas` with `includeScratch: true` draws them. `get_visual_state` shows the layer with `scratch: true`. |
+| Publish | `manage_scratch_objects` with `action: "publish"` and `markIds` (and optionally `layer`, the normal layer to move them to; default the scratch layer's name). The marks keep their ids, geometry, notes, evidence and provenance; only their layer changes. |
+| Discard | `manage_scratch_objects` with `action: "discard"` and `markIds`. A scratch layer with no marks left disappears. |
+
+What the user and others never get: the canvas widget and its polls, the paired and workspace views, `render_canvas` without `includeScratch`, the saved `marks.svg`, the SVG export and `.estampes` bundles (a bundle carries neither the scratch layer nor its marks). A scratch call never changes a public mark (a public id is refused) and a layer-named call never publishes a scratch mark by moving it. A locked layer blocks publish and discard. Scratch marks cannot be linked: links and claims on them work only after publishing, because scratch is refused in the views that have links. `expectedRevision` of `manage_scratch_objects` guards scene objects; marks are guarded by their ids.
+
+Compatibility: the scratch flag is one optional field on a layer record (canvas file, the document's layer, `estampes.visual/2` layers). An older build that does not know it refuses the document (strict layer schema) or, on a legacy canvas file, would show the layer as a normal one: do not run an older build on a canvas that holds scratch marks, and discard or publish them first. Restart persistence is tested on a Graph; scratch is a working state, not confidentiality or per-agent isolation (the marks are in the saved canvas and the history).
 
 ## Graph module
 

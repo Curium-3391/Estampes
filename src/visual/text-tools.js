@@ -4,7 +4,7 @@ import { z } from "zod";
 import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import { applySceneOps, widgetObjects, MAX_OBJECTS } from "../scene/scene-ops.js";
 import { validateProps } from "../scene/objects.js";
-import { canvasLayers } from "../canvas-state.js";
+import { publicLayers } from "../canvas-state.js";
 import { canvasRevision } from "../scene/canvas-render.js";
 import { defaultName } from "../i18n/names.js";
 
@@ -20,7 +20,7 @@ const signature = object => {
 const fail = (code, message) => { throw Object.assign(new Error(message), { code }); };
 export const isCanvasText = o => o?.type === "shape" && o.props.kind === "text" && (o.props.space ?? "canvas") === "canvas" && o.visibility === "public";
 export const textState = entry => ({ kind: "estampes.canvas_text", imageId: entry.imageId, ...(entry.setId ? { setId: entry.setId } : {}),
-  revision: canvasRevision(entry), objects: widgetObjects(entry), layers: canvasLayers(entry),
+  revision: canvasRevision(entry), objects: widgetObjects(entry), layers: publicLayers(entry),
   history: { canUndo: !!entry.textHistory?.past.length, canRedo: !!entry.textHistory?.future.length } });
 
 export function editText(entry, { action, expectedRevision, id, props }) {

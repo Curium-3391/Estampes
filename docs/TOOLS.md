@@ -71,7 +71,7 @@ These are hidden from the model (`visibility: ["app"]`).
 | `store_get_plan`, `store_commit_plan` | Prepare a change from a Store button, and apply it after the user confirms. Committing needs the plan's consent token, which only the widget receives. |
 | `surface_get_state`, `surface_apply` | Read and change the open panels and this device's layout for the workbench. |
 | `surface_cas`, `surface_cas_cancel` | The calculator panel: run, recompute, edit, plot a result in Graph, refresh links; cancel a running calculation. See [Scientific calculator](CAS.md). |
-| `manage_scratch_objects` | List, publish or discard your own scratch objects (made with `execute_module` `visibility: "scratch"`). Publish keeps the id and origin; discard needs `cascade` for dependents; public objects are refused. See [Modules](MODULES.md#scene-operations-estampesscene-ops1). |
+| `manage_scratch_objects` | List, publish or discard your own scratch objects (`execute_module` `visibility: "scratch"`) and scratch marks (`present_visual` `scratch: true`, `markIds`). Publish keeps the id and origin; discard needs `cascade` for dependents; public items are refused. See [Modules](MODULES.md#scene-operations-estampesscene-ops1). |
 | `edit_scene_object` | Applies your own edit to a module's object from the canvas (for example a new formula for a plot), or deletes it. No module code runs. |
 | `record_number_line_selection` | Validates a selection in the number-line demo. |
 
