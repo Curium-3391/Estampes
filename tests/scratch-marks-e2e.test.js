@@ -106,9 +106,12 @@ test("on a Graph, scratch marks survive a restart, stay private, and can then be
   const { join } = await import("node:path");
   const { startCanvasStoreServer } = await import("./helpers/canvas-store-server.js");
   const storage = await mkdtemp(join(tmpdir(), "scratch-legacy-")), beta = await mkdtemp(join(tmpdir(), "scratch-uva-"));
-  t.after(() => Promise.all([rm(storage, { recursive: true, force: true }), rm(beta, { recursive: true, force: true })]));
   let s = await startCanvasStoreServer(storage, beta, { idle: "0" });
-  t.after(() => s.kill());
+  // One hook, in this order: stop the server first, then remove its folders.
+  t.after(async () => {
+    await s.kill();
+    await Promise.all([rm(storage, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }), rm(beta, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })]);
+  });
   await s.enable(G);
   const made = await s.call("execute_module", { module: G, capability: "plot_function", params: { expression: "sin(x)" }, newCanvas: { kind: "graph" }, present: false });
   const id = (JSON.stringify(made.structuredContent).match(/gph:[0-9a-f]{16}/) ?? [])[0];
@@ -123,6 +126,7 @@ test("on a Graph, scratch marks survive a restart, stay private, and can then be
   const pub = await s.call("manage_scratch_objects", { canvas: id, action: "publish", markIds: ["guess"], preview: false });
   assert.ok(!pub.isError, JSON.stringify(pub.content));
   assert.deepEqual([...(await s.call("render_canvas", { imageId: id })).structuredContent.included.marks].sort(), ["guess", "peak"]);
+  await s.stop();
 });
 
 test("a bundle and the workspace view never carry scratch marks", { timeout: 120000 }, async () => {
