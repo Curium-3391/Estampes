@@ -4,6 +4,8 @@ The version in `package.json` is the single source of truth. Earlier milestone d
 
 ## Unreleased
 
+- Module docs (#196): `docs/MODULES.md` now lists every module-related tool (including the derived-binding and Flow tools), says `module.storage.write` is what models and writes need instead of "reserved", drops the stale "opt-in" and "format only" wording for manifest v2 and module data, and adds the v2 era to the roadmap. QUICKSTART and the module page say "the AI" instead of GPT. The other points in #196 (runtimes, network/secrets, `category`, `canvas-or-new`, `canvas.json`) were already fixed.
+
 - Precise boxing for any image: `present_visual` now adds a FIT CHECK for each new box (per side, how many pixels the strongest nearby edge is outside or inside it, a reference only), `overlay_grid` labels its grid lines with source-image pixel positions (`xLines`/`yLines`, `ruler: false` to turn off), and the server instructions give a generic zoom, mark, check, nudge loop (at most 3 rounds). No format or tool-surface change.
 
 - Registry publishing workflow (`.github/workflows/mcp-registry.yml`): after the "Docker image" workflow succeeds for a stable `v*` tag, it checks `server.json` against the tag and the pushed image label, installs a pinned, cosign-verified `mcp-publisher` and publishes with GitHub OIDC (no stored secret). Pre-release tags are skipped. Not yet run on a real release.
