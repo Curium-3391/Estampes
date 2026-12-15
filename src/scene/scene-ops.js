@@ -108,6 +108,8 @@ export function applySceneOps(entry, operations, source, { expectedRevision, vis
     if (obj.layer && layerById(entry, obj.layer)?.locked) throw new SceneOpsError("object " + obj.id + " is in a layer the user locked; cannot " + verb + " it", { index: i, code: "locked" });
     if (source.author === "user") return;
     if (source.author === "module" && obj.provenance?.module === source.module) return;
+    // The assistant's own working notes: it may publish or discard a scratch object whoever drew it, never change or remove a public one.
+    if (source.author === "assistant" && obj.visibility === "scratch" && (verb === "publish" || verb === "delete")) return;
     throw new SceneOpsError("object " + obj.id + " was made by " + (obj.provenance?.module ?? obj.provenance?.author ?? "someone else") +
       "; " + (source.module ?? source.author) + " may only " + verb + " its own objects", { index: i, code: "forbidden" });
   };
@@ -189,9 +191,18 @@ export function applySceneOps(entry, operations, source, { expectedRevision, vis
       } else if (op.op === "object.publish") {
         const id = resolveId(op.id, i), old = map.get(id);
         mayTouch(old, i, "publish");
-        if (old.visibility !== "public") { map.set(id, { ...old, visibility: "public", revision: old.revision + 1 }); result.published.push(id); }
+        if (old.visibility !== "public") {
+          map.set(id, { ...old, visibility: "public", revision: old.revision + 1, provenance: { ...old.provenance, updatedAt: now } });
+          result.published.push(id);
+        }
       }
     });
+    // A published object must not lean on something the user cannot see (a plot whose axes are still scratch).
+    for (const id of result.published) {
+      const obj = map.get(id);
+      const hidden = obj ? (OBJECT_TYPES[obj.type].dependsOn?.(obj.props) ?? []).filter((d) => map.get(d)?.visibility !== "public") : [];
+      if (hidden.length) throw new SceneOpsError(id + " depends on " + hidden.join(", ") + ", which is still scratch; publish it in the same call", { code: "in-use" });
+    }
     if (result.deleted.length) {
       const batch = [...saved.objects.values()].filter(obj => result.deleted.includes(obj.id));
       if (batch.length) entry.deletedObjectBatches = [...(entry.deletedObjectBatches ?? []), batch].slice(-10);
