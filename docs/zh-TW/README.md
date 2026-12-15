@@ -88,7 +88,7 @@ npm start          # http://localhost:8787/mcp
 | [UVA 儲存（英文）](../UVA-BETA.md) | 預設的儲存引擎：設定、限制、匯出、退回舊檔案格式 |
 | [UVA 斷電模擬（英文）](../UVA-POWERLOSS.md) | 怎麼模擬斷電來測試儲存，以及還沒通過驗證的部分 |
 | [工作區（英文）](../WORKSPACES.md) | 多張圖放在一起；合併、拆分、複製、連結；`.estampes` 檔 |
-| [模組（英文）](../MODULES.md) | 模組系統、Store、套件、背景工作、天體定位 |
+| [模組（英文）](../MODULES.md) | 模組系統、Store、套件、背景工作、天體定位、清單 v2、模組資料與檢視、能力搜尋 |
 | [科學計算機（英文）](../CAS.md) | SymPy 計算機模組與它的隔離容器 |
 | [工作台（英文）](../WORKBENCH.md) | 畫布與計算機以視窗形式放在同一個小工具裡 |
 | [畫布讀取（英文）](../CANVAS-READS.md) | `render_canvas`：把已存的畫布讀成像素 |
