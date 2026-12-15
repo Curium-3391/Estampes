@@ -4,6 +4,8 @@ The version in `package.json` is the single source of truth. Earlier milestone d
 
 ## Unreleased
 
+- Scratch image marks (#242, part 2): `present_visual` takes `scratch: true` on one image or Graph canvas; the new marks go to a scratch layer (new optional `scratch` flag on a layer record, so a canvas file or document that holds one is not opened by an older build). The user, the widget polls, `render_canvas` (unless `includeScratch`), exports and `.estampes` bundles never contain them. `manage_scratch_objects` gains `markIds` (list, publish into a normal layer keeping ids, notes and provenance, discard). Tested in-process and across a restart on a Graph; not run on a real host.
+
 - Scratch object lifecycle (#242, scene objects): new tool `manage_scratch_objects` (list, publish, discard; public objects refused, dependents checked, `expectedRevision`), `render_canvas` gets `includeScratch` (read-only), and the visibility rules are documented. The assistant may publish or discard scratch objects only. Additive: no format change. Scratch image marks are a separate follow-up. Tested in-process only, not on a live host.
 
 - Module docs (#196): `docs/MODULES.md` now lists every module-related tool (including the derived-binding and Flow tools), says `module.storage.write` is what models and writes need instead of "reserved", drops the stale "opt-in" and "format only" wording for manifest v2 and module data, and adds the v2 era to the roadmap. QUICKSTART and the module page say "the AI" instead of GPT. The other points in #196 (runtimes, network/secrets, `category`, `canvas-or-new`, `canvas.json`) were already fixed.

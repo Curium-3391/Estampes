@@ -68,7 +68,7 @@ export function canvasDocument(left, right = null, { history } = {}) {
   for (const [role, entry] of sides) {
     canvasLayers(entry).forEach((l, order) => layers.push(defined({
       id: l.id, image: entry.imageId, author: l.author, name: l.name, nameKey: l.nameKey, nameParams: l.nameParams, order, count: l.count,
-      locked: l.locked ? true : undefined, visible: l.visible, opacity: l.opacity,
+      locked: l.locked ? true : undefined, visible: l.visible, opacity: l.opacity, scratch: l.scratch ? true : undefined,
     })));
     marks.push(...canvasMarks(entry).map((m) => protocolMark(m, entry.imageId)));
   }

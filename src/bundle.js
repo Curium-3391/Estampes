@@ -25,7 +25,7 @@ import { canvasBackground, isSolid } from "./visual/background.js";
 import { createHash } from "node:crypto";
 import sharp from "sharp";
 import { zipFiles, unzipFiles } from "./zip.js";
-import { canvasMarks, canvasLayers, setKeyOf } from "./canvas-state.js";
+import { canvasMarks, canvasLayers, publicMarks, publicLayers, setKeyOf } from "./canvas-state.js";
 import { MARK_TYPES, MAX_POLYLINE_POINTS, MARK_STATUSES, MARK_COLORS, MARK_SIZES, MARK_PENS } from "./scene-catalog.js";
 import { entrySharp } from "./image-store.js";
 import { serializeCanvas, intakeImage, ensureImage, readSource, saveCanvas, restoreCanvas, draftGraphCanvas, persistGraphCanvas } from "./storage.js";
@@ -79,8 +79,8 @@ export async function exportBundle(ref, { version = "dev", fileNames = true, ext
   for (const [n, key] of setKeys.entries()) {
     const entry = items.find((it) => it.item.set === key).entry;
     const { savedAt: _s, userEdits: _u, ...canvas } = serializeCanvas(entry);
-    const body = { key, ...canvas, marks: canvasMarks(entry), layers: canvasLayers(entry).map(({ count: _c, ...l }) => l).concat(
-      (entry.layers ?? []).filter((l) => !canvasLayers(entry).some((x) => x.id === l.id))) };
+    const body = { key, ...canvas, marks: publicMarks(entry), layers: publicLayers(entry).map(({ count: _c, ...l }) => l).concat(
+      (entry.layers ?? []).filter((l) => !l.scratch && !canvasLayers(entry).some((x) => x.id === l.id))) };
     add("sets/" + (n + 1) + ".json", json(body));
     sets.push({ key, file: "sets/" + (n + 1) + ".json", asset: entry.imageId, marks: body.marks.length });
   }
@@ -206,8 +206,9 @@ const linkSig = (l) => JSON.stringify(LINK_FIELDS.map((f) => l?.[f] ?? null));
 const linkSigs = (lists) => JSON.stringify(lists.flatMap((list) => [...list].map(linkSig)).sort());
 // The same persisted state: marks, layer settings, claims and decisions,
 // scene objects, and the links' content.
-const sameState = (entry, def) => canonicalById(canvasMarks(entry)) === canonicalById(def.marks)
-  && canonicalById(entry.layers ?? []) === canonicalById(def.layers)
+// A bundle never carries scratch layers or their marks (#242), so they are left out of the comparison.
+const sameState = (entry, def) => canonicalById(publicMarks(entry)) === canonicalById(def.marks)
+  && canonicalById((entry.layers ?? []).filter((l) => !l.scratch)) === canonicalById(def.layers)
   && JSON.stringify(entry.rejections ?? []) === JSON.stringify(def.rejections)
   && JSON.stringify(entry.gestureDecisions ?? []) === JSON.stringify(def.gestureDecisions)
   && objectsOf(entry) === bundleObjects(def)

@@ -20,7 +20,7 @@ import { mkdir, readFile, writeFile, rename, appendFile, readdir, stat, rm } fro
 import { join, dirname } from "node:path";
 import { config, log } from "./config.js";
 import { registerImage, getImage, hasImage, imageIdOf } from "./image-store.js";
-import { canvasMarks, canvasLayers, setKeyOf } from "./canvas-state.js";
+import { canvasMarks, canvasLayers, publicMarks, publicLayers, setKeyOf } from "./canvas-state.js";
 import { exportMarksSvg } from "./marks-file.js";
 import { serializeObjects, restoreObjects } from "./scene/scene-ops.js";
 
@@ -401,7 +401,7 @@ export function saveCanvas(entry, { tool, author = "assistant", changed = [], re
   if (!root) return Promise.resolve();
   const path = canvasPath(entry), dir = dirname(path), base = entry.setId ? entry.setId + "." : "";
   const canvas = serializeCanvas(entry);
-  const svg = exportMarksSvg(entry, canvas.marks, canvasLayers(entry));
+  const svg = exportMarksSvg(entry, publicMarks(entry), publicLayers(entry));
   const line = JSON.stringify({ at: canvas.savedAt, tool, author, changed, ...(removed.length ? { removed } : {}),
     ...(note ? { note } : {}), marks: canvas.marks.length }) + "\n";
   return queued(setKeyOf(entry), async () => {
