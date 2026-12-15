@@ -86,7 +86,7 @@ import { renderCanvas, canvasReadRequest, canvasRevision } from "./src/scene/can
 import { createRevisionTracker, classifyChange, MAX_POLLED_DOCUMENTS } from "./src/visual/document-revisions.js";
 import { COMMAND_ID, commandHash, judgeCommand, commandRecords, createCommandGate } from "./src/visual/commands.js";
 import { composeCanvas } from "./src/scene/compose.js";
-import { createBlankCanvas } from "./src/scene/blank-canvas.js";
+import { createBlankCanvas, BACKGROUNDS } from "./src/scene/blank-canvas.js";
 import { backgroundPayload, visibleEntry } from "./src/visual/background.js";
 import { createSurfaceStore } from "./src/surface/store.js";
 import { createSurfaceService } from "./src/surface/service.js";
@@ -907,6 +907,7 @@ function makeServer() {
       description:
         "CANONICAL shared visual canvas the user sees in chat. Users will not name tools: when they ask to show, point out, circle, box, trace or draw on a photo, call this yourself. " +
         "Whenever YOU ask the user to point at, circle or mark something, call this in the same turn so they have a canvas to draw on (imageId re-opens it with every mark); never ask without one. Also call it when the user asks for the canvas/drawing board again. Do not call it for text-only follow-ups. " +
+        "A BLANK canvas ('open an empty canvas / drawing board', sketch or plot with no photo): `blank: {}` here (a Graph sheet by default; `blank:{kind:'image'}` for a blank image). `upload:true` is NOT that: it is only the page where the user picks a picture. " +
         "Pass the attached file as `image` (or `imageUrl`) to load and show it in ONE call, or imageId from an earlier Estampes call; `scene` is only for bundled SVG demos. " +
         "Marks PERSIST per photo with stable ids: the user's submitted marks and your earlier marks are kept automatically. `annotations` adds marks or edits one by re-using its id; `remove` deletes ids; `reset` clears all; `findings` attaches note/status to any mark, including the user's (never redraw a user's mark). Ids starting 'user-' and bare labels like 'YOU 3' belong to the user's marks; your own labels may refer to them, e.g. 'YOU 3 → C105'. " +
         "Marks are grouped in LAYERS the user can show, hide, rename, reorder, fade or LOCK: never change or remove marks in a locked layer (findings are still allowed). The user can also move, restyle or delete marks by hand; results list these USER EDITS once, so trust them over your memory. get_visual_state returns the whole canvas as JSON when you need to recall it without redrawing. Each user submission and each of your calls that adds marks becomes one layer. Give `layer` a short name for what this call draws (e.g. '第一輪', '第二次檢查'); re-using a name of one of your layers adds to it, which keeps related marks together over a long session. " + // model-facing (T3) text naming a zh-TW UI label; Phase 2. i18n-ignore
@@ -929,7 +930,14 @@ function makeServer() {
         image: ChatFileSchema.optional().describe("Image file from the conversation; loads and shows it in one call"),
         imageUrl: z.string().url().max(2048).optional().describe("Public https URL of an image"),
         imageId: CanvasIdSchema.optional(),
-        upload: z.boolean().optional().describe("Open an empty canvas where the user picks or photographs an image on their device. Use it when the user wants to show you a picture but no image file reaches this tool (no `image` parameter in this app, or the attachment is not passed to tools)."),
+        blank: z.object({
+          width: z.number().int().min(200).max(4096).optional(), height: z.number().int().min(200).max(4096).optional(),
+          background: z.enum(Object.keys(BACKGROUNDS)).optional(), title: z.string().max(80).optional(),
+          kind: z.enum(["image", "graph"]).optional().describe("graph: a Graph document (gph:) on a plain colour; image: a blank image (img:)"),
+          color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional().describe("Background colour of a graph (#rrggbb, default white)"),
+        }).strict().refine((o) => o.kind === "graph" ? o.background === undefined : o.color === undefined, "background is for an image canvas, color for a graph")
+          .optional().describe("Open a NEW BLANK canvas (a plain drawing sheet, 1600x1000 by default) with no picture at all, and show it. Use it when the user asks for a blank/empty canvas or drawing board, or wants to sketch, plot or write without a photo. `blank: {}` is enough; you may draw on it in the same call with `annotations`. Not for showing a picture: that is `upload` or `image`."),
+        upload: z.boolean().optional().describe("Opens the IMAGE UPLOAD page: a canvas with a pick-or-photograph-an-image button and nothing else. Use it ONLY when the user wants to show you a picture and no image file reaches this tool (no `image` parameter in this app, or the attachment is not passed to tools). It is NOT a blank drawing canvas: for that use `blank`."),
         scene: SceneSchema.optional().describe("Bundled demo scene; use only when there is no real image"),
         marksFile: ChatFileSchema.optional().describe("Estampes marks SVG (exported earlier) attached by the user; restores its marks"),
         annotations: ModelAnnotationsSchema.default([]),
@@ -984,10 +992,17 @@ function makeServer() {
       _meta: { ui: { resourceUri: VISUAL_URI }, "openai/fileParams": ["image", "marksFile", "pairImage"] },
     },
     async ({ image, imageUrl, imageId, scene, marksFile, annotations, views, priorUserAnnotations, findings, remove, reset, layer, coordinateFrame, verify,
-      pairImage, pairImageUrl, pairImageId, links, removeLinks, workspaceId, upload, dryRun, scratch = false }) => {
+      pairImage, pairImageUrl, pairImageId, links, removeLinks, workspaceId, upload, blank, dryRun, scratch = false }) => {
       try {
         if (scratch && (workspaceId || pairImage || pairImageUrl || pairImageId || scene || marksFile || links.length || removeLinks.length || reset || priorUserAnnotations.length)) {
           throw new Error("scratch works on one image or Graph canvas and does not take a workspace, a paired view, a scene, a marks file, links, reset or priorUserAnnotations");
+        }
+        if (blank) {
+          if ([image, imageUrl, imageId, scene, workspaceId, pairImage, pairImageUrl, pairImageId, marksFile].some(Boolean) || upload) {
+            throw new Error("blank opens a new empty canvas; it takes no image, imageId, scene, workspace, upload or marksFile");
+          }
+          if (dryRun) throw new Error("dryRun works on an existing canvas, not on blank");
+          imageId = (await newCanvas(blank)).imageId;
         }
         if (dryRun && (workspaceId || upload || pairImage || pairImageUrl || pairImageId || scene)) {
           throw new Error("dryRun works on one image's canvas (imageId, image or imageUrl), not on a workspace, a paired view, a scene or an upload canvas");
