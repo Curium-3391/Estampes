@@ -10,6 +10,7 @@ import { localized } from "./manifest.js";
 import { JOB_ID } from "./jobs.js";
 import { buildIndex, searchCapabilities, compactModules, schemaHash, SEARCH_DEFAULTS } from "./search.js";
 import { describePermission, riskOf, capabilityPermissions } from "./permissions.js";
+import { OBJECT_TYPES } from "../scene/objects.js";
 import { compactObject, renderedObjects, widgetObjects, applySceneOps, sceneRevision } from "../scene/scene-ops.js";
 import { renderPreview } from "../scene/preview.js";
 import { BACKGROUNDS } from "../scene/blank-canvas.js";
@@ -406,6 +407,56 @@ export function registerModuleTools(server, deps) {
     _meta: appOnly,
   }, async ({ module, limit }) => ({ content: [{ type: "text", text: "Activity sent to the Store." }],
     structuredContent: { kind: "estampes.module_activity", events: host.audit.recent(limit, { module }), jobs: host.jobs?.list?.({ module }) ?? [] } }));
+
+  // Scratch lifecycle (#242): the model's own working notes on a canvas. Scratch objects are made by execute_module with visibility "scratch";
+  // this tool lists them, publishes them (same id, geometry and provenance; the user then sees them) or discards them.
+  // Scratch is a drawing distinction, not secrecy: scratch objects are still in get_visual_state and the history.
+  server.registerTool("manage_scratch_objects", {
+    title: "List, publish or discard scratch objects",
+    description: "Your private working objects on a canvas (made with execute_module visibility 'scratch'): action list shows them with their dependencies; publish makes the chosen ones visible to the user with the same id, shape and origin (an object that depends on another scratch object, such as a plot on scratch axes, needs that one published in the same call); discard deletes the chosen scratch objects (an object others depend on needs cascade, which removes only dependents that are also scratch). " +
+      "It never touches public objects, and only scratch ones. Pass expectedRevision from the last result to refuse the change if the canvas moved. To look at the canvas with your scratch objects without changing anything, call render_canvas with includeScratch true. Scratch objects count in the scene revision and appear in the history and in get_visual_state; they are not confidential.",
+    inputSchema: z.object({
+      canvas: ImageIdSchema.describe("imageId of the canvas"),
+      action: z.enum(["list", "publish", "discard"]),
+      ids: z.array(z.string().regex(/^o\d{1,6}$/)).min(1).max(MAX_OPS).optional().describe("object ids; needed for publish and discard"),
+      cascade: z.boolean().default(false).describe("discard only: also discard scratch objects that depend on the chosen ones"),
+      expectedRevision: z.number().int().min(0).optional(),
+      preview: z.boolean().default(true).describe("publish and discard: return a preview image of the canvas with your scratch objects"),
+    }).strict(),
+  }, async ({ canvas, action, ids, cascade, expectedRevision, preview }) => {
+    try {
+      const entry = await deps.ensureImage(canvas);
+      const scratchList = () => renderedObjects(entry).filter((r) => r.object.visibility === "scratch").map((r) => ({
+        ...compactObject(r), dependsOn: OBJECT_TYPES[r.object.type].dependsOn?.(r.object.props) ?? [], createdAt: r.object.provenance?.createdAt, updatedAt: r.object.provenance?.updatedAt }));
+      if (action === "list") {
+        const list = scratchList();
+        return { content: [{ type: "text", text: list.length + " scratch object(s) on " + canvas + " at scene revision " + sceneRevision(entry) + ". " + JSON.stringify(list) }],
+          structuredContent: { kind: "estampes.scratch_objects", imageId: canvas, revision: sceneRevision(entry), objects: list } };
+      }
+      if (!ids?.length) throw new Error("ids is required for " + action);
+      const unique = [...new Set(ids)];
+      for (const id of unique) {
+        const o = entry.objects?.get(id);
+        if (!o) throw new Error("no object " + id + " on this canvas");
+        if (o.visibility !== "scratch") throw new Error(id + " is public; this tool only works on scratch objects");
+      }
+      // Dependents first, so a frame and the plots on it can be discarded together (an id is higher than the ids it depends on).
+      if (action === "discard") unique.sort((a, b) => +b.slice(1) - +a.slice(1));
+      const ops = unique.map((id) => (action === "publish" ? { op: "object.publish", id } : { op: "object.delete", id, cascade }));
+      const scene = applySceneOps(entry, ops, { author: "assistant" }, { expectedRevision });
+      await deps.saveCanvas(entry, { tool: "manage_scratch_objects", author: "assistant", changed: scene.published, removed: scene.deleted });
+      const shot = preview ? await renderPreview(entry) : null;
+      const left = scratchList().length;
+      const text = (action === "publish" ? "Published " + scene.published.join(", ") + " (now visible to the user)" : "Discarded " + scene.deleted.join(", ")) +
+        ". Scene revision " + scene.revision + "; " + left + " scratch object(s) remain." + (shot ? " The next image is a PREVIEW with your scratch objects." : "");
+      const payload = action === "publish" ? await canvasPayload(entry) : null;
+      return logSizes("manage_scratch_objects", {
+        content: [{ type: "text", text }, ...(shot ? [{ type: "image", data: shot.data.toString("base64"), mimeType: shot.mimeType }] : [])],
+        structuredContent: { ...(payload?.structuredContent ?? { kind: "estampes.scratch_objects", imageId: canvas }), revision: scene.revision, published: scene.published, deleted: scene.deleted, objects: scratchList() },
+        ...(payload ? { _meta: payload._meta } : {}),
+      });
+    } catch (error) { return fail(error); }
+  });
 
   // The user edits an object in the canvas (e.g. changes sin(x) to sin(2x)).
   // The Core re-renders it; no module code runs, so it works even after the

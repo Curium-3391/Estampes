@@ -102,7 +102,19 @@ This describes existing behaviour; it is the contract module authors can rely on
 - **Frame space** (`space: "frame"`) uses the numeric ranges of the referenced `axes-2d` object with y up, and is not clipped to the axes region: only function plots are clipped to their axes, so a frame-space shape outside the range is drawn outside the axes (it is still clipped by the canvas edge). Keep such shapes inside the range yourself.
 - Not available today, and not promised: reading the canvas size in a template (for example a `$canvas` placeholder) or a text `align` property. They would be additions, not changes to the rules above.
 
-**Scratch objects** are the model's working notes: they are in the model's preview image but not drawn for the user or exported until published. This is not secrecy: scratch objects are still readable by the module that made them and by the model.
+**Scratch objects** are the model's working notes: they are in the model's preview image but not drawn for the user, not in public `render_canvas` pixels and not exported until published. This is a drawing distinction, not secrecy or per-agent isolation.
+
+Lifecycle (scene objects; `visibility` is a top-level `execute_module` argument that applies to **creation only**, and an `update_plot` on a scratch object keeps it scratch):
+
+| Step | How |
+|---|---|
+| Create / update | `execute_module` with `visibility: "scratch"` (and `present: false` to keep the chat quiet). Updating a scratch object leaves its visibility alone. |
+| Look | The result's preview image includes scratch objects. `render_canvas` with `includeScratch: true` renders them without a mutation; it does not change the scene revision, the objects or what the user sees. |
+| List | `manage_scratch_objects` with `action: "list"` (also visible in `get_visual_state` as `visibility: "scratch"`). |
+| Publish | `manage_scratch_objects` with `action: "publish"` and `ids`: the same id, geometry, label and creation provenance; only the visibility, `revision` and `updatedAt` change. An object that depends on another scratch object (a plot on scratch axes) is refused unless that one is published in the same call. |
+| Discard | `manage_scratch_objects` with `action: "discard"` and `ids`. An object that others depend on needs `cascade: true`, which removes only dependents that are scratch too; a public dependent makes the call fail and changes nothing. |
+
+Rules: the tool only ever works on scratch objects (a public object is refused); the model may publish or discard scratch objects whichever module drew them (it asked for them), a locked layer still blocks both; `expectedRevision` refuses the call if the canvas changed; a refused batch changes nothing. Scratch objects count in the scene revision, the layer's object count and the history, and they are saved with the canvas (they survive a restart and are in a bundle export, though never in exported pictures). Publishing and discarding are recorded in the history as `manage_scratch_objects` by the assistant. Non-scene module output (calculator cells, definitions, jobs) has no scratch state: `visibility` applies to scene objects only. Scratch image **marks** (points, boxes, arrows, polylines) are not available yet; see issue #242.
 
 ## Graph module
 

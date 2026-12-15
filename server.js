@@ -2407,16 +2407,16 @@ function makeServer() {
 
   server.registerTool("render_canvas", {
     title: "Read visible canvas pixels",
-    description: "Render the base image, public scene objects and saved marks, including Graph and handwriting. Use for whiteboards and mixed scenes; process_image reads only source pixels. Pass the submission's canvasReads request (expectedRevision and hiddenLayers) to preserve its state and visibility; STALE_CANVAS means that old state is unavailable. Mark labels default to none; formula and axis text stay visible. Returns a pixel-to-canvas mapping. Does not run modules or include scratch. Shared layer visibility is respected; hiddenLayers can additionally hide layers for this render. Workspace copies require setId from canvasReads.",
+    description: "Render the base image, public scene objects and saved marks, including Graph and handwriting. Use for whiteboards and mixed scenes; process_image reads only source pixels. Pass the submission's canvasReads request (expectedRevision and hiddenLayers) to preserve its state and visibility; STALE_CANVAS means that old state is unavailable. Mark labels default to none; formula and axis text stay visible. Returns a pixel-to-canvas mapping. Does not run modules. Scratch objects are left out unless includeScratch is true (your own working notes, for checking them before publishing with manage_scratch_objects); this never changes the canvas or its revision. Shared layer visibility is respected; hiddenLayers can additionally hide layers for this render. Workspace copies require setId from canvasReads.",
     inputSchema: z.object({ imageId: CanvasIdSchema, setId: z.string().regex(/^c[0-9a-f]{12}$/).optional(),
       region: RegionSchema.optional(), maxSide: z.number().int().min(64).max(4096).default(1600),
       format: z.enum(["png", "webp"]).default("png"), labels: z.enum(["none", "all"]).default("none"),
-      hiddenLayers: z.array(z.string().regex(/^L\d+$/)).max(200).default([]),
+      hiddenLayers: z.array(z.string().regex(/^L\d+$/)).max(200).default([]), includeScratch: z.boolean().default(false),
       expectedRevision: z.string().regex(/^cv:[0-9a-f]{24}$/).optional() }),
   }, async ({ imageId, setId, ...options }) => {
     try {
       const entry = await ensureSet(imageId + (setId ? "#" + setId : ""));
-      const out = await renderCanvas(entry, options);
+      const { includeScratch, ...rest } = options, out = await renderCanvas(entry, { ...rest, scratch: includeScratch });
       return { content: [{ type: "text", text: "Visible canvas composite; " + out.metadata.revision }, imageBlock(out)], structuredContent: out.metadata };
     } catch (error) {
       return { ...fail(error), structuredContent: { kind: "estampes.canvas_render_error", code: error.code ?? "INVALID_RENDER", ...(error.revision ? { revision: error.revision } : {}) } };

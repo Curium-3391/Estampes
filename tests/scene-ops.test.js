@@ -174,3 +174,31 @@ test("scene ops: an update keeps how the object was created (provenance) and onl
   assert.equal(after.createdAt, before.createdAt);
   assert.notEqual(after.updatedAt, before.updatedAt, "updatedAt moves");
 });
+
+test("scene ops: the assistant may publish or discard scratch objects, never touch public ones", () => {
+  const e = canvas(), me = { author: "assistant" };
+  applySceneOps(e, [axes, plot()], mod, { visibility: "scratch" });
+  // a plot cannot go public while its axes are still scratch
+  assert.throws(() => applySceneOps(e, [{ op: "object.publish", id: "o2" }], me), (err) => err.code === "in-use");
+  const r = applySceneOps(e, [{ op: "object.publish", id: "o1" }, { op: "object.publish", id: "o2" }], me);
+  assert.deepEqual(r.published, ["o1", "o2"]);
+  const o = canvasObjects(e)[1];
+  assert.equal(o.provenance.module, "org.test.mod", "creation provenance is kept");
+  assert.equal(o.revision, 2);
+  assert.equal(o.id, "o2", "same id");
+  // public objects are not the assistant's to remove
+  assert.throws(() => applySceneOps(e, [{ op: "object.delete", id: "o2" }], me), (err) => err.code === "forbidden");
+});
+
+test("scene ops: discarding scratch objects removes dependents only when they are scratch too", () => {
+  const e = canvas(), me = { author: "assistant" };
+  applySceneOps(e, [axes], mod);
+  applySceneOps(e, [{ op: "object.create", type: "function-plot", visibility: "scratch", props: { expression: "x", frame: "o1" } }], mod);
+  assert.equal(canvasObjects(e)[1].visibility, "scratch");
+  const before = sceneRevision(e);
+  assert.throws(() => applySceneOps(e, [{ op: "object.delete", id: "o1", cascade: true }], me), (err) => err.code === "forbidden");
+  assert.equal(sceneRevision(e), before, "a refused batch changes nothing");
+  assert.equal(canvasObjects(e).length, 2);
+  applySceneOps(e, [{ op: "object.delete", id: "o2" }], me);
+  assert.deepEqual(canvasObjects(e).map((x) => x.id), ["o1"]);
+});

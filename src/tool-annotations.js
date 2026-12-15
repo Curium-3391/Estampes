@@ -39,6 +39,7 @@ export const TOOL_ANNOTATIONS = {
   review_visual_finding: W(false, true, false, "app-only; sets a verdict on one note, repeating sets the same verdict"),
   review_gesture_group: W(false, true, false, "app-only; sets a verdict on a stroke group, repeating sets the same verdict"),
   edit_visual_canvas: W(true, true, false, "app-only; the user's mark and layer edits include delete and reset; a command id makes a retry a no-op"),
+  manage_scratch_objects: W(true, false, false, "lists, publishes or discards the model's own scratch objects; discard deletes them, publish changes what the user sees"),
   edit_scene_object: W(true, false, false, "app-only; changes, deletes or restores a scene object; restore and relative edits are not repeatable"),
   edit_canvas_text: W(true, false, false, "app-only; creates, updates, deletes or undoes text; create adds one each time"),
   inspect_visual: R("legacy demo SVG crops"),
