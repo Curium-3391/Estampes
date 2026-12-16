@@ -4,6 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { createServer } from "node:http";
+import { gzipSync } from "node:zlib";
 import { startStack, noBrowser } from "./helpers/widget-host.js";
 
 const MOD = "org.example.sandboxed";
@@ -38,19 +39,22 @@ const FILES = { "ui/index.html": Buffer.from(HTML), "ui/app.js": Buffer.from(JS)
 const ok = (data) => ({ content: [{ type: "text", text: "ok" }], structuredContent: { kind: "estampes.module_result", status: "ok", data } });
 const PAYLOAD = { entry: "ui/index.html", assets: ["ui/app.js", "ui/app.css", "ui/dot.png"], shims: ["memory-storage", "no-service-worker"], state: { model: "doc", report: { action: "save", path: "/text", minIntervalMs: 500 } } };
 
-function script({ files = FILES, shims = PAYLOAD.shims, tamper = null, enabled = true, interval = PAYLOAD.state.report.minIntervalMs, slowSave = 0, empty = false } = {}) {
+function script({ files = FILES, shims = PAYLOAD.shims, tamper = null, enabled = true, interval = PAYLOAD.state.report.minIntervalMs, slowSave = 0, empty = false, gzip = false, packedAs = {}, slowFile = 0 } = {}) {
   const inst = { id: "md:0123456789ab", revision: 1, value: { text: "one" }, exists: !empty };
   const calls = [];
   const meta = Object.entries(files).map(([path, b]) => ({ path, bytes: b.length, sha256: sha(b) }));
   const intercept = async (params, call) => {
+    if (params.name === "documents_get_changes") calls.push(["poll", {}]);
     if (params.name === "execute_module" && params.arguments.module === MOD) {
       const { capability, params: p } = params.arguments;
       calls.push([capability, p]);
       if (capability === "ui.get") {
         let b = tamper?.[p.path] ?? files[p.path];
         if (!b) throw new Error("no UI file");
-        const chunk = b.subarray(p.offset, p.offset + 97);
-        return ok({ path: p.path, size: b.length, sha256: sha(b), offset: p.offset, chunk: chunk.toString("base64"), done: p.offset + chunk.length >= b.length });
+        if (slowFile) await new Promise((r) => setTimeout(r, slowFile));
+        if (p.encoding === "gzip" && !gzip) throw new Error("this server has no gzip");
+        const packed = p.encoding === "gzip", sent = packed ? packedAs[p.path] ?? gzipSync(b) : b, chunk = sent.subarray(p.offset, p.offset + 97);
+        return ok({ path: p.path, ...(packed ? { encoding: "gzip" } : {}), size: b.length, sha256: sha(b), offset: p.offset, chunk: chunk.toString("base64"), done: p.offset + chunk.length >= sent.length });
       }
       if (capability === "models.get") { if (!inst.exists) throw new Error("no such instance"); return ok({ instance: { id: inst.id, revision: inst.revision, value: { ...inst.value } } }); }
       if (capability === "save" && p.noop) { if (slowSave) await new Promise((r) => setTimeout(r, slowSave)); return ok({ unchanged: true }); }
@@ -67,19 +71,19 @@ function script({ files = FILES, shims = PAYLOAD.shims, tamper = null, enabled =
       sc.panels.push({ panelId: id, kind: "module-view", module: MOD, panel: "view-sv", view: "sv", open: true, title: "Web view", moduleState: enabled ? "enabled" : "disabled" });
       for (const lay of Object.values(sc.layouts)) { lay.order.push(id); lay.placements[id] = { mode: "normal", rect: { x: 0.2, y: 0, w: 0.8, h: 1 }, z: 5 }; }
       sc.moduleViews = { [id]: { module: MOD, view: "sv", title: "Web view", reads: ["doc"], actions: ["save"], bound: { doc: inst.exists ? inst.id : null }, instances: { doc: inst.exists ? [inst.id] : [] },
-        renderer: { type: "sandboxed-web", schema: "estampes.renderer.sandboxed-web/1", payload: { ...PAYLOAD, shims, state: { ...PAYLOAD.state, report: { ...PAYLOAD.state.report, minIntervalMs: interval } } } }, frame: { capability: "ui.get", entry: "ui/index.html", files: meta } } };
+        renderer: { type: "sandboxed-web", schema: "estampes.renderer.sandboxed-web/1", payload: { ...PAYLOAD, shims, state: { ...PAYLOAD.state, report: { ...PAYLOAD.state.report, minIntervalMs: interval } } } }, frame: { capability: "ui.get", ...(gzip ? { encodings: ["gzip"] } : {}), entry: "ui/index.html", files: meta } } };
       return { content: r.content, structuredContent: sc };
     }
     return undefined;
   };
   return { inst, calls, intercept };
 }
-async function openIt(s, sc) {
+async function openIt(s, sc, over = {}) {
   await s.enable(["org.estampes.graph"]);
   const canvas = await s.call("execute_module", { module: "org.estampes.graph", capability: "plot_function", params: { expression: "x" }, newCanvas: { kind: "graph" } });
   const imageId = (JSON.stringify(canvas.structuredContent).match(/gph:[0-9a-f]{16}/) ?? [])[0];
   assert.ok(imageId);
-  return s.open({ imageId, intercept: sc.intercept });
+  return s.open({ imageId, intercept: sc.intercept, ...over });
 }
 const inner = (ui) => ui.page.frames().find((f) => f.parentFrame() && f.parentFrame() !== ui.page.mainFrame());
 
@@ -362,5 +366,55 @@ test("the first report of an empty view creates the instance, and a report waiti
     await f.waitForFunction(() => document.getElementById("out").textContent.startsWith("changed:B"), null, { timeout: 30000 });
     const saves = sc.calls.filter(([c]) => c === "save").map(([, p]) => p);
     assert.deepEqual(saves.map((p) => [p.data, p.id, p.revision]), [["A", undefined, undefined], ["B", sc.inst.id, 1]]);
+  } finally { await s.close(); }
+});
+
+const gets = (sc) => sc.calls.filter(([c]) => c === "ui.get").map(([, p]) => p);
+
+test("files arrive gzipped when server and browser both can, and uncompressed when either cannot", { skip: noBrowser, timeout: 180000 }, async () => {
+  const counts = {};
+  for (const [name, gzip, init] of [["both", true, null], ["no browser support", true, () => { delete globalThis.DecompressionStream; }], ["no server support", false, null]]) {
+    const s = await startStack({ cas: false });
+    try {
+      const sc = script({ gzip });
+      const ui = await openIt(s, sc, { init });
+      await ui.frame.locator("iframe.sv-frame").waitFor({ timeout: 30000 });
+      const f = inner(ui);
+      await f.waitForFunction(() => document.getElementById("out").textContent.startsWith("init:one"), null, { timeout: 15000 });
+      assert.equal(await f.evaluate(() => document.getElementById("pic").naturalWidth), 1, name + ": a binary file arrives whole");
+      const asked = gets(sc);
+      assert.ok(asked.every((p) => (p.encoding === "gzip") === (name === "both")), name + ": " + JSON.stringify(asked[0]));
+      counts[name] = asked.length;
+    } finally { await s.close(); }
+  }
+  assert.ok(counts.both < counts["no server support"], JSON.stringify(counts));
+  assert.equal(counts["no browser support"], counts["no server support"]);
+});
+
+test("a gzip answer that unpacks to more than the named size, is damaged or holds other bytes is not loaded", { skip: noBrowser, timeout: 180000 }, async () => {
+  const good = gzipSync(FILES["ui/app.js"]), cut = good.subarray(0, good.length - 20);
+  assert.ok(gzipSync(Buffer.alloc(1_000_000)).length < FILES["ui/app.js"].length, "on the wire the bomb is smaller than the file, so only the unpacking limit can stop it");
+  for (const [name, bytes] of [["bomb", gzipSync(Buffer.alloc(1_000_000))], ["cut off", cut], ["other bytes", gzipSync(Buffer.from(JS.replace("from-frame", "from-other")))]]) {
+    const s = await startStack({ cas: false });
+    try {
+      const sc = script({ gzip: true, packedAs: { "ui/app.js": bytes } });
+      const ui = await openIt(s, sc);
+      await ui.frame.locator(".sv-status[data-kind=error]").waitFor({ timeout: 30000 });
+      assert.match(await ui.frame.locator(".sv-status").textContent(), /ui\/app\.js/, name);
+      assert.equal(await ui.frame.locator("iframe.sv-frame").count(), 0, name + ": no frame was made");
+    } finally { await s.close(); }
+  }
+});
+
+test("reading a view's files does not ask for document changes after every part", { skip: noBrowser, timeout: 120000 }, async () => {
+  const s = await startStack({ cas: false });
+  try {
+    const sc = script({ slowFile: 400 }); // longer than the 250 ms the widget waits before it polls, so every part would cause its own poll
+    const ui = await openIt(s, sc);
+    await ui.frame.locator("iframe.sv-frame").waitFor({ timeout: 60000 });
+    const names = sc.calls.map(([c]) => c), first = names.indexOf("ui.get"), last = names.lastIndexOf("ui.get");
+    const parts = names.slice(first, last + 1).filter((c) => c === "ui.get").length, polls = names.slice(first, last + 1).filter((c) => c === "poll").length;
+    assert.ok(parts > 15, parts + " parts");
+    assert.ok(polls < parts / 2, polls + " polls during " + parts + " parts");
   } finally { await s.close(); }
 });

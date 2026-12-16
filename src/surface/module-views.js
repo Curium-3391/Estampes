@@ -5,6 +5,7 @@
 // model it is bound to; what the view reads and does comes from the manifest and the instances, so nothing here is a second copy of it.
 import { createHash } from "node:crypto";
 import { localized } from "../modules/manifest.js";
+import { UI_ENCODINGS } from "../modules/model-capabilities.js";
 
 export const MODULE_VIEW_KIND = "module-view";
 const panelIdOf = (viewId) => "view-" + viewId;
@@ -40,7 +41,7 @@ export async function moduleViewsOf({ view, registry, models }) {
     let frame;
     if (def.renderer?.type === "sandboxed-web") {
       const ui = mod.runtime?.ui ?? {}, pl = def.renderer.payload;
-      frame = { capability: "ui.get", entry: pl.entry, files: [pl.entry, ...(pl.assets ?? [])].filter((f) => ui[f]).map((f) => {
+      frame = { capability: "ui.get", encodings: UI_ENCODINGS, entry: pl.entry, files: [pl.entry, ...(pl.assets ?? [])].filter((f) => ui[f]).map((f) => {
         const bytes = Buffer.from(ui[f].content, ui[f].encoding === "base64" ? "base64" : "utf8");
         return { path: f, bytes: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex") };
       }) };

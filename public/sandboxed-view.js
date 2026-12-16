@@ -77,20 +77,33 @@ async function svSha256Bytes(bytes){
  return svSha256Plain(bytes);
 }
 const svSha256=async bytes=>svHex(await svSha256Bytes(bytes));
+// Unpacks a gzip file, at most max bytes: it stops as soon as there is more, so a small answer cannot grow into a large one.
+async function svGunzip(bytes,max){
+ const rd=new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip")).getReader(),out=new Uint8Array(max);let n=0;
+ for(;;){
+  const {done,value}=await rd.read();
+  if(done)return out.subarray(0,n);
+  if(n+value.length>max){rd.cancel().catch(()=>{});throw new Error("larger than the size the server named");}
+  out.set(value,n);n+=value.length;
+ }
+}
 // The default transport: one execute_module call of the module's own host capability ui.get per chunk.
+// Asks for gzip when the server has it and this browser can unpack it; the server may still answer uncompressed. The size and digest check is on the unpacked bytes.
 async function svFetchViaHost(p,def,file){
- const parts=[];let offset=0,total=0;
+ const parts=[],gzip=def.frame.encodings?.includes("gzip")&&typeof DecompressionStream==="function";let offset=0,total=0,packed=false;
  for(let i=0;i<4096;i++){
-  const r=await wbCall("execute_module",{module:p.module,capability:def.frame.capability,params:{path:file.path,offset}});
+  const r=await wbCall("execute_module",{module:p.module,capability:def.frame.capability,params:{path:file.path,offset,...(gzip?{encoding:"gzip"}:{})}});
   const d=r.data;
-  if(!d||typeof d.chunk!=="string"||d.offset!==offset)throw new Error("bad chunk for "+file.path);
+  if(!d||typeof d.chunk!=="string"||d.offset!==offset||(i&&packed!==(d.encoding==="gzip"))||(d.encoding!==undefined&&!(gzip&&d.encoding==="gzip")))throw new Error("bad chunk for "+file.path);
+  packed=d.encoding==="gzip";
   const bin=atob(d.chunk),bytes=new Uint8Array(bin.length);for(let k=0;k<bin.length;k++)bytes[k]=bin.charCodeAt(k);
   parts.push(bytes);offset+=bytes.length;total+=bytes.length;
   if(d.done)break;
   if(!bytes.length||total>file.bytes)throw new Error("bad chunk for "+file.path);
  }
  const out=new Uint8Array(total);let at=0;for(const b of parts){out.set(b,at);at+=b.length;}
- return out;
+ if(!packed)return out;
+ try{return await svGunzip(out,file.bytes);}catch{throw new Error(t("wb.sv.mismatch",{path:file.path}));}
 }
 // Returns Map path -> Uint8Array, every file checked against the size and digest the server named. Replaceable: wb.svTransport(p,def,file) -> bytes.
 async function svLoadFiles(p,def){
