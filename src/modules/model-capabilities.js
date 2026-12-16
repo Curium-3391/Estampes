@@ -21,10 +21,8 @@ export function uiChunkBytes(maxChars = config.maxResultChars) {
   if (!(maxChars > 0)) return 192 * 1024;
   return Math.max(1024, Math.floor(((maxChars - 6000) / 2) * 0.75 * 0.95));
 }
-// Transfer encodings a widget may ask ui.get for. The surface names them (frame.encodings), so a widget asks only a server that has them.
-export const UI_ENCODINGS = ["gzip"];
 const uiCapability = { id: "ui.get", host: "ui", title: "Read one file of a sandboxed view", description: "Read one chunk of a package file that a sandboxed-web view of this module shows (base64; with encoding gzip, a chunk of the compressed file when that is smaller). Answered by the host from the verified package; used by the widget, not for the assistant to call.",
-  target: "none", permissions: UI_PERMISSIONS, needs: UI_PERMISSIONS, inputSchema: { type: "object", properties: { path: { type: "string", maxLength: 120 }, offset: { type: "integer", minimum: 0 }, encoding: { type: "string", enum: UI_ENCODINGS } }, required: ["path"], additionalProperties: false } };
+  target: "none", permissions: UI_PERMISSIONS, needs: UI_PERMISSIONS, inputSchema: { type: "object", properties: { path: { type: "string", maxLength: 120 }, offset: { type: "integer", minimum: 0 }, encoding: { type: "string", enum: ["gzip"] } }, required: ["path"], additionalProperties: false } };
 const hasSandboxedView = (manifest) => (manifest.views ?? []).some((v) => v.renderer?.type === "sandboxed-web");
 
 export function hostCapabilities(manifest) {
@@ -60,6 +58,12 @@ const gzipped = new WeakMap();
 function gzipOf(file, bytes) {
   if (!gzipped.has(file)) { const z = gzipSync(bytes); gzipped.set(file, z.length < bytes.length ? z : null); }
   return gzipped.get(file);
+}
+
+// What the widget needs to fetch one file: its size and digest, and its gzip size when ui.get can send it smaller.
+export function uiFileInfo(path, file) {
+  const bytes = Buffer.from(file.content, file.encoding === "base64" ? "base64" : "utf8"), packed = gzipOf(file, bytes);
+  return { path, bytes: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex"), ...(packed ? { gzip: packed.length } : {}) };
 }
 
 // One chunk of one UI file of a sandboxed-web view, with the digest and size of the whole file so the widget can check what it assembled.

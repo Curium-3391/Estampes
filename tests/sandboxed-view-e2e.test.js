@@ -39,10 +39,11 @@ const FILES = { "ui/index.html": Buffer.from(HTML), "ui/app.js": Buffer.from(JS)
 const ok = (data) => ({ content: [{ type: "text", text: "ok" }], structuredContent: { kind: "estampes.module_result", status: "ok", data } });
 const PAYLOAD = { entry: "ui/index.html", assets: ["ui/app.js", "ui/app.css", "ui/dot.png"], shims: ["memory-storage", "no-service-worker"], state: { model: "doc", report: { action: "save", path: "/text", minIntervalMs: 500 } } };
 
-function script({ files = FILES, shims = PAYLOAD.shims, tamper = null, enabled = true, interval = PAYLOAD.state.report.minIntervalMs, slowSave = 0, empty = false, gzip = false, packedAs = {}, slowFile = 0 } = {}) {
+function script({ files = FILES, shims = PAYLOAD.shims, tamper = null, enabled = true, interval = PAYLOAD.state.report.minIntervalMs, slowSave = 0, empty = false, gzip = false, packedAs = {}, slowFile = 0, together = false, oneAtATime = false } = {}) {
   const inst = { id: "md:0123456789ab", revision: 1, value: { text: "one" }, exists: !empty };
   const calls = [];
-  const meta = Object.entries(files).map(([path, b]) => ({ path, bytes: b.length, sha256: sha(b) }));
+  const meta = Object.entries(files).map(([path, b]) => ({ path, bytes: b.length, sha256: sha(b), ...(gzip ? { gzip: (packedAs[path] ?? gzipSync(b)).length } : {}) }));
+  const load = { now: 0, most: 0 };
   const intercept = async (params, call) => {
     if (params.name === "documents_get_changes") calls.push(["poll", {}]);
     if (params.name === "execute_module" && params.arguments.module === MOD) {
@@ -51,7 +52,11 @@ function script({ files = FILES, shims = PAYLOAD.shims, tamper = null, enabled =
       if (capability === "ui.get") {
         let b = tamper?.[p.path] ?? files[p.path];
         if (!b) throw new Error("no UI file");
-        if (slowFile) await new Promise((r) => setTimeout(r, slowFile));
+        load.most = Math.max(load.most, ++load.now);
+        try {
+          if (oneAtATime && load.now > 1) throw new Error("one call at a time");
+          if (slowFile) await new Promise((r) => setTimeout(r, slowFile));
+        } finally { load.now--; }
         if (p.encoding === "gzip" && !gzip) throw new Error("this server has no gzip");
         const packed = p.encoding === "gzip", sent = packed ? packedAs[p.path] ?? gzipSync(b) : b, chunk = sent.subarray(p.offset, p.offset + 97);
         return ok({ path: p.path, ...(packed ? { encoding: "gzip" } : {}), size: b.length, sha256: sha(b), offset: p.offset, chunk: chunk.toString("base64"), done: p.offset + chunk.length >= sent.length });
@@ -71,12 +76,12 @@ function script({ files = FILES, shims = PAYLOAD.shims, tamper = null, enabled =
       sc.panels.push({ panelId: id, kind: "module-view", module: MOD, panel: "view-sv", view: "sv", open: true, title: "Web view", moduleState: enabled ? "enabled" : "disabled" });
       for (const lay of Object.values(sc.layouts)) { lay.order.push(id); lay.placements[id] = { mode: "normal", rect: { x: 0.2, y: 0, w: 0.8, h: 1 }, z: 5 }; }
       sc.moduleViews = { [id]: { module: MOD, view: "sv", title: "Web view", reads: ["doc"], actions: ["save"], bound: { doc: inst.exists ? inst.id : null }, instances: { doc: inst.exists ? [inst.id] : [] },
-        renderer: { type: "sandboxed-web", schema: "estampes.renderer.sandboxed-web/1", payload: { ...PAYLOAD, shims, state: { ...PAYLOAD.state, report: { ...PAYLOAD.state.report, minIntervalMs: interval } } } }, frame: { capability: "ui.get", ...(gzip ? { encodings: ["gzip"] } : {}), entry: "ui/index.html", files: meta } } };
+        renderer: { type: "sandboxed-web", schema: "estampes.renderer.sandboxed-web/1", payload: { ...PAYLOAD, shims, state: { ...PAYLOAD.state, report: { ...PAYLOAD.state.report, minIntervalMs: interval } } } }, frame: { capability: "ui.get", ...(together ? { chunk: 97 } : {}), entry: "ui/index.html", files: meta } } };
       return { content: r.content, structuredContent: sc };
     }
     return undefined;
   };
-  return { inst, calls, intercept };
+  return { inst, calls, intercept, load };
 }
 async function openIt(s, sc, over = {}) {
   await s.enable(["org.estampes.graph"]);
@@ -417,4 +422,19 @@ test("reading a view's files does not ask for document changes after every part"
     assert.ok(parts > 15, parts + " parts");
     assert.ok(polls < parts / 2, polls + " polls during " + parts + " parts");
   } finally { await s.close(); }
+});
+
+test("the parts of a file are asked for together, and one after another when the host cannot do that", { skip: noBrowser, timeout: 180000 }, async () => {
+  for (const oneAtATime of [false, true]) {
+    const s = await startStack({ cas: false });
+    try {
+      const sc = script({ gzip: true, together: true, slowFile: 50, oneAtATime });
+      const ui = await openIt(s, sc);
+      await ui.frame.locator("iframe.sv-frame").waitFor({ timeout: 60000 });
+      const f = inner(ui);
+      await f.waitForFunction(() => document.getElementById("out").textContent.startsWith("init:one"), null, { timeout: 15000 });
+      assert.equal(await f.evaluate(() => document.getElementById("pic").naturalWidth), 1, "every file arrived whole and in order");
+      assert.ok(sc.load.most > 1 && sc.load.most <= 6, "at most 6 calls at a time, " + sc.load.most + " seen");
+    } finally { await s.close(); }
+  }
 });
