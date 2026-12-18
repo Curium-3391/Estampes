@@ -42,3 +42,30 @@ test("author CLI accepts module/2 by default and refuses it when ESTAMPES_MODULE
     }
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
+
+// Issue #326: index and fetch (and source sync, which shares the code) follow the same module/2 rule.
+test("author CLI index and fetch accept signed module/2 packages unless ESTAMPES_MODULE_V2 is off", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "estampes-cli-v2-idx-"));
+  try {
+    const file = join(dir, "module.json");
+    await writeFile(file, JSON.stringify(manifest()));
+    const pkg = join(dir, "demo.estpkg.json");
+    const run = (env, ...args) => cli(dir, { ...env, ESTAMPES_MODULE_ALLOW_UNSIGNED: "0" }, ...args);
+    let r = run({}, "keygen", "me", dir);
+    assert.equal(r.status, 0, r.stderr + r.stdout);
+    r = run({}, "pack", file, "--out", pkg, "--key", join(dir, "me.private.pem"), "--key-id", "me");
+    assert.equal(r.status, 0, r.stderr + r.stdout);
+    r = run({}, "trust", "me", join(dir, "me.public.pem"), "Me", "org.example");
+    assert.equal(r.status, 0, r.stderr + r.stdout);
+    r = run({}, "index", "--out", join(dir, "idx.json"), "--key", join(dir, "me.private.pem"), "--key-id", "me", "--publisher", "Me", "--scope", "org.example", pkg);
+    assert.equal(r.status, 0, r.stderr + r.stdout);
+    r = run({}, "fetch", pkg);
+    assert.equal(r.status, 0, r.stderr + r.stdout);
+    r = run({ ESTAMPES_MODULE_V2: "off" }, "index", "--out", join(dir, "idx2.json"), "--key", join(dir, "me.private.pem"), "--key-id", "me", "--publisher", "Me", "--scope", "org.example", pkg);
+    assert.notEqual(r.status, 0);
+    assert.match(r.stderr, /module\/2 is not enabled/);
+    r = run({ ESTAMPES_MODULE_V2: "off" }, "fetch", pkg);
+    assert.notEqual(r.status, 0);
+    assert.match(r.stderr, /module\/2 is not enabled/);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
