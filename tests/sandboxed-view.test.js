@@ -2,7 +2,8 @@
 // host serves them (ui.get) with a digest the widget can check. Invented module, in-process; the widget side is tests/sandboxed-view-e2e.test.js.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
+import { gunzipSync, gzipSync } from "node:zlib";
 import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -16,6 +17,7 @@ import { ensureImage } from "../src/storage.js";
 import { createRecordStore } from "../src/uva/record-store.js";
 import { createModelStore } from "../src/models/store.js";
 import { config } from "../src/config.js";
+import { uiChunkBytes, uiFileInfo } from "../src/modules/model-capabilities.js";
 import { hashJson } from "../src/documents/validation.js";
 
 const ID = "org.example.circuit";
@@ -112,8 +114,8 @@ test("the surface tells the widget which files to fetch and the digest each must
   const out = await moduleViewsOf({ view, registry: s.h.registry, models: s.h.models });
   const def = out["p:view-panel"];
   assert.equal(def.renderer.type, "sandboxed-web");
-  assert.deepEqual(def.frame, { capability: "ui.get", entry: "ui/index.html", files: [
-    { path: "ui/index.html", bytes: Buffer.byteLength(HTML), sha256: sha(HTML) }, { path: "ui/app.js", bytes: Buffer.byteLength(JS), sha256: sha(JS) }] });
+  assert.deepEqual(def.frame, { capability: "ui.get", entry: "ui/index.html", chunk: uiChunkBytes(), files: [
+    { path: "ui/index.html", bytes: Buffer.byteLength(HTML), sha256: sha(HTML), ...(gzipSync(HTML).length < HTML.length ? { gzip: gzipSync(HTML).length } : {}) }, { path: "ui/app.js", bytes: Buffer.byteLength(JS), sha256: sha(JS) }] });
 });
 
 test("without the granted permission a module's frame files are not served", async (t) => {
@@ -135,4 +137,37 @@ test("a ui.get chunk fits the server's result budget even when it is sent twice"
   let got = Buffer.alloc(0), r = first;
   for (let i = 0; i < 100; i++) { got = Buffer.concat([got, Buffer.from(r.data.chunk, "base64")]); if (r.data.done) break; r = await s.call("ui.get", { path: "ui/big.txt", offset: got.length }); }
   assert.equal(got.toString(), big);
+});
+
+test("ui.get sends a file gzipped when asked, in fewer chunks of the same size; size and digest stay those of the file", async (t) => {
+  const big = Array.from({ length: 40000 }, (_, i) => "const v" + i + " = " + ((i * 7919) % 10007) + ";").join("\n");
+  const s = await setup(t, manifest({}, { ...PAYLOAD, assets: ["ui/app.js", "ui/big.txt"] }), { ...FILES, "ui/big.txt": { encoding: "utf8", content: big } });
+  await s.approve("install"); await s.approve("enable");
+  const read = async (params) => {
+    const parts = [], all = [];
+    for (let offset = 0; all.length < 100;) { const { data } = await s.call("ui.get", { path: "ui/big.txt", offset, ...params }); all.push(data); parts.push(Buffer.from(data.chunk, "base64")); offset += parts.at(-1).length; if (data.done) break; }
+    return { bytes: Buffer.concat(parts), all };
+  };
+  const plain = await read({}), packed = await read({ encoding: "gzip" });
+  assert.equal(plain.bytes.toString(), big);
+  assert.ok(plain.all.every((d) => !("encoding" in d)), "a widget that does not ask gets the same answer as before");
+  assert.ok(packed.all.every((d) => d.encoding === "gzip" && d.size === big.length && d.sha256 === sha(big)));
+  assert.equal(gunzipSync(packed.bytes).toString(), big);
+  // What the surface tells the widget is enough to ask for every part at once: the size on the wire and the size of a part.
+  assert.deepEqual(uiFileInfo("ui/big.txt", { encoding: "utf8", content: big }), { path: "ui/big.txt", bytes: big.length, sha256: sha(big), gzip: packed.bytes.length });
+  packed.all.forEach((d, i) => { assert.equal(d.offset, i * uiChunkBytes()); assert.equal(Buffer.from(d.chunk, "base64").length, Math.min(uiChunkBytes(), packed.bytes.length - d.offset)); });
+  assert.ok(packed.all.length > 1 && packed.all.length < plain.all.length, packed.all.length + " chunks against " + plain.all.length);
+  assert.equal(packed.all[0].chunk.length, plain.all[0].chunk.length, "the limit for one chunk is unchanged");
+  await assert.rejects(() => s.call("ui.get", { path: "ui/big.txt", offset: packed.bytes.length + 1, encoding: "gzip" }), /past the end/);
+  await assert.rejects(() => s.call("ui.get", { path: "ui/big.txt", encoding: "br" }), /encoding/);
+});
+
+test("ui.get sends a file as it is when gzip would not make it smaller", async (t) => {
+  const noise = randomBytes(3000);
+  const s = await setup(t, manifest({}, { ...PAYLOAD, assets: ["ui/app.js", "ui/noise.png"] }), { ...FILES, "ui/noise.png": { encoding: "base64", content: noise.toString("base64") } });
+  await s.approve("install"); await s.approve("enable");
+  assert.ok(!("gzip" in uiFileInfo("ui/noise.png", { encoding: "base64", content: noise.toString("base64") })));
+  const { data } = await s.call("ui.get", { path: "ui/noise.png", encoding: "gzip" });
+  assert.ok(!("encoding" in data));
+  assert.deepEqual(Buffer.from(data.chunk, "base64"), noise);
 });

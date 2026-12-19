@@ -334,8 +334,8 @@ function createHost(){
  const emit=(type,arg)=>{for(const fn of [...subs[type]]){try{fn(arg)}catch(err){console.error(err)}}};
  const whenReady=()=>ready?Promise.resolve():new Promise(resolve=>waiters.push(resolve));
  const notify=(method,params)=>window.parent.postMessage({jsonrpc:"2.0",method,params},"*");
- // A finished tool call (a save, an edit) is the moment to ask the server what changed; the poll itself is excluded.
- const rawRequest=(method,params)=>new Promise((resolve,reject)=>{const id=++rpcId;pending.set(id,{resolve,reject,settles:method==="tools/call"&&params?.name!=="documents_get_changes"});
+ // A finished tool call (a save, an edit) is the moment to ask the server what changed. The poll itself is excluded, and so is ui.get: it only reads a file of a view, in many parts.
+ const rawRequest=(method,params)=>new Promise((resolve,reject)=>{const id=++rpcId;pending.set(id,{resolve,reject,settles:method==="tools/call"&&params?.name!=="documents_get_changes"&&!(params?.name==="execute_module"&&params.arguments?.capability==="ui.get")});
   window.parent.postMessage({jsonrpc:"2.0",id,method,params},"*");
   setTimeout(()=>{if(pending.has(id)){pending.delete(id);reject(Error("Host timeout: "+method))}},12000);
  });
