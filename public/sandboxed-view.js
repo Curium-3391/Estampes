@@ -11,7 +11,7 @@
 //     with every check that has; the frame sees no session, no other module and no other capability.
 // The files arrive through a loader (svLoadFiles). The default asks the module's host capability ui.get chunk by chunk; another transport only has
 // to give the same { path -> bytes } map, which is checked against the digests the server sent for the view.
-const SV={msgBytes:65536,perSecond:30,queue:8,readyMs:10000,paramBytes:32768,resultBytes:32768,minHeight:240};
+const SV={parallel:6,msgBytes:65536,perSecond:30,queue:8,readyMs:10000,paramBytes:32768,resultBytes:32768,minHeight:240};
 const SV_CSP="default-src 'none'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; frame-src 'none'; worker-src 'none'; form-action 'none'; base-uri 'none'";
 // Always injected. A srcdoc frame inherits the CSP of the page that holds it, and some hosts (ChatGPT web) do not allow font-src data:, so an @font-face with a
 // data: URL (an icon font inlined into the module's CSS) is blocked and every icon is a blank square. A FontFace built from the decoded bytes is not a fetch, so
@@ -77,20 +77,61 @@ async function svSha256Bytes(bytes){
  return svSha256Plain(bytes);
 }
 const svSha256=async bytes=>svHex(await svSha256Bytes(bytes));
-// The default transport: one execute_module call of the module's own host capability ui.get per chunk.
-async function svFetchViaHost(p,def,file){
- const parts=[];let offset=0,total=0;
+// Unpacks a gzip file, at most max bytes: it stops as soon as there is more, so a small answer cannot grow into a large one.
+async function svGunzip(bytes,max){
+ const rd=new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip")).getReader(),out=new Uint8Array(max);let n=0;
+ for(;;){
+  const {done,value}=await rd.read();
+  if(done)return out.subarray(0,n);
+  if(n+value.length>max){rd.cancel().catch(()=>{});throw new Error("larger than the size the server named");}
+  out.set(value,n);n+=value.length;
+ }
+}
+// One part of a file: one execute_module call of the module's own host capability ui.get.
+async function svPart(p,def,file,offset,gzip){
+ const r=await wbCall("execute_module",{module:p.module,capability:def.frame.capability,params:{path:file.path,offset,...(gzip?{encoding:"gzip"}:{})}});
+ const d=r.data;
+ if(!d||typeof d.chunk!=="string"||d.offset!==offset||(d.encoding==="gzip")!==gzip)throw new Error("bad chunk for "+file.path);
+ const bin=atob(d.chunk),bytes=new Uint8Array(bin.length);for(let k=0;k<bin.length;k++)bytes[k]=bin.charCodeAt(k);
+ return {bytes,done:d.done===true};
+}
+// All parts of a file, a few at a time; the server named the size of the whole and of a part, so every offset is known before the first answer.
+async function svPartsTogether(p,def,file,size,gzip){
+ const out=new Uint8Array(size),step=def.frame.chunk;let next=0,failed=false;
+ const lane=async()=>{
+  while(next<size&&!failed){
+   const offset=next;next+=step;
+   try{
+    const {bytes}=await svPart(p,def,file,offset,gzip);
+    if(bytes.length!==Math.min(step,size-offset))throw new Error("bad chunk for "+file.path);
+    out.set(bytes,offset);
+   }catch(err){failed=true;throw err;}
+  }
+ };
+ // Wait for every call, also after a failure: whoever tries again must not do it while some of these are still running.
+ const bad=(await Promise.allSettled(Array.from({length:SV.parallel},lane))).find(x=>x.status==="rejected");
+ if(bad)throw bad.reason;
+ return out;
+}
+async function svPartsInTurn(p,def,file,size,gzip){
+ const parts=[];let total=0;
  for(let i=0;i<4096;i++){
-  const r=await wbCall("execute_module",{module:p.module,capability:def.frame.capability,params:{path:file.path,offset}});
-  const d=r.data;
-  if(!d||typeof d.chunk!=="string"||d.offset!==offset)throw new Error("bad chunk for "+file.path);
-  const bin=atob(d.chunk),bytes=new Uint8Array(bin.length);for(let k=0;k<bin.length;k++)bytes[k]=bin.charCodeAt(k);
-  parts.push(bytes);offset+=bytes.length;total+=bytes.length;
-  if(d.done)break;
-  if(!bytes.length||total>file.bytes)throw new Error("bad chunk for "+file.path);
+  const {bytes,done}=await svPart(p,def,file,total,gzip);
+  parts.push(bytes);total+=bytes.length;
+  if(done)break;
+  if(!bytes.length||total>size)throw new Error("bad chunk for "+file.path);
  }
  const out=new Uint8Array(total);let at=0;for(const b of parts){out.set(b,at);at+=b.length;}
  return out;
+}
+// The default transport. Gzip when the server offers it for this file and this browser can unpack it. Parts are asked for together; a host that cannot do that
+// (it refuses, or answers one at a time until the calls time out) gets them one after another. The size and digest check is on the unpacked bytes.
+async function svFetchViaHost(p,def,file){
+ const gzip=file.gzip>0&&typeof DecompressionStream==="function",size=gzip?file.gzip:file.bytes;let out=null;
+ if(def.frame.chunk>0&&size>def.frame.chunk){try{out=await svPartsTogether(p,def,file,size,gzip);}catch(err){if(err.code==="stale")throw err;}}
+ out??=await svPartsInTurn(p,def,file,size,gzip);
+ if(!gzip)return out;
+ try{return await svGunzip(out,file.bytes);}catch{throw new Error(t("wb.sv.mismatch",{path:file.path}));}
 }
 // Returns Map path -> Uint8Array, every file checked against the size and digest the server named. Replaceable: wb.svTransport(p,def,file) -> bytes.
 async function svLoadFiles(p,def){
