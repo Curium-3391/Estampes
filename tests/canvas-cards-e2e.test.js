@@ -70,3 +70,17 @@ test("an older card folds when a newer one exists, but not over unsent marks; un
     assert.deepEqual([...old.errors, ...newer.errors, ...busy.errors], []);
   } finally { await s.close(); }
 });
+
+test("an open card keeps every stroke of a drawing made over several calls", { skip: noBrowser, timeout: 120000 }, async () => {
+  const s = await startStack({ cas: false });
+  try {
+    const batch = (p) => Array.from({ length: 40 }, (_, i) => stroke(p + i, 0.05 + i / 45, { label: p + i }));
+    const { imageId } = (await s.call("draw_on_canvas", { blank: {}, annotations: batch("a") })).structuredContent;
+    const ui = await s.open({ imageId });
+    await ui.frame.locator("#surface text").first().waitFor();
+    await s.call("draw_on_canvas", { imageId, annotations: batch("b") });
+    await ui.frame.locator("#surface text", { hasText: /^\? b39$/ }).waitFor({ state: "attached", timeout: 15000 });
+    assert.equal(await ui.frame.locator("#surface text").count(), 80);
+    assert.deepEqual(ui.errors, []);
+  } finally { await s.close(); }
+});
