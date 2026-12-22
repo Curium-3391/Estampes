@@ -18,6 +18,9 @@ test("region sets in a browser: select on the picture, confirm, reject", { skip:
 
     const ui = await s.open({ imageId });
     const panel = ui.frame.locator("#regions");
+    // Before the section is opened its header already says how many wait, and the assistant is told the same.
+    await panel.getByText("區域集 · 1 組 · 2 個未判定").waitFor({ timeout: 20000 });
+    assert.match(JSON.stringify((await s.call("present_visual", { imageId })).content), /This image has 1 saved region set\(s\), 2 region\(s\) unverified/);
     await panel.locator("summary").click({ timeout: 20000 });
     const picture = panel.locator("img");
     await picture.waitFor({ timeout: 20000 });

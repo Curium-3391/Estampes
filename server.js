@@ -1154,7 +1154,7 @@ function makeServer() {
                 (check.layout === "side-by-side" ? "left" : "top") + " = original pixels, " +
                 (check.layout === "side-by-side" ? "right" : "bottom") + " = with marks numbered " +
                 check.numbers.map(n => n.n + "=" + n.id).join(", ") +
-                ". Compare them: say whether each mark really sits on its target; if not, fix it (same id) before claiming it is done. The user can open the same image in the canvas tab 「AI 驗收圖」." + fitText(check.fit) : ""), // model-facing (T3) text naming a zh-TW UI label; Phase 2. i18n-ignore
+                ". Compare them: say whether each mark really sits on its target; if not, fix it (same id) before claiming it is done. The user can open the same image in the canvas tab 「AI 驗收圖」." + fitText(check.fit) : "") + await regionSetNote(imageId), // model-facing (T3) text naming a zh-TW UI label; Phase 2. i18n-ignore
           }, ...(check ? [imageBlock(check)] : [])],
           structuredContent: {
             kind: "estampes.visual_surface", protocol: VISUAL_PROTOCOL, imageId, width: entry.width, height: entry.height,
@@ -2737,7 +2737,7 @@ function makeServer() {
     "calibrate_frame",
     {
       title: "Calibrate a data frame on an image",
-      description: "Tie a picture to the coordinates of what it shows (an oscilloscope screen, a chart, a printed grid, a flat board): give 4 or more matched points, each with its place in the image and its value in data units, and Estampes fits a perspective (homography) map both ways. `affine` (3+ points) is only for a straight-on view. Use grid corners spread over the whole area; 5 or more points also give an independent leave-one-out error. Stored with the image under `frame` (same name replaces it). Curved screens or lens distortion are not modelled. Then use map_frame_points.",
+      description: "Tie a picture to the coordinates of what it shows (an oscilloscope screen, a chart, a printed grid, a flat board): give 4 or more matched points, each with its place in the image and its value in data units, and Estampes fits a perspective (homography) map both ways. `affine` (3+ points) is only for a straight-on view. Use grid corners spread over the whole area; 5 or more points also give an independent leave-one-out error. Stored with the image under `frame` (same name replaces it). Curved screens or lens distortion are not modelled. Then use map_frame_points. If the photo is only attached in the chat and you have no imageId for it, call present_visual with upload:true and ask the person to pick it there, or load_image with a URL.",
       inputSchema: z.object({
         imageId: ImageIdSchema, ...SpaceArgs,
         frame: FrameName.default("graph").describe("Name of this calibration, per image"),
@@ -2860,7 +2860,7 @@ function makeServer() {
         const left = detection && [detection.rejectedBefore ? detection.rejectedBefore + " detection(s) a person had rejected before were left out" : "", detection.skipped ? detection.skipped + " outline(s) could not be kept" : "", detection.overLimit ? detection.overLimit + " smaller region(s) are over the limit" : "",
           detection.trimmed ? detection.trimmed + " pinched outline(s) were cut to their main loop" : "", "outer outlines only: holes are not traced"].filter(Boolean).join("; ");
         return {
-          content: [{ type: "text", text: "Saved region set " + record.id + " with " + summary.regions + " region(s) on " + imageId + ", all unverified. " + REVIEW_HINT + (left ? " " + left + "." : "") + (detection?.warnings?.length ? " Engine warnings: " + detection.warnings.join("; ") + "." : "") }],
+          content: [{ type: "text", text: "Saved region set " + record.id + " with " + summary.regions + " region(s) on " + imageId + ", all unverified. " + REVIEW_HINT + (left ? " " + left + "." : "") + (detect && !detect.seeds ? " If a region covers several things or spills past one, detect again with one seed at the centre of each thing (detect.seeds), or fix it with edit_region_set." : "") + (detection?.warnings?.length ? " Engine warnings: " + detection.warnings.join("; ") + "." : "") }],
           structuredContent: { kind: "estampes.region-set", regionSetId: record.id, ...summary, ...(detection ? { detection } : {}) },
         };
       } catch (error) { return fail(error); }
@@ -2967,13 +2967,15 @@ function makeServer() {
         at: z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }).optional().describe("Select the region at this point"),
         regionId: z.string().max(12).optional(),
         next: z.boolean().optional().describe("Select the next unverified region after regionId"),
+        summaryOnly: z.boolean().optional().describe("Only list the sets with their counts, without a picture"),
       }),
       _meta: { ui: { visibility: ["app"] } },
     },
-    async ({ imageId, regionSetId, at, regionId, next }) => {
+    async ({ imageId, regionSetId, at, regionId, next, summaryOnly }) => {
       try {
         // A server without region storage simply has no sets to show.
         const sets = moduleHost.regions ? await moduleHost.regions.list({ imageId }) : [];
+        if (summaryOnly) return { content: [{ type: "text", text: sets.length + " region set(s)." }], structuredContent: { kind: "estampes.region-view", imageId, sets } };
         const id = regionSetId ?? sets.at(-1)?.id;
         if (!id) return { content: [{ type: "text", text: "No region sets." }], structuredContent: { kind: "estampes.region-view", imageId, sets } };
         const record = await regionStore().read(id);
@@ -3237,6 +3239,14 @@ function makeServer() {
 // What the canvas widget needs to show one image's canvas (the same shape
 // present_visual returns), for tools that change a canvas without drawing
 // marks themselves, such as execute_module.
+// Said when a canvas opens: without it the assistant does not know the person can already review saved regions there.
+async function regionSetNote(imageId) {
+  const sets = moduleHost?.regions && /^img:/.test(imageId) ? await moduleHost.regions.list({ imageId }) : [];
+  if (!sets.length) return "";
+  const open = sets.reduce((sum, set) => sum + (set.verification.unverified ?? 0), 0);
+  return " This image has " + sets.length + " saved region set(s), " + open + " region(s) unverified. The person can already see them here: the \"Region sets\" section under the image, where they tap a region to confirm, reject or reshape it. Do not copy the regions onto marks or ask the person to report verdicts in chat.";
+}
+
 async function canvasPayload(entry) {
   const shown = await shownBase(entry, INLINE_IMAGE_CHARS), marks = publicMarks(entry), exports = exportLinks(entry.imageId);
   return {
