@@ -74,6 +74,11 @@ function fitSine(samples) {
   };
 }
 
+// The fitted curve as points, for drawing it back on the picture through the same calibration.
+export function curvePoints(fit, domain, n = 128) {
+  return Array.from({ length: n }, (_, i) => { const x = domain[0] + (domain[1] - domain[0]) * i / (n - 1); return { x, y: fit(x) }; });
+}
+
 export function fitTrace(samples, model, { degree = 2 } = {}) {
   if (model === "none") return null;
   if (!FIT_MODELS.includes(model)) throw new Error("fit must be one of " + FIT_MODELS.join(", "));
@@ -86,13 +91,16 @@ export function fitTrace(samples, model, { degree = 2 } = {}) {
   if (!fit) throw new Error("the points do not determine a " + model + " fit");
   const res = samples.map((s) => s.y - fit.f(s.x)), mean = samples.reduce((t, s) => t + s.y, 0) / samples.length;
   const sse = res.reduce((t, v) => t + v * v, 0), sst = samples.reduce((t, s) => t + (s.y - mean) ** 2, 0);
-  const xs = samples.map((s) => s.x);
-  return {
+  const xs = samples.map((s) => s.x), domain = [r6(Math.min(...xs)), r6(Math.max(...xs))];
+  const out = {
     model, ...(model === "polynomial" ? { degree: order } : {}), parameters: fit.parameters, expression: fit.expression,
-    domain: [r6(Math.min(...xs)), r6(Math.max(...xs))],
+    domain,
     residual: { rms: r6(Math.sqrt(sse / res.length)), max: r6(Math.max(...res.map(Math.abs))) },
     rSquared: sst > 0 ? r6(1 - sse / sst) : null,
   };
+  // Not part of the report: callers that draw the curve ask for it.
+  Object.defineProperty(out, "f", { value: fit.f, enumerable: false });
+  return out;
 }
 
 // True when the stroke goes back over x, so it is not a single y for each x.

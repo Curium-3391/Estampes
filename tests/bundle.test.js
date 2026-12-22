@@ -10,6 +10,7 @@ import { useStorageDir, intakeImage, flushStorage } from "../src/storage.js";
 import { commitTransfer, workspaceItems, clearWorkspaces, getWorkspace } from "../src/workspace.js";
 import { exportBundle, importBundle } from "../src/bundle.js";
 import { zipFiles, unzipFiles } from "../src/zip.js";
+import { fitFrame, mapFramePoints } from "../src/visual/frames.js";
 import { threeImageFixture } from "./fixtures/three-images.js";
 
 beforeEach(() => { clearImages(); clearWorkspaces(); useStorageDir(""); });
@@ -156,4 +157,36 @@ test("same marks but different layer settings are not reused: the bundle keeps i
   clearWorkspaces();
   const r = await importBundle(buffer);
   assert.equal(r.summary.find((s) => s.key === a.imageId).how, "copied");
+});
+
+test("a bundle carries an image's calibrations; an importing server reads the same numbers and keeps its own", async () => {
+  const { a, ws } = await mergedWorkspace();
+  const pairs = Array.from({ length: 24 }, (_, i) => {
+    const x = (i % 6) / 5, y = Math.floor(i / 6) / 3, u = x * 0.8 - 0.4, v = y * 0.8 - 0.4, k = 1 + 0.2 * (u * u + v * v);
+    return { data: { x: x * 10, y: y * 8 }, image: { x: 0.5 + u * k, y: 0.5 + v * k } };
+  });
+  const cal = fitFrame({ pairs, size: { width: a.width, height: a.height } });
+  assert.ok(cal.correction);
+  a.frames = new Map([["scope", cal]]);
+  const where = (frame) => mapFramePoints(frame, [{ x: 3.3, y: 2.2 }], "data-to-image")[0].to;
+  const { buffer } = await exportBundle(ws);
+  const fresh = async (edit) => {
+    clearImages(); clearWorkspaces();
+    const r = await importBundle(edit ? rezip(buffer, edit) : buffer, { allowPartial: !!edit });
+    const entries = (await workspaceItems(await getWorkspace(r.workspace.id))).map((i) => i.entry);
+    return { r, frames: entries.find((e) => e.imageId === a.imageId)?.frames };
+  };
+  const got = await fresh();
+  assert.deepEqual(where(got.frames.get("scope")), where(cal));
+  // A correction this build does not know is left out and said, never applied without it.
+  const later = await fresh((files) => {
+    const frames = JSON.parse(files.get("frames/1.json"));
+    frames.scope.correction.kind = "warp-9";
+    const data = Buffer.from(JSON.stringify(frames)), manifest = JSON.parse(files.get("manifest.json"));
+    Object.assign(manifest.files.find((f) => f.path === "frames/1.json"), { sha256: createHash("sha256").update(data).digest("hex"), bytes: data.length });
+    manifest.bundleId = "0000000000000000";
+    files.set("frames/1.json", data); files.set("manifest.json", Buffer.from(JSON.stringify(manifest)));
+  });
+  assert.equal(later.frames?.get("scope"), undefined);
+  assert.ok(later.r.warnings.some((w) => /cannot be used by this server/.test(w)), later.r.warnings.join(" | "));
 });
