@@ -330,6 +330,8 @@ const documentRevisions = createRevisionTracker();
 // Pixel tools read an image (img:). A Graph document (gph:, UVA Phase 4A-2)
 // has no pixels: those tools refuse it and name render_canvas instead. Canvas
 // tools (marks, layers, objects, rendering) take either.
+// Said after a region set is saved, so the assistant does not report that the set cannot be seen or reviewed.
+const REVIEW_HINT = "No marks are drawn. For the person to review it, call present_visual with this imageId and tell them to open the \"Region sets\" section under the image, where they can confirm, reject or reshape regions.";
 const ImageIdSchema = z.string().regex(/^img:[0-9a-f]{16}$/, { message: "Expected an image id (img:<16 hex>). A Graph (gph:) has no pixels to read: use render_canvas to see it" }).describe("imageId returned by load_image");
 const CanvasIdSchema = z.string().regex(/^(img|gph):[0-9a-f]{16}$/).describe("The canvas: an image's imageId (img:) or a Graph document (gph:)");
 const SeedsSchema = z.array(z.array(z.number().min(0).max(1)).length(2)).min(1).max(1000).describe("Points [x,y] (0..1 of the image), one in EVERY grain or cell of the area (a neighbour without a seed is swallowed by the regions around it): the regions engine then returns one region per seed, in this order, bounded where neighbouring floods meet. For separate objects on a plain background, params within \"foreground\" allows seeding only some. Source pixels only");
@@ -2805,7 +2807,7 @@ function makeServer() {
     "create_region_set",
     {
       title: "Save regions of an image as a set",
-      description: "Save closed regions (grains, cells, particles, pads, areas) of an image as a region set: a stored object of its own with stable region ids, not marks on the canvas, so it can hold many regions. Give `regions` (outlines you traced), or `detect` to run the `regions` engine of detect_features and save all it finds (up to 1000) without passing outlines through the conversation; try the parameters with detect_features first. Every region starts unverified; only a person can confirm one. Nothing is drawn. Read it back with get_region_set, change it with edit_region_set. Coordinates are 0..1 of the image (or of derivedViewId, mapped back).",
+      description: "Save closed regions (grains, cells, particles, pads, areas) of an image as a region set: a stored object of its own with stable region ids, not marks on the canvas, so it can hold many regions. Give `regions` (outlines you traced), or `detect` to run the `regions` engine of detect_features and save all it finds (up to 1000) without passing outlines through the conversation; try the parameters with detect_features first. Every region starts unverified; only a person can confirm one. No marks are drawn: for the person to review the set, call present_visual with the imageId and tell them to open the \"Region sets\" section under the image, where they tap a region to confirm, reject or reshape it. Read it back with get_region_set, change it with edit_region_set. Coordinates are 0..1 of the image (or of derivedViewId, mapped back).",
       inputSchema: z.object({
         imageId: ImageIdSchema, ...SpaceArgs,
         regions: z.array(z.object({
@@ -2835,7 +2837,7 @@ function makeServer() {
         const made = detect && commandId ? await store.madeBy(commandId) : null;
         if (made && made.provenance?.requestSig === requestSig) {
           const summary = summarizeRegionSet(made);
-          return { content: [{ type: "text", text: "Already saved as region set " + made.id + " with " + summary.regions + " region(s) on " + imageId + "." }], structuredContent: { kind: "estampes.region-set", regionSetId: made.id, ...summary } };
+          return { content: [{ type: "text", text: "Already saved as region set " + made.id + " with " + summary.regions + " region(s) on " + imageId + ". " + REVIEW_HINT }], structuredContent: { kind: "estampes.region-set", regionSetId: made.id, ...summary } };
         }
         if (detect) {
           const res = await runEngine(entry, "regions", { derivedViewId, seeds: detect.seeds, region: detect.region, sampling: detect.sampling, params: { ...detect.params, contours: true }, maxRegions: REGION_LIMITS.regions });
@@ -2858,7 +2860,7 @@ function makeServer() {
         const left = detection && [detection.rejectedBefore ? detection.rejectedBefore + " detection(s) a person had rejected before were left out" : "", detection.skipped ? detection.skipped + " outline(s) could not be kept" : "", detection.overLimit ? detection.overLimit + " smaller region(s) are over the limit" : "",
           detection.trimmed ? detection.trimmed + " pinched outline(s) were cut to their main loop" : "", "outer outlines only: holes are not traced"].filter(Boolean).join("; ");
         return {
-          content: [{ type: "text", text: "Saved region set " + record.id + " with " + summary.regions + " region(s) on " + imageId + ", all unverified. Nothing is drawn on the canvas." + (left ? " " + left + "." : "") }],
+          content: [{ type: "text", text: "Saved region set " + record.id + " with " + summary.regions + " region(s) on " + imageId + ", all unverified. " + REVIEW_HINT + (left ? " " + left + "." : "") + (detection?.warnings?.length ? " Engine warnings: " + detection.warnings.join("; ") + "." : "") }],
           structuredContent: { kind: "estampes.region-set", regionSetId: record.id, ...summary, ...(detection ? { detection } : {}) },
         };
       } catch (error) { return fail(error); }
@@ -2869,7 +2871,7 @@ function makeServer() {
     "get_region_set",
     {
       title: "Read region sets",
-      description: "With regionSetId: one region set's summary (count, classes, verification, summed region area as a fraction of the image, where overlaps count once per region) and a page of its regions. `picture: true` also returns the image with every region outlined and numbered (the number of r12 is 12), so a person can say which one they mean; nothing is drawn on the canvas. With imageId instead: the sets saved for that image. Areas are fractions of the image, not real units.",
+      description: "With regionSetId: one region set's summary (count, classes, verification, summed region area as a fraction of the image, where overlaps count once per region) and a page of its regions. `picture: true` also returns the image with every region outlined and numbered (the number of r12 is 12), so a person can say which one they mean; no marks are drawn. To let the person confirm, reject or reshape regions, open the canvas with present_visual (imageId): the set is under \"Region sets\" below the image. With imageId instead: the sets saved for that image. Areas are fractions of the image, not real units.",
       inputSchema: z.object({
         regionSetId: RegionSetId.optional(),
         imageId: ImageIdSchema.optional(),
@@ -2914,7 +2916,7 @@ function makeServer() {
     "edit_region_set",
     {
       title: "Change a region set",
-      description: "Change a saved region set: add, update (outline, holes, class; class null clears it), delete, merge (give the merged outline yourself) or split (give the parts). The operations apply together or not at all, and need the set's current revision from get_region_set. Merged and split regions get new ids that name their parents; a changed region is unverified again. `undo` (alone) takes back the latest change not yet undone. Nothing is drawn on the canvas.",
+      description: "Change a saved region set: add, update (outline, holes, class; class null clears it), delete, merge (give the merged outline yourself) or split (give the parts). The operations apply together or not at all, and need the set's current revision from get_region_set. Merged and split regions get new ids that name their parents; a changed region is unverified again. `undo` (alone) takes back the latest change not yet undone. No marks are drawn.",
       inputSchema: z.object({
         regionSetId: RegionSetId, expectedRevision: z.number().int().min(1),
         commandId: z.string().min(1).max(64).describe("New for each change; repeat the same one only to retry it"),

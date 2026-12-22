@@ -548,6 +548,7 @@ registerEngine({
 });
 
 // Measurements and outlines of a label image, as region detections.
+const MANY_REGIONS = 300; // above this an unseeded result says how to deal with fragmentation
 function describeRegions({ labels, width, height, count, info, components, toNormalized, params, scale, maxRegions, warnings = [], extra = {}, split = null, seeded = false }) {
     const perComponent = new Map();
     for (const r of info) perComponent.set(r.component, (perComponent.get(r.component) ?? 0) + 1);
@@ -567,6 +568,7 @@ function describeRegions({ labels, width, height, count, info, components, toNor
     const maxVertices = Math.max(4, Math.min(64, params.maxVertices ?? 16));
     if (all.length > maxCount) warnings.push(all.length + " regions; the " + (seeded ? "first " : "largest ") + maxCount + " returned (quality covers all " + all.length + ")");
     const splitRegions = all.filter((st) => perComponent.get(info[st.label - 1].component) > 1).length;
+    if (!seeded && all.length > MANY_REGIONS) warnings.push(all.length + " regions is a lot: if the picture shows far fewer things, texture or colour inside them is cutting them up. Make a view that separates them from the background (process_image: a channel, threshold, morphology), check it, then detect with its derivedViewId; or raise params.minArea, set split false, or give seeds");
     if (splitRegions) warnings.push(splitRegions + " regions come from splitting touching blobs by shape; no boundary was seen between them (see attributes.splitFrom and weakestSplit)");
     if (seeded) warnings.push("one region per seed; a grain or cell given no seed is absorbed by its neighbours unless within is foreground; boundaries are where the floods from neighbouring seeds met, which follows visible lines only where there are lines");
     if (cut && (seeded || params.excludeBorder !== true)) warnings.push(cut + " regions touch the frame and are probably cut off (touchesBorder); their sizes are lower bounds");

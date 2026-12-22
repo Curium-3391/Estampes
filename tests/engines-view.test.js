@@ -304,3 +304,12 @@ test("a seed does not spill into an object one pixel away, and radii are measure
   assert.deepEqual(pair.map((d) => Math.round(d.x2 * 40 - d.x * 40)), pair.map((d) => d.attributes.areaPx));
   assert.equal(pair[0].attributes.areaPx + pair[1].attributes.areaPx, 30);
 });
+
+test("a very fragmented regions result says how to deal with it", async () => {
+  const dots = Array.from({ length: 400 }, (_, i) => `<rect x="${(i % 20) * 20 + 4}" y="${Math.floor(i / 20) * 12 + 3}" width="6" height="6" fill="#000"/>`).join("");
+  const entry = await registerImage(await png(`<svg xmlns="http://www.w3.org/2000/svg" width="400" height="240"><rect width="400" height="240" fill="#fff"/>${dots}</svg>`), { source: "url" });
+  const res = await runEngine(entry, "regions", { params: { minArea: 5 } });
+  assert.match(res.warnings.join(" | "), /400 regions is a lot/);
+  const few = await runEngine(await registerImage(await discs(), { source: "url" }), "regions", {});
+  assert.doesNotMatch(few.warnings.join(" | "), /is a lot/);
+});

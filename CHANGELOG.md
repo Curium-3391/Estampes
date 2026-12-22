@@ -4,6 +4,7 @@ The version in `package.json` is the single source of truth. Earlier milestone d
 
 ## Unreleased
 
+- Region sets (#116): saving one now tells the assistant how to open the canvas for review, and a `regions` result with more than 300 regions says how to deal with fragmentation.
 - Region sets in the widget (#116): "Edit outline" drags the selected region's vertices, or a mid-edge dot to add one, and saves it as an unverified change that can be undone.
 - Region sets remember rejections (#116): a rerun of `create_region_set` with `detect` leaves out what a person rejected on that image (`keepRejected: true` to save it anyway).
 - Seeded segmentation (#117): the `regions` engine of `detect_features`, and `create_region_set` `detect`, take `seeds`, one point per grain or cell, and return one region per seed, bounded where neighbouring floods meet on the boundary lines.
