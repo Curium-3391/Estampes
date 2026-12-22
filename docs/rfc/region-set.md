@@ -1,6 +1,6 @@
 # RegionSet: editable regions of an image (#116)
 
-Status: **proposed**. No code yet. It fixes the direction agreed for #116 (a record of its own, not ordinary marks) and lists what must be true before it ships.
+Status: **A2a implemented** (`create_region_set`, `get_region_set`); the rest is proposed. It fixes the direction agreed for #116 (a record of its own, not ordinary marks) and lists what must be true before it ships.
 
 ## Why not marks
 
@@ -23,17 +23,22 @@ regions[]   { id: "r<n>", outline: [[x,y], ...], holes?: [...],
 rejected[]  outlines a person rejected, so a rerun does not bring them back
 ```
 
+- Outlines do not cross or touch themselves and do not repeat a point; holes lie strictly inside their outline and apart from each other. Regions may overlap, so the summary's `summedAreaFraction` counts a shared part once per region.
 - Outlines are the editable geometry. A mask, when present, is an immutable content-addressed asset; editing a region does not rewrite it, and the region records that its outline no longer matches.
 - Region ids are never reused. A merge or split creates new ids that name their parents.
 - Coordinates are always relative to the source image. Geometry found in a processed view is mapped back through the view's stored transform, with the view's id and recipe hash recorded.
 - Measurements are not stored. They are computed from the outline and a `calibrate_scale` scale, so real units appear only when a scale exists.
 - Engine output is `unverified`. Only a person can confirm.
 
-Limits (to be set from measurement in A2): regions per set, points per outline, bytes per record, mask pixels.
+Limits as of A2a (`REGION_LIMITS` in `src/regions/store.js`): 128 sets per server (each takes one of the store's 512 documents), 1000 regions per set, 3 to 128 points per outline, 8 holes per region, 20000 points and 768 KiB per record (the store allows 1 MiB per document). A set of 1000 regions with 16 points each is about 390 KB. Mask limits are set when masks exist.
 
 ## Operations
 
 `create` (from `detect_features` `regions`, or by hand), `get` (paged, with a summary), `update` (outline, class), `merge`, `split`, `delete`, `confirm` / `reject`, `undo`. Every write names the expected revision and is refused when it has moved on. Existing `detect_features` behaviour does not change; saving a set is opt-in.
+
+## What the previous build does with sets (measured in A2a)
+
+The build before A2a was run against storage holding one committed set and one set still in `uva-pending/records` after a `SIGKILL`: the canvas and workspace opened and were edited, twice with restarts; the pending file was byte-identical afterwards; a history compaction with that build's own persistence code, a month ahead on a test clock, left the region set document unchanged and `verify` passed; the new build then returned both sets unchanged. The old build has no region tools and cannot read a set. A set is always written on its own, never in a multi-record intent with another kind, because an older build cannot apply such an intent. `scripts/uva-to-legacy.mjs` of the older build leaves region sets in the UVA store; the newer one writes them to `regionsets/`.
 
 ## Downgrade and portability: must be proven, not assumed
 
@@ -49,7 +54,7 @@ A set also has to survive: restart, workspace copy (an independent set, `derived
 
 ## Steps
 
-1. **A2a** record, schema validation, create/get, restart, downgrade test.
+1. **A2a** record, schema validation, create/get, restart, downgrade test. Done.
 2. **A2b** edit operations, revision conflicts, undo.
 3. **A2c** drawing on the canvas and editing in the widget.
 4. **A2d** workspace copy and bundle round trip.

@@ -60,6 +60,8 @@ export const TOOL_ANNOTATIONS = {
   calibrate_frame: W(false, true, false, "sets one named frame of an image; the same input sets the same frame"),
   map_frame_points: R("converts points, stores nothing"),
   trace_to_data: R("reads a stroke and fits it, stores nothing"),
+  create_region_set: W(false, false, false, "stores a new region set unless the same commandId is repeated"),
+  get_region_set: R("reads stored region sets"),
   render_pdf_page: W(false, true, true, "stores the rendered page as an image (content-addressed); pdfUrl fetches a URL"),
   detect_features: R("returns detections"),
   overlay_grid: R("returns a grid picture and cell centres"),

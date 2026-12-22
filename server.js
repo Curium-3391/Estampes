@@ -73,6 +73,7 @@ import { registerUvaTools } from "./src/uva/mcp-tools.js";
 import { createRecordStore } from "./src/uva/record-store.js";
 import { createModelStore } from "./src/models/store.js";
 import { createFlowStore } from "./src/flow/store.js";
+import { createRegionStore, summarize as summarizeRegionSet, REGION_LIMITS } from "./src/regions/store.js";
 import { createFlowService } from "./src/flow/service.js";
 import { createModuleHost } from "./src/modules/index.js";
 import { resolveAdminKey } from "./src/modules/admin.js";
@@ -2765,6 +2766,81 @@ function makeServer() {
     }
   );
 
+  // #116 A2a: editable region sets (docs/rfc/region-set.md). Records of their own, never marks on the canvas.
+  const regionStore = () => {
+    if (!moduleHost.regions) throw new Error("Region sets need this server's durable storage (ESTAMPES_STORAGE_DIR with the default UVA canvas store)");
+    return moduleHost.regions;
+  };
+  const RegionSetId = z.string().regex(/^rs:[0-9a-f]{16}$/).describe("regionSetId returned by create_region_set");
+
+  server.registerTool(
+    "create_region_set",
+    {
+      title: "Save regions of an image as a set",
+      description: "Save closed regions (grains, cells, particles, pads, areas) of an image as a region set: a stored object of its own with stable region ids, not marks on the canvas, so it can hold many regions. Every region starts unverified; only a person can confirm one. Nothing is drawn. Read it back with get_region_set. Coordinates are 0..1 of the image (or of derivedViewId, mapped back). Editing a set is not available yet.",
+      inputSchema: z.object({
+        imageId: ImageIdSchema, ...SpaceArgs,
+        regions: z.array(z.object({
+          outline: z.array(FramePoint).min(3).max(REGION_LIMITS.outlinePoints).describe("Closed outline in `units`; do not repeat the first point"),
+          holes: z.array(z.array(FramePoint).min(3).max(REGION_LIMITS.outlinePoints)).max(REGION_LIMITS.holes).optional(),
+          class: z.string().max(REGION_LIMITS.classChars).optional().describe("A class name the picture or the user supports"),
+          confidence: z.number().min(0).max(1).optional(),
+        })).min(1).max(REGION_LIMITS.regions),
+        commandId: z.string().min(1).max(64).optional().describe("Repeat the same id to retry without making a second set"),
+      }),
+    },
+    async ({ imageId, derivedViewId, units, regions, commandId }) => {
+      try {
+        const store = regionStore(), entry = await ensureImage(imageId), space = spaceOf(entry, derivedViewId);
+        const map = (points) => sourceNormalized(entry, space, points, units);
+        const record = await store.create({
+          source: { imageId, sourceAssetSha256: String(entry.sourceAssetId ?? "").replace(/^sha256:/, ""), ...(derivedViewId ? { derivedViewId } : {}) },
+          regions: regions.map((r) => ({ ...r, outline: map(r.outline), ...(r.holes ? { holes: r.holes.map(map) } : {}) })),
+          provenance: { engine: "manual", createdAt: new Date().toISOString() }, commandId,
+        });
+        const summary = summarizeRegionSet(record);
+        return {
+          content: [{ type: "text", text: "Saved region set " + record.id + " with " + summary.regions + " region(s) on " + imageId + ", all unverified. Nothing is drawn on the canvas." }],
+          structuredContent: { kind: "estampes.region-set", regionSetId: record.id, ...summary },
+        };
+      } catch (error) { return fail(error); }
+    }
+  );
+
+  server.registerTool(
+    "get_region_set",
+    {
+      title: "Read region sets",
+      description: "With regionSetId: one region set's summary (count, classes, verification, summed region area as a fraction of the image, where overlaps count once per region) and a page of its regions. With imageId instead: the sets saved for that image. Areas are fractions of the image, not real units.",
+      inputSchema: z.object({
+        regionSetId: RegionSetId.optional(),
+        imageId: ImageIdSchema.optional(),
+        offset: z.number().int().min(0).default(0),
+        limit: z.number().int().min(1).max(100).default(20),
+        outlines: z.boolean().default(true).describe("false: regions without their points"),
+      }),
+    },
+    async ({ regionSetId, imageId, offset, limit, outlines }) => {
+      try {
+        if (!regionSetId === !imageId) throw new Error("Pass regionSetId or imageId");
+        if (imageId) {
+          const sets = await regionStore().list({ imageId });
+          return {
+            content: [{ type: "text", text: sets.length ? sets.map((s) => s.id + ": " + s.regions + " region(s)").join("; ") : "No region sets for " + imageId }],
+            structuredContent: { kind: "estampes.region-sets", imageId, sets },
+          };
+        }
+        const record = await regionStore().read(regionSetId), summary = summarizeRegionSet(record);
+        const page = record.regions.slice(offset, offset + limit).map(({ outline, holes, ...rest }) => (outlines ? { ...rest, outline, ...(holes ? { holes } : {}) } : rest));
+        const nextOffset = offset + page.length < record.regions.length ? offset + page.length : null;
+        return {
+          content: [{ type: "text", text: "Region set " + record.id + " (revision " + record.revision + "): " + summary.regions + " region(s), " + page.length + " from offset " + offset + (nextOffset === null ? "" : "; next offset " + nextOffset) + "." }],
+          structuredContent: { kind: "estampes.region-set", regionSetId: record.id, ...summary, source: record.source, frame: record.frame, provenance: record.provenance, offset, nextOffset, items: page },
+        };
+      } catch (error) { return fail(error); }
+    }
+  );
+
   server.registerTool(
     "trace_to_data",
     {
@@ -3147,7 +3223,7 @@ const httpServer = createHttpServer((req, res) => {
       visualInputFormat: "mcp-image-content-png",
       visualModelVisibility: "host-dependent-unverified",
       accessKeyRequired: Boolean(ACCESS_KEY),
-      imageTools: ["load_image", "process_image", "overlay_grid", "inspect_image", "get_derived_view", "register_images", "compare_images", "assess_image", "calibrate_scale", "measure_image", "calibrate_frame", "map_frame_points", "trace_to_data", "render_pdf_page", "detect_features"],
+      imageTools: ["load_image", "process_image", "overlay_grid", "inspect_image", "get_derived_view", "register_images", "compare_images", "assess_image", "calibrate_scale", "measure_image", "calibrate_frame", "map_frame_points", "trace_to_data", "create_region_set", "get_region_set", "render_pdf_page", "detect_features"],
       imageApi: VIEW_API,
       imageInput: ["openai-file-param", "https-url"],
       visualProtocol: VISUAL_PROTOCOL,
@@ -3409,6 +3485,8 @@ if (uvaService.enabled && uvaService.canvasStore) {
   if (canvasStore && recordStore) { useCanvasStore(canvasStore); useRecords(recordStore); }
   // #85 V1-3: module-owned model instances live in the record store; without it modules that write models are told storage is unavailable.
   if (canvasStore && recordStore) moduleHost.models = createModelStore({ records: recordStore });
+  // #116 A2: region sets are records of their own too.
+  if (canvasStore && recordStore) moduleHost.regions = createRegionStore({ records: recordStore });
   // #86 F1-4: flows live in the record store too.
   if (canvasStore && recordStore) moduleHost.flows = createFlowService({ store: createFlowStore({ records: recordStore }), registry: moduleHost.registry, router: moduleHost.router });
   else if (canvasStore) { await canvasStore.close(); canvasStore = null; }
