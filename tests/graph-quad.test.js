@@ -1,4 +1,5 @@
 import { autoLabel } from "../src/scene/objects.js";
+import { placeCurveLabels, labelBox } from "../src/scene/curve-labels.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { frameOf, renderObject, validateProps } from "../src/scene/objects.js";
@@ -80,4 +81,18 @@ test("a long fitted formula gets a short label, a short one is kept", () => {
   assert.equal(autoLabel("x^2"), "y = x^2");
   const long = autoLabel("0.0135176+1.64647*sin(0.0123858*(x+492))+0.3656*cos(0.0123858*(x+492))");
   assert.ok(long.length <= 32 && long.startsWith("y ≈ 0.0135+1.65*sin(0.0124*") && long.endsWith("…"), long);
+});
+
+test("curve labels keep off each other and off the curves", () => {
+  // two decaying curves that both end near y = 0.5, like a damped oscillation and its derivative
+  const curve = (phase) => Array.from({ length: 200 }, (_, i) => [0.1 + (i / 199) * 0.85, 0.5 + Math.sin(i / 8 + phase) * 0.3 * Math.exp(-i / 60)]);
+  const plot = (id, text, points) => ({ object: { id, type: "function-plot" }, primitives: [
+    { k: "path", pts: points }, { k: "text", x: points.at(-1)[0], y: points.at(-1)[1] - 0.025, text, size: 14, anchor: "end" }] });
+  const out = placeCurveLabels([plot("a", "f(x)", curve(0)), plot("b", "y = -2*exp(-x/5)*sin(2*x) - ex…", curve(2))], 0.625);
+  const labels = out.map((r) => r.primitives[1]), boxes = labels.map((t) => labelBox(t.text, t.size, t.x, t.y, 0.625));
+  const [a, b] = boxes;
+  assert.ok(!(a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1), "labels apart");
+  for (const box of boxes) for (const r of out) {
+    assert.ok(!r.primitives[0].pts.some(([x, y]) => x > box.x0 && x < box.x1 && y > box.y0 && y < box.y1), "off the curves");
+  }
 });

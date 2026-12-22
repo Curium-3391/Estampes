@@ -6,6 +6,7 @@
 // renderer in objects.js. Modules never write canvas state themselves.
 import { z } from "zod";
 import { OBJECT_TYPES, OBJECT_TYPE_NAMES, validateProps, renderObject } from "./objects.js";
+import { placeCurveLabels } from "./curve-labels.js";
 import { moduleLayer } from "../canvas-state.js";
 import { defaultName } from "../i18n/names.js";
 
@@ -57,7 +58,7 @@ export function renderedObjects(entry) {
   const rev = sceneRevision(entry);
   if (entry.objectRender?.rev === rev && entry.objectRender.count === objectsOf(entry).size) return entry.objectRender.list;
   const map = objectsOf(entry), aspect = entry.height / entry.width;
-  const list = [...map.values()].map((o) => ({ object: o, ...renderObject(o, { lookup: (id) => map.get(id), aspect }) }));
+  const list = placeCurveLabels([...map.values()].map((o) => ({ object: o, ...renderObject(o, { lookup: (id) => map.get(id), aspect }) })), aspect);
   entry.objectRender = { rev, count: map.size, list };
   return list;
 }
