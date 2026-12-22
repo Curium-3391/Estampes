@@ -16,6 +16,7 @@ export class RegionError extends Error {
 }
 
 const HISTORY_EDITS = 20;
+const IMPORTS_KEPT = 20;
 // The same content gives the same text whatever order its keys are in.
 const canonical = (value) => JSON.stringify(value, (_k, v) => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, v[k]])) : v));
 const VERDICTS = ["confirmed", "rejected", "unverified"];
@@ -392,13 +393,23 @@ export function createRegionStore({ records, total = REGION_LIMITS.total, now = 
       checkSetSize(items);
       const next = Math.max(highest + 1, Number.isSafeInteger(nextRegion) ? nextRegion : 0);
       // `importedFrom` says where a copy came from, not what it is.
-      const what = (list, after, from, src) => { const { importedFrom: _i, ...kept } = from ?? {}; return canonical({ regions: list, next: after, provenance: kept, view: [src.derivedViewId ?? null, src.recipeHash ?? null] }); };
+      const what = (list, after, from, src) => { const { importedFrom: _i, ...kept } = from ?? {}; return canonical({ regions: list, next: after, provenance: kept, source: [src.sourceAssetSha256 ?? null, src.derivedViewId ?? null, src.recipeHash ?? null] }); };
       return withLocks(["create"], async () => {
         const have = await all();
-        // On a retry, a set this bundle already made counts, however it has been edited since.
-        const made = retry && have.find((r) => r.source.imageId === source.imageId && r.provenance?.importedFrom?.bundleId === provenance.importedFrom?.bundleId && r.provenance?.importedFrom?.regionSetId === provenance.importedFrom?.regionSetId);
+        // Which bundles this set has answered for, whether it made the set or was found equal to it.
+        const from = provenance?.importedFrom, key = from ? from.bundleId + "/" + from.regionSetId : null;
+        const answers = (r) => r.provenance?.importedFrom?.bundleId + "/" + r.provenance?.importedFrom?.regionSetId === key || (r.imports ?? []).includes(key);
+        // On a retry, such a set counts however it has been edited since.
+        const made = retry && key && have.find((r) => r.source.imageId === source.imageId && answers(r));
         const same = made || have.find((r) => r.source.imageId === source.imageId && what(r.regions, r.nextRegion ?? r.regions.length + 1, r.provenance, r.source) === what(items, next, provenance, source));
-        if (same) return { record: clone(same), existed: true };
+        if (same) {
+          // Remembered beside the content: no new revision.
+          if (key && !answers(same)) {
+            same.imports = [...(same.imports ?? []), key].slice(-IMPORTS_KEPT);
+            await records.write("regionset", same.id, same, { line: { kind: "import", commandId: null } });
+          }
+          return { record: clone(same), existed: true };
+        }
         if (have.length >= total) throw new RegionError("the store holds the most region sets it allows (" + total + ")", "limit");
         const id = await fresh(), at = now();
         const record = { schema: REGIONSET_SCHEMA, id, revision: 1, createdAt: at, updatedAt: at, source: clone(source), frame: REGION_FRAME,

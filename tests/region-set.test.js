@@ -256,6 +256,13 @@ test("a bundle carries the region sets of its images; importing checks them agai
   const from = { ...set.provenance, importedFrom: { bundleId: "b1", regionSetId: "s1" } };
   const made1 = await variant({ provenance: from, nextRegion: 20 });
   assert.equal((await variant({ provenance: from, nextRegion: 21, retry: true })).record.id, made1.record.id);
+  // a set that was only found equal remembers the bundle too, and another original is another set
+  const other = { ...set.provenance, importedFrom: { bundleId: "b2", regionSetId: "s1" } };
+  const reused = await variant({ provenance: other });
+  assert.equal(reused.existed, true);
+  await there.edit({ id: reused.record.id, expectedRevision: reused.record.revision, commandId: "c-reused", operations: [{ op: "update", id: "r1", class: "void" }] });
+  assert.equal((await variant({ provenance: other, retry: true })).record.id, reused.record.id);
+  assert.equal((await there.restore({ source: { imageId: set.imageId, sourceAssetSha256: "b".repeat(64), ...set.view }, provenance: set.provenance, nextRegion: set.nextRegion, regions: [{ ...set.regions[0], confidence: 0.5 }] })).existed, false);
   // every region deleted: still a set, and it travels
   const empty = await variant({ regions: [], nextRegion: 4 });
   assert.deepEqual([empty.existed, empty.record.regions, empty.record.nextRegion], [false, [], 4]);
