@@ -81,15 +81,24 @@ function fit(pairs, model) {
   return dataToImage ? { imageToData, dataToImage } : null;
 }
 
-// The correction: what to add, in pixels, to where the homography puts a point.
+// The corrections: each adds an offset in pixels to where the homography puts a point. `smooth-1` is one smooth surface (a
+// polynomial warp: quadratic plus radial terms). `tps-1` is a lightly smoothed thin-plate spline through the points, which
+// follows uneven bending better but needs more of them. A new kind gets a new name: a build that does not know it reports no frame.
 const terms = (x, y) => { const r = x * x + y * y; return [1, x, y, x * x, x * y, y * y, x * r, y * r]; };
+const radial = (r) => (r > 0 ? r * r * Math.log(r) : 0);
+const TPS_SMOOTHING = 0.003, TPS_MIN_PAIRS = 20;
+const centred = (c, q) => { const long = Math.max(c.width, c.height); return [(q.x - 0.5) * c.width / long, (q.y - 0.5) * c.height / long]; };
 function offset(c, q) {
-  const { width, height, bounds: b } = c, long = Math.max(width, height);
-  const held = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
-  const t = terms((held(q.x, b.x0, b.x1) - 0.5) * width / long, (held(q.y, b.y0, b.y1) - 0.5) * height / long);
+  const b = c.bounds, held = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+  const [x, y] = centred(c, { x: held(q.x, b.x0, b.x1), y: held(q.y, b.y0, b.y1) });
+  const t = c.kind === "tps-1" ? [...c.centres.map(([cx, cy]) => radial(Math.hypot(x - cx, y - cy))), 1, x, y] : terms(x, y);
   const dot = (k) => k.reduce((s, v, i) => s + v * t[i], 0);
-  return { x: dot(c.x) / width, y: dot(c.y) / height };
+  return { x: dot(c.x) / c.width, y: dot(c.y) / c.height };
 }
+export const correctionIsReadable = (c) => {
+  const length = c?.kind === "smooth-1" ? 8 : c?.kind === "tps-1" && Array.isArray(c.centres) && c.centres.every((p) => p?.length === 2 && p.every(Number.isFinite)) ? c.centres.length + 3 : 0;
+  return Boolean(length && c.bounds && [c.x, c.y].every((v) => Array.isArray(v) && v.length === length && v.every(Number.isFinite)));
+};
 
 // data -> where it is in the image, and image -> data. `w` is the homography's, for the horizon test.
 function toImage(f, p) {
@@ -100,13 +109,12 @@ function toImage(f, p) {
 }
 function toData(f, p) {
   let q = p;
-  if (f.correction) for (let i = 0; i < 12; i++) { const d = offset(f.correction, q); q = { x: p.x - d.x, y: p.y - d.y }; }
+  if (f.correction) for (let i = 0; i < 20; i++) { const d = offset(f.correction, q); q = { x: p.x - d.x, y: p.y - d.y }; }
   return apply(f.imageToData, q.x, q.y);
 }
 
-function leastSquares(rows, values) {
-  const n = rows[0].length;
-  const m = Array.from({ length: n }, (_, i) => [...Array.from({ length: n }, (__, j) => rows.reduce((s, r) => s + r[i] * r[j], 0)), rows.reduce((s, r, k) => s + r[i] * values[k], 0)]);
+function solve(m) {
+  const n = m.length;
   for (let c = 0; c < n; c++) {
     let best = c;
     for (let r = c + 1; r < n; r++) if (Math.abs(m[r][c]) > Math.abs(m[best][c])) best = r;
@@ -116,17 +124,29 @@ function leastSquares(rows, values) {
   }
   return m.map((row, i) => row[n] / row[i]);
 }
+const leastSquares = (rows, values) => solve(Array.from({ length: rows[0].length }, (_, i) =>
+  [...Array.from({ length: rows[0].length }, (__, j) => rows.reduce((s, r) => s + r[i] * r[j], 0)), rows.reduce((s, r, k) => s + r[i] * values[k], 0)]));
+const spline = (at, values) => solve(Array.from({ length: at.length + 3 }, (_, i) => Array.from({ length: at.length + 4 }, (__, j) => {
+  const n = at.length;
+  if (j === n + 3) return i < n ? values[i] : 0;
+  if (i < n && j < n) return radial(Math.hypot(at[i][0] - at[j][0], at[i][1] - at[j][1])) + (i === j ? TPS_SMOOTHING : 0);
+  if (i < n) return [1, ...at[i]][j - n];
+  return j < n ? [1, ...at[j]][i - n] : 0;
+})));
 
-function fitCurved(pairs, size) {
+function fitCurved(pairs, size, kind) {
   const f = fit(pairs, "homography");
   if (!f) return null;
-  const placed = pairs.map((p) => apply(f.dataToImage, p.data.x, p.data.y)), long = Math.max(size.width, size.height);
-  const xs = placed.map((q) => q.x), ys = placed.map((q) => q.y);
-  const rows = placed.map((q) => terms((q.x - 0.5) * size.width / long, (q.y - 0.5) * size.height / long));
-  const x = leastSquares(rows, pairs.map((p, i) => (p.image.x - placed[i].x) * size.width));
-  const y = leastSquares(rows, pairs.map((p, i) => (p.image.y - placed[i].y) * size.height));
+  const placed = pairs.map((p) => apply(f.dataToImage, p.data.x, p.data.y));
+  const c = { kind, width: size.width, height: size.height };
+  const at = placed.map((q) => centred(c, q));
+  const solveFor = kind === "tps-1" ? (v) => spline(at, v) : (v) => leastSquares(at.map((p) => terms(...p)), v);
+  const x = solveFor(pairs.map((p, i) => (p.image.x - placed[i].x) * size.width));
+  const y = solveFor(pairs.map((p, i) => (p.image.y - placed[i].y) * size.height));
   if (!x || !y) return null;
-  return { ...f, correction: { kind: CURVE, width: size.width, height: size.height, x, y, bounds: { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) } } };
+  const xs = placed.map((q) => q.x), ys = placed.map((q) => q.y);
+  const bounds = { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
+  return { ...f, correction: { ...c, ...(kind === "tps-1" ? { centres: at } : {}), x, y, bounds } };
 }
 
 // Every calibration point must sit in front of the projective horizon in both
@@ -178,10 +198,13 @@ export function fitFrame({ pairs, model = "homography", size, dataUnits } = {}) 
 
   let heldOut = pairs.length > need ? leaveOneOut((ps) => fit(ps, model)) : null, curve = null;
   if (model === "homography" && pairs.length >= CURVE_MIN_PAIRS && heldOut?.imagePx.median > 1.5) {
-    const bent = fitCurved(pairs, size), out = bent && leaveOneOut((ps) => fitCurved(ps, size));
-    if (out && !out.failedFits && out.imagePx.median < 0.7 * heldOut.imagePx.median) {
-      curve = { plainMedianPx: heldOut.imagePx.median };
-      f = bent; heldOut = out;
+    const plain = heldOut.imagePx.median;
+    for (const kind of pairs.length >= TPS_MIN_PAIRS ? ["smooth-1", "tps-1"] : ["smooth-1"]) {
+      const bent = fitCurved(pairs, size, kind), out = bent && leaveOneOut((ps) => fitCurved(ps, size, kind));
+      if (out && !out.failedFits && out.imagePx.median < 0.7 * plain && (!curve || out.imagePx.median < heldOut.imagePx.median)) {
+        curve = { plainMedianPx: plain };
+        f = bent; heldOut = out;
+      }
     }
   }
   const fitErr = errs(f, pairs);
@@ -208,6 +231,8 @@ export function fitFrame({ pairs, model = "homography", size, dataUnits } = {}) 
     ...(dataUnits ? { dataUnits } : {}),
     imageToData: roundMatrix(f.imageToData), dataToImage: roundMatrix(f.dataToImage),
     ...(f.correction ? { correction: f.correction } : {}),
+    // What was given and how far each point is from the stored map, so the calibration can be checked or redone.
+    points: pairs.map((p, i) => ({ image: { x: r5(p.image.x), y: r5(p.image.y) }, data: { x: p.data.x, y: p.data.y }, residualPx: r5(fitErr.imagePx[i]) })),
     quality: {
       fitResidual: { imagePx: summary(fitErr.imagePx), data: summary(fitErr.data) },
       heldOut, coverage,

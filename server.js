@@ -50,7 +50,7 @@ import { runEngine, listEngines } from "./src/image/engines.js";
 import { pdfAvailable, renderPdfPage, pdfInfo, isPdf, MAX_DPI } from "./src/image/pdf.js";
 import { calibrate, measure, toSpacePixels, spaceToNormalized, defaultSigma, UNITS } from "./src/image/measure.js";
 import { fitFrame, mapFramePoints, axesPlacement, FRAME_MODELS, MAX_PAIRS } from "./src/visual/frames.js";
-import { traceSamples, fitTrace, doublesBack, FIT_MODELS } from "./src/visual/trace.js";
+import { traceSamples, fitTrace, curvePoints, doublesBack, FIT_MODELS } from "./src/visual/trace.js";
 import {
   overlayGrid, previewImage, cellCenter, rowLabel, displayImage, widgetImage, compactForDisplay, regionTile,
 } from "./src/image-ops.js";
@@ -2737,7 +2737,7 @@ function makeServer() {
     "calibrate_frame",
     {
       title: "Calibrate a data frame on an image",
-      description: "Tie a picture to the coordinates of what it shows (an oscilloscope screen, a chart, a printed grid, a flat board): give 4 or more matched points, each with its place in the image and its value in data units, and Estampes fits a perspective (homography) map both ways. `affine` (3+ points) is only for a straight-on view. Use grid corners spread over the whole area; 5 or more points also give an independent leave-one-out error. With 12 or more (up to 24, spread over the whole area, the middle included) a curved screen or lens distortion (a CRT, a wide-angle photo) is detected and corrected. Stored with the image under `frame` (same name replaces it). Then use map_frame_points. If the photo is only attached in the chat and you have no imageId for it, call present_visual with upload:true and ask the person to pick it there, or load_image with a URL.",
+      description: "Tie a picture to the coordinates of what it shows (an oscilloscope screen, a chart, a printed grid, a flat board): give 4 or more matched points, each with its place in the image and its value in data units, and Estampes fits a perspective (homography) map both ways. `affine` (3+ points) is only for a straight-on view. Use grid corners spread over the whole area; 5 or more points also give an independent leave-one-out error. With 12 or more (up to 24, spread over the whole area, the middle included) a curved screen or lens distortion (a CRT, a wide-angle photo) is detected and corrected; 20 or more also allow a thin-plate spline for uneven bending, so give 24 when you can. Stored with the image under `frame` (same name replaces it). Then use map_frame_points. If the photo is only attached in the chat and you have no imageId for it, call present_visual with upload:true and ask the person to pick it there, or load_image with a URL.",
       inputSchema: z.object({
         imageId: ImageIdSchema, ...SpaceArgs,
         frame: FrameName.default("graph").describe("Name of this calibration, per image"),
@@ -2760,7 +2760,7 @@ function makeServer() {
         return {
           content: [{ type: "text", text: "Frame \"" + frame + "\" set (" + model + (cal.correction ? " with curve correction" : "") + ", " + cal.pairs + " points). Confidence: " + cal.confidence + " (" + cal.reasons.join("; ") + "). " +
             (held ? "Held-out error: median " + held.imagePx.median + " px, max " + held.imagePx.max + " px. " : "") + "The fit says where the points you gave map; it does not check that they are right." +
-            (axes ? " To lay Graph axes on the picture, run org.estampes.graph set_axes with structuredContent.axes (xRange, yRange, quad)." : "") }],
+            (axes ? " To lay Graph axes on the picture, run org.estampes.graph set_axes with structuredContent.axes (xRange, yRange, quad)." + (cal.correction ? " Those axes are straight and match the corrected calibration only at the corners." : "") : "") }],
           structuredContent: { kind: "estampes.frame", imageId, frame, ...cal, ...(axes ? { axes } : {}) },
         };
       } catch (error) { return fail(error); }
@@ -3071,12 +3071,15 @@ function makeServer() {
         if (calibrated && cal.confidence !== "high") warnings.push("calibration confidence is " + cal.confidence);
         if (doublesBack(samples)) warnings.push("the stroke goes back over x, so it is not one y for each x");
         const fitted = fitTrace(samples, fit, { degree });
+        // Graph axes are straight. On a curve-corrected frame this is how the fitted curve gets drawn where the picture has it.
+        const onPicture = fitted && cal?.correction
+          ? mapFramePoints(cal, curvePoints(fitted.f, fitted.domain), "data-to-image").filter((m) => m.status === "ok").map((m) => [m.to.x, m.to.y]) : null;
         return {
           content: [{ type: "text", text: samples.length + " point(s)" + (calibrated ? " in \"" + frame + "\" data units" : " in image-relative units") +
             (fitted ? ". " + fitted.model + " fit: y = " + fitted.expression + " (RMS residual " + fitted.residual.rms + ", max " + fitted.residual.max + ")" : "") +
-            (warnings.length ? ". " + warnings.join("; ") : "") + "." }],
+            (warnings.length ? ". " + warnings.join("; ") : "") + "." + (onPicture ? " To lay the fitted curve on the picture, draw structuredContent.fit.imagePoints as a polyline with present_visual: it follows the corrected calibration, which straight Graph axes do not." : "") }],
           structuredContent: { kind: "estampes.trace", imageId, markId: markId ?? null, frame: frame ?? null, calibrated, ...(cal?.dataUnits ? { dataUnits: cal.dataUnits } : {}),
-            points: samples.map((s) => [s.x, s.y]), ...(fitted ? { fit: fitted } : {}), warnings },
+            points: samples.map((s) => [s.x, s.y]), ...(fitted ? { fit: onPicture ? { ...fitted, imagePoints: onPicture } : fitted } : {}), warnings },
         };
       } catch (error) { return fail(error); }
     }

@@ -9,7 +9,7 @@ import { join } from "node:path";
 import sharp from "sharp";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { imageIdOf } from "../src/image-store.js";
-import { fitFrame, mapFramePoints, convexHull, polygonArea } from "../src/visual/frames.js";
+import { fitFrame, mapFramePoints, convexHull, polygonArea, correctionIsReadable } from "../src/visual/frames.js";
 import { apply, invert } from "../src/image/transform.js";
 
 const size = { width: 1200, height: 900 };
@@ -213,10 +213,30 @@ test("MCP: a corrected frame survives a restart and is stored where an older bui
   await withServer(dir, async (client) => {
     const r = await client.callTool({ name: "calibrate_frame", arguments: { imageId, pairs: grid(5, 4).map((p) => ({ data: p, image: bend(p) })) } });
     assert.match(r.content[0].text, /with curve correction/);
+    const bentPoints = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((x) => bend({ x, y: 1 + 0.6 * x }));
+    const traced = await client.callTool({ name: "trace_to_data", arguments: { imageId, frame: "graph", fit: "linear", points: bentPoints } });
+    const curve = traced.structuredContent.fit.imagePoints;
+    assert.equal(curve.length, 128);
+    assert.ok(Math.hypot((curve[0][0] - bentPoints[0].x) * size.width, (curve[0][1] - bentPoints[0].y) * size.height) < 2, "drawn where the picture has it");
     first = await where(client);
   });
   const found = readdirSync(dir, { recursive: true }).filter((f) => String(f).endsWith(".json")).map((f) => readFileSync(join(dir, String(f)), "utf8")).filter((t) => t.includes("curvedFrames"));
   assert.ok(found.length, "stored under curvedFrames");
   assert.ok(found.every((t) => !t.includes('"frames"')), "not where an older build would read it");
   await withServer(dir, async (client) => { assert.deepEqual(await where(client), first); });
+});
+
+test("uneven bending with 20 or more points takes the thin-plate spline, and the frame keeps its points", () => {
+  const warp = (d) => { const q = toImage(d); return { x: q.x + 0.012 * Math.sin(5 * q.y) * q.x, y: q.y + 0.012 * Math.sin(6 * q.x) }; };
+  const cal = fitFrame({ pairs: grid(6, 4).map((d) => ({ data: d, image: warp(d) })), size });
+  assert.equal(cal.correction.kind, "tps-1");
+  assert.equal(cal.correction.centres.length, 24);
+  assert.equal(cal.points.length, 24);
+  assert.ok(cal.points.every((p) => p.residualPx < 1));
+  const between = { x: 4.3, y: 3.1 };
+  assert.ok(pxOff(cal, between, warp(between)) < 1.5, "off by " + pxOff(cal, between, warp(between)));
+  const [back] = mapFramePoints(cal, [warp(between)], "image-to-data");
+  assert.ok(Math.hypot(back.to.x - between.x, back.to.y - between.y) < 0.05);
+  assert.equal(correctionIsReadable(cal.correction), true);
+  assert.equal(correctionIsReadable({ ...cal.correction, kind: "tps-2" }), false, "a kind this build does not know");
 });
