@@ -799,6 +799,8 @@
   "wb.graph.showTitle": "Show the Graph canvas (brings it to the front)",
   "wb.launch.button": "+ {title}",
   "wb.sv.loading": "Loading the view…",
+  "wb.sv.loadingInTurn": "Loading the view one part at a time…",
+  "wb.sv.parts": "{done} / {total}",
   "wb.sv.stop": "Stop this view",
   "wb.sv.reload": "Reload this view",
   "wb.sv.staleReport": "The stored data changed while the view was reporting, so that report was not saved. It will report again from the new data.",

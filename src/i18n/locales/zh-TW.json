@@ -799,6 +799,8 @@
   "wb.graph.showTitle": "顯示函數圖畫布（移到最前面）",
   "wb.launch.button": "＋ {title}",
   "wb.sv.loading": "正在載入檢視…",
+  "wb.sv.loadingInTurn": "正在逐一載入檢視的各部分…",
+  "wb.sv.parts": "{done} / {total}",
   "wb.sv.stop": "停止這個檢視",
   "wb.sv.reload": "重新載入這個檢視",
   "wb.sv.staleReport": "檢視回報的同時，儲存的資料已經改變，因此這次回報沒有存入；它會依新資料重新回報。",

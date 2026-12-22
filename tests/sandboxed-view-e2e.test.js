@@ -39,11 +39,11 @@ const FILES = { "ui/index.html": Buffer.from(HTML), "ui/app.js": Buffer.from(JS)
 const ok = (data) => ({ content: [{ type: "text", text: "ok" }], structuredContent: { kind: "estampes.module_result", status: "ok", data } });
 const PAYLOAD = { entry: "ui/index.html", assets: ["ui/app.js", "ui/app.css", "ui/dot.png"], shims: ["memory-storage", "no-service-worker"], state: { model: "doc", report: { action: "save", path: "/text", minIntervalMs: 500 } } };
 
-function script({ files = FILES, shims = PAYLOAD.shims, tamper = null, enabled = true, interval = PAYLOAD.state.report.minIntervalMs, slowSave = 0, empty = false, gzip = false, packedAs = {}, slowFile = 0, together = false, oneAtATime = false } = {}) {
+function script({ files = FILES, shims = PAYLOAD.shims, tamper = null, enabled = true, interval = PAYLOAD.state.report.minIntervalMs, slowSave = 0, empty = false, gzip = false, packedAs = {}, slowFile = 0, together = false, oneAtATime = false, hold = null } = {}) {
   const inst = { id: "md:0123456789ab", revision: 1, value: { text: "one" }, exists: !empty };
   const calls = [];
   const meta = Object.entries(files).map(([path, b]) => ({ path, bytes: b.length, sha256: sha(b), ...(gzip ? { gzip: (packedAs[path] ?? gzipSync(b)).length } : {}) }));
-  const load = { now: 0, most: 0 };
+  const load = { now: 0, most: 0, asked: 0 };
   const intercept = async (params, call) => {
     if (params.name === "documents_get_changes") calls.push(["poll", {}]);
     if (params.name === "execute_module" && params.arguments.module === MOD) {
@@ -52,6 +52,8 @@ function script({ files = FILES, shims = PAYLOAD.shims, tamper = null, enabled =
       if (capability === "ui.get") {
         let b = tamper?.[p.path] ?? files[p.path];
         if (!b) throw new Error("no UI file");
+        // hold: { after, gate } answers the first `after` parts and keeps every later one waiting until gate resolves.
+        if (hold && load.asked++ >= hold.after) await hold.gate;
         load.most = Math.max(load.most, ++load.now);
         try {
           if (oneAtATime && load.now > 1) throw new Error("one call at a time");
@@ -435,6 +437,59 @@ test("the parts of a file are asked for together, and one after another when the
       await f.waitForFunction(() => document.getElementById("out").textContent.startsWith("init:one"), null, { timeout: 15000 });
       assert.equal(await f.evaluate(() => document.getElementById("pic").naturalWidth), 1, "every file arrived whole and in order");
       assert.ok(sc.load.most > 1 && sc.load.most <= 6, "at most 6 calls at a time, " + sc.load.most + " seen");
+    } finally { await s.close(); }
+  }
+});
+
+test("loading shows how many parts arrived, also after it falls back to one part at a time, and the count goes away once the view is loaded", { skip: noBrowser, timeout: 180000 }, async () => {
+  const total = Object.values(FILES).reduce((n, b) => n + Math.max(1, Math.ceil(gzipSync(b).length / 97)), 0);
+  assert.ok(total > 6, "enough parts to see progress: " + total);
+  // Parts asked for together: the first 4 answer, the rest wait, so the count must stand at 4 of the total.
+  {
+    const s = await startStack({ cas: false });
+    try {
+      let release; const gate = new Promise((r) => { release = r; });
+      const sc = script({ gzip: true, together: true, hold: { after: 4, gate } });
+      const ui = await openIt(s, sc);
+      await ui.frame.locator(".sv-load:not([hidden]) .sv-count", { hasText: "4 / " + total }).waitFor({ timeout: 30000 });
+      assert.equal(await ui.frame.locator(".sv-meter").getAttribute("value"), "4");
+      assert.equal(await ui.frame.locator(".sv-meter").getAttribute("max"), String(total));
+      assert.equal(await ui.frame.locator(".sv-count").getAttribute("aria-hidden"), "true", "the count is not read out part by part");
+      assert.doesNotMatch(await ui.frame.locator(".sv-status").textContent(), /逐一載入/);
+      release();
+      await ui.frame.locator("iframe.sv-frame").waitFor({ timeout: 30000 });
+      assert.equal(await ui.frame.locator(".sv-load").count(), 0, "the count is removed once the files are in");
+    } finally { await s.close(); }
+  }
+  // A host that takes one call at a time: the parts asked for together fail, the status line says so once, and the count starts that file again.
+  {
+    const s = await startStack({ cas: false });
+    try {
+      const sc = script({ gzip: true, together: true, oneAtATime: true, slowFile: 250 });
+      const ui = await openIt(s, sc);
+      await ui.frame.locator(".sv-status", { hasText: "逐一載入" }).waitFor({ timeout: 30000 });
+      const seen = await ui.frame.locator(".sv-count").textContent();
+      const m = /^(\d+) \/ (\d+)$/.exec(seen);
+      assert.ok(m && Number(m[2]) === total && Number(m[1]) < total, "count while one at a time: " + seen);
+      await ui.frame.locator("iframe.sv-frame").waitFor({ timeout: 60000 });
+      const f = inner(ui);
+      await f.waitForFunction(() => document.getElementById("out").textContent.startsWith("init:one"), null, { timeout: 15000 });
+      assert.equal(await ui.frame.locator(".sv-load").count(), 0);
+      assert.equal(await ui.frame.locator(".sv-status").textContent(), "", "the status line is cleared when the frame is ready");
+    } finally { await s.close(); }
+  }
+  // Without a part size from the server the total is not known, so no count is shown.
+  {
+    const s = await startStack({ cas: false });
+    try {
+      let release; const gate = new Promise((r) => { release = r; });
+      const sc = script({ gzip: true, hold: { after: 2, gate } });
+      const ui = await openIt(s, sc);
+      await ui.frame.locator(".sv-status").waitFor({ timeout: 30000 });
+      await new Promise((r) => setTimeout(r, 500));
+      assert.equal(await ui.frame.locator(".sv-load:not([hidden])").count(), 0);
+      release();
+      await ui.frame.locator("iframe.sv-frame").waitFor({ timeout: 30000 });
     } finally { await s.close(); }
   }
 });

@@ -4,6 +4,8 @@ The version in `package.json` is the single source of truth. Earlier milestone d
 
 ## Unreleased
 
+- Loading progress for sandboxed web views (#220): while the files load, the view shows how many parts have arrived out of the total (`3 / 6`) with a progress bar, both when parts are asked for together and after it falls back to one at a time, and the status line says once when it falls back. Display only: how parts are fetched, the 12 s host-call limit and the checks are unchanged. Tested with the scripted host in Chromium; not run on a real host.
+
 - Faster loading of sandboxed web views (#220): `ui.get` can send a file gzipped (new optional `encoding: "gzip"`), the widget asks for up to 6 parts at the same time (one after another if the host cannot do that), and it no longer asks for document changes after every part. The limit per part, the size check and the SHA-256 check on the uncompressed file are unchanged, unpacking stops at the named size, and a browser without `DecompressionStream` gets the files uncompressed as before.
 
 - Scratch image marks (#242, part 2): `present_visual` takes `scratch: true` on one image or Graph canvas; the new marks go to a scratch layer (new optional `scratch` flag on a layer record, so a canvas file or document that holds one is not opened by an older build). The user, the widget polls, `render_canvas` (unless `includeScratch`), exports and `.estampes` bundles never contain them. `manage_scratch_objects` gains `markIds` (list, publish into a normal layer keeping ids, notes and provenance, discard). Tested in-process and across a restart on a Graph; not run on a real host.

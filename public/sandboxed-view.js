@@ -96,7 +96,7 @@ async function svPart(p,def,file,offset,gzip){
  return {bytes,done:d.done===true};
 }
 // All parts of a file, a few at a time; the server named the size of the whole and of a part, so every offset is known before the first answer.
-async function svPartsTogether(p,def,file,size,gzip){
+async function svPartsTogether(p,def,file,size,gzip,prog){
  const out=new Uint8Array(size),step=def.frame.chunk;let next=0,failed=false;
  const lane=async()=>{
   while(next<size&&!failed){
@@ -104,7 +104,7 @@ async function svPartsTogether(p,def,file,size,gzip){
    try{
     const {bytes}=await svPart(p,def,file,offset,gzip);
     if(bytes.length!==Math.min(step,size-offset))throw new Error("bad chunk for "+file.path);
-    out.set(bytes,offset);
+    out.set(bytes,offset);prog?.add(1);
    }catch(err){failed=true;throw err;}
   }
  };
@@ -113,11 +113,11 @@ async function svPartsTogether(p,def,file,size,gzip){
  if(bad)throw bad.reason;
  return out;
 }
-async function svPartsInTurn(p,def,file,size,gzip){
+async function svPartsInTurn(p,def,file,size,gzip,prog){
  const parts=[];let total=0;
  for(let i=0;i<4096;i++){
   const {bytes,done}=await svPart(p,def,file,total,gzip);
-  parts.push(bytes);total+=bytes.length;
+  parts.push(bytes);total+=bytes.length;prog?.add(1);
   if(done)break;
   if(!bytes.length||total>size)throw new Error("bad chunk for "+file.path);
  }
@@ -126,18 +126,28 @@ async function svPartsInTurn(p,def,file,size,gzip){
 }
 // The default transport. Gzip when the server offers it for this file and this browser can unpack it. Parts are asked for together; a host that cannot do that
 // (it refuses, or answers one at a time until the calls time out) gets them one after another. The size and digest check is on the unpacked bytes.
-async function svFetchViaHost(p,def,file){
- const gzip=file.gzip>0&&typeof DecompressionStream==="function",size=gzip?file.gzip:file.bytes;let out=null;
- if(def.frame.chunk>0&&size>def.frame.chunk){try{out=await svPartsTogether(p,def,file,size,gzip);}catch(err){if(err.code==="stale")throw err;}}
- out??=await svPartsInTurn(p,def,file,size,gzip);
+// prog (optional) counts each part that arrived; when the parts asked for together fail, what they had counted is taken back and prog.inTurn is set.
+const svGzip=file=>file.gzip>0&&typeof DecompressionStream==="function";
+async function svFetchViaHost(p,def,file,prog){
+ const gzip=svGzip(file),size=gzip?file.gzip:file.bytes;let out=null;
+ if(def.frame.chunk>0&&size>def.frame.chunk){
+  const before=prog?.done??0;
+  try{out=await svPartsTogether(p,def,file,size,gzip,prog);}
+  catch(err){if(err.code==="stale")throw err;if(prog){prog.done=before;prog.inTurn=true;prog.add(0);}}
+ }
+ out??=await svPartsInTurn(p,def,file,size,gzip,prog);
  if(!gzip)return out;
  try{return await svGunzip(out,file.bytes);}catch{throw new Error(t("wb.sv.mismatch",{path:file.path}));}
 }
+// How many ui.get calls the whole load takes, when the server named the size of a part (else 0: not known before the last answer).
+const svPartCount=def=>def.frame.chunk>0?def.frame.files.reduce((n,f)=>n+Math.max(1,Math.ceil((svGzip(f)?f.gzip:f.bytes)/def.frame.chunk)),0):0;
 // Returns Map path -> Uint8Array, every file checked against the size and digest the server named. Replaceable: wb.svTransport(p,def,file) -> bytes.
-async function svLoadFiles(p,def){
- const get=typeof wb.svTransport==="function"?wb.svTransport:svFetchViaHost,out=new Map();
+// onProgress({done,total,inTurn}) is told after every part the default transport receives; a replaced transport reports nothing.
+async function svLoadFiles(p,def,onProgress){
+ const own=typeof wb.svTransport!=="function",get=own?svFetchViaHost:wb.svTransport,out=new Map();
+ const prog=own&&onProgress?{done:0,total:svPartCount(def),inTurn:false,add(n){prog.done+=n;onProgress(prog);}}:null;
  for(const file of def.frame.files){
-  const bytes=await get(p,def,file);
+  const bytes=await (own?get(p,def,file,prog):get(p,def,file));
   if(bytes.length!==file.bytes||await svSha256(bytes)!==file.sha256)throw new Error(t("wb.sv.mismatch",{path:file.path}));
   out.set(file.path,bytes);
  }
@@ -316,10 +326,19 @@ async function svStart(id){
   h("button",{class:"wb-mini sv-reload",type:"button",title:t("wb.sv.reload"),"aria-label":t("wb.sv.reload"),onclick:()=>{svDispose(id);const q=svState(id);q.stopped=false;q.inst=null;svStart(id);}},"↻"),
   h("button",{class:"wb-mini sv-stop",type:"button",title:t("wb.sv.stop"),"aria-label":t("wb.sv.stop"),onclick:()=>{svDispose(id);const q=svState(id);q.stopped=true;svDraw(id);}},"■"));
  s.status=h("p",{class:"wb-note mv-note sv-status",role:"status","aria-live":"polite"},t("wb.sv.loading"));
- s.root=h("div",{class:"sv"},bar,s.status);
+ // Progress: a meter and "done / total" next to it, outside the live status line so a screen reader is not told every part; switching to one part
+ // at a time is said once in the status line. Shown only when the total is known.
+ const meter=h("progress",{class:"sv-meter",max:"1",value:"0","aria-label":t("wb.sv.loading")}),count=h("span",{class:"sv-count","aria-hidden":"true"});
+ const load=h("div",{class:"sv-load",hidden:true},meter,count);let saidInTurn=false;
+ const progress=g=>{
+  if(s.gen!==gen)return;
+  if(g.total>0){const total=Math.max(g.total,g.done);load.hidden=false;meter.max=total;meter.value=g.done;count.textContent=t("wb.sv.parts",{done:g.done,total});}
+  if(g.inTurn&&!saidInTurn){saidInTurn=true;svSay(id,t("wb.sv.loadingInTurn"),"");}
+ };
+ s.root=h("div",{class:"sv"},bar,s.status,load);
  body.replaceChildren(s.root);
  try{
-  const files=await svLoadFiles(p,def);
+  const files=await svLoadFiles(p,def,progress).finally(()=>{if(s.gen===gen)load.remove();});
   if(s.gen!==gen)return;
   const html=await svBuild(def,files);
   if(s.gen!==gen)return;
