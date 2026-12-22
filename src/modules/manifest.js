@@ -303,7 +303,6 @@ export function validateManifest(raw, { coreVersion, v2 = false, builtin = false
     if (c.outputSchema !== undefined) {
       try { checkSchema(c.outputSchema, where + ".outputSchema"); } catch (error) { throw new ManifestError(error.message); }
       if (c.outputSchema.type !== "object") throw new ManifestError(where + ".outputSchema: must be an object schema (it describes the result's data)");
-      if (c.async) throw new ManifestError(where + ".outputSchema: a background job's result is not checked against it yet; declare it on a capability that answers at once");
     }
     const extra = (c.permissions ?? []).filter((p) => !m.permissions.includes(p));
     if (extra.length) throw new ManifestError(where + ".permissions: " + extra.join(", ") + " not in the module's permissions");

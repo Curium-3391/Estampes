@@ -20,13 +20,13 @@ const manifest = (caps) => ({ schema: "estampes.module/2", id: MOD, name: "RC", 
 const checkable = (caps) => ({ ...manifest(caps.map((c) => ({ ...c, operations: [{ op: "object.create", type: "axes-2d", props: { xRange: [-1, 1], yRange: [-1, 1] } }] }))), runtime: { kind: "declarative", entry: "operations", abi: 1 } });
 const check = (caps) => validateManifest(checkable(caps), { v2: true });
 
-test("outputSchema is checked with the same rules as inputSchema, only on module/2, and not on a background job", () => {
+test("outputSchema is checked with the same rules as inputSchema, only on module/2, and on a background job too", () => {
   assert.deepEqual(check([cap("cutoff", { outputSchema: OUT })]).capabilities[0].outputSchema, OUT);
   const bad = (extra, re) => assert.throws(() => check([cap("x", extra)]), (e) => e instanceof ManifestError && re.test(e.message));
   bad({ outputSchema: { type: "object", properties: {} } }, /additionalProperties/);
   bad({ outputSchema: { type: "string", maxLength: 5 } }, /must be an object schema/);
   bad({ outputSchema: { type: "object", additionalProperties: false, properties: { a: { type: "string" } } } }, /maxLength/);
-  bad({ outputSchema: OUT, async: true, profile: { whenToUse: "x", cost: { latency: "seconds" } } }, /background job/);
+  assert.deepEqual(check([cap("later", { outputSchema: OUT, async: true, profile: { whenToUse: "x", cost: { latency: "seconds" } } })]).capabilities[0].outputSchema, OUT);
   assert.throws(() => validateManifest({ ...checkable([cap("x", { outputSchema: OUT })]), schema: "estampes.module/1", runtime: { kind: "declarative", entry: "operations" } }, { v2: false }), ManifestError);
 });
 

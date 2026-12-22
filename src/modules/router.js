@@ -259,8 +259,9 @@ export function createRouter({ registry, audit, canvases, runtimes, jobs = null,
           output = parsed.data;
           // #86 F1: a declared outputSchema is a promise about `data`; a result that breaks it is refused before anything is applied.
           const promised = manifest.v2?.outputs?.[capId];
-          if (promised && !jobId) {
-            try { validateValue(promised, output.data ?? {}, "data"); }
+          if (promised) {
+            // Checked as it is stored and handed on: as JSON, where a key with no value is not there.
+            try { validateValue(promised, JSON.parse(JSON.stringify(output.data ?? {})), "data"); }
             catch (error) { throw new ModuleError(capId + " returned data that does not fit its outputSchema: " + error.message, "output"); }
           }
         } catch (error) {
@@ -442,7 +443,7 @@ export function createRouter({ registry, audit, canvases, runtimes, jobs = null,
       const timeout = new Promise((_, reject) => { timer = setTimeout(() => { stop.cancelled = true; reject(new ModuleError("it took longer than " + Math.round(limitMs / 1000) + " s and was stopped", "timeout")); }, limitMs); });
       Promise.race([work(false, job.id), timeout]).then((r) => {
         jobs.finish(job.id, { status: "done", ...(r.summary ? { summary: r.summary } : {}), ...(r.data !== undefined ? { data: r.data } : {}),
-          created: r.scene.created, updated: r.scene.updated, revision: r.scene.revision });
+          created: r.scene.created, updated: r.scene.updated, deleted: r.scene.deleted, revision: r.scene.revision });
       }, (error) => {
         jobs.finish(job.id, { status: "failed", error: String(error?.message || error).slice(0, 300) });
       }).finally(() => clearTimeout(timer));
