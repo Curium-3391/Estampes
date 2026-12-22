@@ -31,15 +31,27 @@ export function valueAt(value, path) {
   for (const seg of path) v = v && typeof v === "object" && Object.hasOwn(v, seg) ? v[seg] : undefined;
   return v;
 }
-// An input's schema with what edges fill no longer asked of the literals around it: a fed field is not required, a fed list position counts towards minItems.
-function withoutFed(schema, paths) {
-  const copy = structuredClone(schema);
-  for (const path of paths) {
-    const holder = schemaAt(copy, path.slice(0, -1)), leaf = path[path.length - 1];
-    if (holder?.required) holder.required = holder.required.filter((k) => k !== leaf);
-    if (holder?.type === "array" && holder.minItems) holder.minItems--;
+// Checks the literals around the places edges fill (`fed`: paths below this value): a fed field is not missing and a fed list position counts
+// towards the list's length. Everything no edge reaches is checked as usual, item by item.
+function checkAround(schema, value, fed, at) {
+  if (!fed.length) return void validateValue(schema, value, at);
+  const fail = (m) => { throw new Error(at + ": " + m); };
+  const here = new Set(fed.filter((p) => p.length === 1).map((p) => p[0]));
+  const below = (seg) => fed.filter((p) => p.length > 1 && p[0] === seg).map((p) => p.slice(1));
+  if (schema.type === "array") {
+    if (!Array.isArray(value)) fail("must be a list");
+    const length = value.length + here.size;
+    if (schema.minItems !== undefined && length < schema.minItems) fail("needs at least " + schema.minItems + " items");
+    if (schema.maxItems !== undefined && length > schema.maxItems) fail("takes at most " + schema.maxItems + " items");
+    value.forEach((v, i) => checkAround(schema.items, v, below(String(i)), at + "[" + i + "]"));
+    return;
   }
-  return copy;
+  if (!value || typeof value !== "object" || Array.isArray(value)) fail("must be an object");
+  for (const k of schema.required ?? []) if (!Object.hasOwn(value, k) && !here.has(k)) fail("needs " + k);
+  for (const [k, v] of Object.entries(value)) {
+    if (!Object.hasOwn(schema.properties ?? {}, k)) fail("has no field " + k);
+    checkAround(schema.properties[k], v, below(k), at + "." + k);
+  }
 }
 
 // What a node's capability offers, read from the manifest: null when there is no such module or capability.
@@ -113,7 +125,7 @@ export function validateFlow(flow, registry) {
       const prop = d.inputSchema.properties?.[k];
       if (!prop) { errors.push(err(p + ".params." + k, "unknown-input", n.capability + " has no input " + k)); continue; }
       const inside = flow.edges.filter((e) => e.to.node === n.id && e.to.port.startsWith(k + ".")).map((e) => portPath(e.to.port).slice(1));
-      try { validateValue(inside.length ? withoutFed(prop, inside) : prop, v, k); } catch (e) { errors.push(err(p + ".params." + k, "bad-literal", e.message)); }
+      try { checkAround(prop, v, inside, k); } catch (e) { errors.push(err(p + ".params." + k, "bad-literal", e.message)); }
     }
   });
   const fed = new Map();

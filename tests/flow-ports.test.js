@@ -49,3 +49,9 @@ test("positions added to a list count towards its minimum and may not leave a ga
   assert.deepEqual(validateFlow(f("values.1", "values.0"), reg).errors, []);
   assert.deepEqual(validateFlow(f("values.2"), reg).errors.map((e) => e.code), ["unfilled-position"]);
 });
+
+test("an edge into one list item does not excuse the others", () => {
+  const f = flow({ template: "g h", subs: [{ name: "g" }, { name: "h" }] });
+  assert.deepEqual(codes(f), ["bad-literal"]);
+  assert.deepEqual(codes(flow({ template: "g h", subs: [{ name: "g" }, { name: "h", value: "2" }] })), []);
+});
