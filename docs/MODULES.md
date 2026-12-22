@@ -14,7 +14,7 @@ user ─ Store / canvas ─▶ lifecycle        ▼
                                      revision, provenance, render ──▶ canvas
 ```
 
-- The model sees a fixed set of module tools: `open_module_store`, `list_modules`, `search_capabilities`, `get_module_capabilities`, `execute_module`, `get_module_job` and `prepare_module_change`, plus the tools for module-drawn objects and Flows (`get_derived_bindings`, `update_derived`, `get_flow`, `edit_flow`; see [Derived bindings](DERIVED-BINDINGS.md) and [Flow](FLOW.md)). Enabling or installing a module never changes the tool list, so there is nothing to reconnect.
+- The model sees a fixed set of module tools: `open_module_store`, `list_modules`, `search_capabilities`, `get_module_capabilities`, `execute_module`, `compute_module` (the same run without a card), `get_module_job` and `prepare_module_change`, plus the tools for module-drawn objects and Flows (`get_derived_bindings`, `update_derived`, `get_flow`, `edit_flow`; see [Derived bindings](DERIVED-BINDINGS.md) and [Flow](FLOW.md)). Enabling or installing a module never changes the tool list, so there is nothing to reconnect.
 - A module never touches canvas state. It returns scene operations; the core validates them, assigns ids and draws with its own renderer. Modules cannot ship HTML, scripts or SVG.
 - Changing what is enabled takes a **plan** the user confirms in the Store. The model can prepare a plan but cannot approve it: committing needs a one-time consent token delivered only to the Store widget.
 

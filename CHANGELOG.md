@@ -7,6 +7,7 @@ The version in `package.json` is the single source of truth. Earlier milestone d
 - `plot_result` uses the `label` it is given (it was ignored). Without one the label now follows the formula and is shortened like any other long label, and redrawing a plot keeps a name that was chosen for it.
 - `manage_surface_panels` opens the panel when only its module or only its panel id is given and one panel fits, lists the choices when it cannot tell, and names the stored instance an opened module view shows.
 - Docker: OCR can be included with `ESTAMPES_WITH_OCR=1`; it and `ESTAMPES_WITH_PDF=1` set in `.env` now survive `docker compose up -d --build`.
+- Fewer empty cards in chat: `compute_module` runs a module capability like `execute_module` but opens no card (for calculations and intermediate steps). Cards that still have nothing to show (a result with no canvas, a `present: false` run) are now one line. Refresh the connector's tools after updating. Not yet checked in a live host.
 
 - Function plot labels no longer lie on a curve or on each other where there is a clear place along their own curve.
 - Function plot labels (#80): a long auto label (a fitted formula) is shortened on the picture, with rounded numbers, "≈" and "…", so it no longer lies across the curve. The stored expression and custom labels are unchanged.
