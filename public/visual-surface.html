@@ -566,7 +566,7 @@ const VERIFICATION=["unverified","user-confirmed","stale-confirmation","user-rej
 const cleanEvidence=list=>(Array.isArray(list)?list:[]).filter(e=>e&&typeof e.says==="string").map(e=>({
   id:String(e.id??"").slice(0,8),observer:["model","tool","user"].includes(e.observer)?e.observer:"model",image:String(e.image??""),
   says:e.says.slice(0,160),region:Array.isArray(e.region)&&e.region.length===4&&e.region.every(v=>Number.isFinite(v)&&v>=0&&v<=1)?e.region:null})).slice(0,6);
-const stateOf=c=>c.verification??(c.review==="confirmed"?"user-confirmed":c.review==="rejected"?"user-rejected":
+const stateOf=c=>c.verification??(c.review==="confirmed"?(c.stale?"stale-confirmation":"user-confirmed"):c.review==="rejected"?"user-rejected":
   cleanEvidence(c.evidence).some(e=>e.observer==="tool")?"independently-verified":"unverified");
 const STATE_ZH=i18nMap({"user-confirmed":"vs.claimState.user-confirmed","stale-confirmation":"vs.claimState.stale-confirmation","user-rejected":"vs.claimState.user-rejected","independently-verified":"vs.claimState.independently-verified"});
 const SIDE_ZH=i18nMap({left:"vs.side.left",right:"vs.side.right"});

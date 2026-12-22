@@ -83,6 +83,11 @@ try{
  check(findingsEl.textContent.includes("22 項 · 21 待確認"),"pending count updates after review");
  check(findingRowFor("trace-0").textContent.includes("你已否決"),"row reflects verdict");
  check(openFinding==="trace-0","review does not close detail");
+ Object.assign(assistantMarks[5],{review:"confirmed",stale:true});render();
+ check(findingRowFor("trace-5").querySelector(".open-hint"),"a confirmation that went stale asks for review again");
+ findingRowFor("trace-5").click();findingRowFor("trace-5").click();
+ check(!findingRowFor("trace-5").querySelector(".open-hint")&&findingsEl.querySelector('.finding-detail [data-review="confirmed"]'),"and its open card has the buttons");
+ findingRowFor("trace-0").click();findingRowFor("trace-0").click();
  hiddenLayers.add("L1");render();check(!findingsEl.querySelector(".finding-row"),"hidden layer evidence omitted");
  check(findingsEl.querySelector("[data-act=toggle]"),"hidden layer controls remain accessible");
  hiddenLayers.clear();resetFindings();render();check(!layersEl.querySelector("#layer-manager").open,"new canvas resets expansion");
