@@ -102,6 +102,14 @@ test("MCP: detect regions and save them as a set", { timeout: 180000 }, async (t
   const page = (await s.call("get_region_set", { regionSetId: made.regionSetId, limit: 1 })).structuredContent;
   assert.equal(page.items[0].origin, "engine");
   assert.equal(page.provenance.engine, "regions");
+  const drawn = await s.call("get_region_set", { regionSetId: made.regionSetId, limit: 1, picture: true });
+  const picture = drawn.content.find((c) => c.type === "image");
+  assert.ok(picture.data.length <= 100_000);
+  const { data: pixels, info } = await sharp(Buffer.from(picture.data, "base64")).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  // the first square's left edge is outlined in yellow
+  const at = (x, y) => { const i = (Math.round(y * info.height) * info.width + Math.round(x * info.width)) * 3; return [pixels[i], pixels[i + 1], pixels[i + 2]]; };
+  // the picture is black and white, so any coloured pixel across the first square's left edge is the outline
+  assert.ok(Array.from({ length: 41 }, (_, i) => at((8 + i / 10) / 380, 18 / 320)).some(([r, , b]) => r - b > 30), "outline drawn");
   assert.equal((await s.raw("create_region_set", { imageId })).isError, true);
 });
 
