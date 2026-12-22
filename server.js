@@ -332,6 +332,7 @@ const documentRevisions = createRevisionTracker();
 // tools (marks, layers, objects, rendering) take either.
 const ImageIdSchema = z.string().regex(/^img:[0-9a-f]{16}$/, { message: "Expected an image id (img:<16 hex>). A Graph (gph:) has no pixels to read: use render_canvas to see it" }).describe("imageId returned by load_image");
 const CanvasIdSchema = z.string().regex(/^(img|gph):[0-9a-f]{16}$/).describe("The canvas: an image's imageId (img:) or a Graph document (gph:)");
+const SeedsSchema = z.array(z.array(z.number().min(0).max(1)).length(2)).min(1).max(1000).describe("Points [x,y] (0..1 of the image), one in EVERY grain or cell of the area (a neighbour without a seed is swallowed by the regions around it): the regions engine then returns one region per seed, in this order, bounded where neighbouring floods meet. For separate objects on a plain background, params within \"foreground\" allows seeding only some. Source pixels only");
 const DerivedViewIdSchema = z.string().regex(/^dv:[0-9a-f]{16}$/).describe("derivedViewId returned by process_image");
 // A coordinateFrame naming a derived view becomes that view's exact
 // derived -> normalized matrix; the older region form passes through.
@@ -2817,6 +2818,7 @@ function makeServer() {
           params: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).default({}).describe("As for detect_features engine regions (polarity, minArea, split, ...)"),
           region: RegionSchema.optional(),
           sampling: SamplingSchema.optional(),
+          seeds: SeedsSchema.optional(),
         }).strict().optional().describe("Instead of `regions`. With derivedViewId it reads that view's pixels (no region or sampling then)"),
         commandId: z.string().min(1).max(64).optional().describe("Repeat the same id to retry without making a second set"),
       }),
@@ -2828,14 +2830,14 @@ function makeServer() {
         const source = { imageId, sourceAssetSha256: String(entry.sourceAssetId ?? "").replace(/^sha256:/, ""), ...(derivedViewId ? { derivedViewId } : {}) };
         let items, provenance, detection;
         if (detect) {
-          const res = await runEngine(entry, "regions", { derivedViewId, region: detect.region, sampling: detect.sampling, params: { ...detect.params, contours: true }, maxRegions: REGION_LIMITS.regions });
+          const res = await runEngine(entry, "regions", { derivedViewId, seeds: detect.seeds, region: detect.region, sampling: detect.sampling, params: { ...detect.params, contours: true }, maxRegions: REGION_LIMITS.regions });
           if (res.status !== "ok") throw new Error("The regions engine " + res.status + (res.reasons?.length ? ": " + res.reasons.join("; ") : ""));
           const { regions: found, skipped, trimmed, trimmedAreaShare } = regionsFromDetections(res.detections);
           const overLimit = (res.quality?.regions ?? res.detections.length) - res.detections.length;
           if (!found.length) throw new Error("The engine found no region that can be saved (" + res.detections.length + " detections)");
           items = found;
           detection = { saved: found.length, skipped, trimmed, trimmedAreaShare, overLimit, warnings: res.warnings };
-          provenance = { engine: "regions", engineVersion: res.engineVersion, params: detect.params, ...(detect.region ? { region: detect.region } : {}), ...(detect.sampling ? { sampling: detect.sampling } : {}), createdAt };
+          provenance = { engine: "regions", engineVersion: res.engineVersion, params: detect.params, ...(detect.seeds ? { seeds: detect.seeds.length } : {}), ...(detect.region ? { region: detect.region } : {}), ...(detect.sampling ? { sampling: detect.sampling } : {}), createdAt };
         } else {
           const space = spaceOf(entry, derivedViewId), map = (points) => sourceNormalized(entry, space, points, units);
           items = regions.map((r) => ({ ...r, outline: map(r.outline), ...(r.holes ? { holes: r.holes.map(map) } : {}) }));
@@ -3111,9 +3113,10 @@ function makeServer() {
         region: RegionSchema.optional(),
         sampling: SamplingSchema.optional(),
         params: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).default({}).describe("Engine parameters, see the engine list"),
+        seeds: SeedsSchema.optional(),
       }),
     },
-    async ({ imageId, engine, derivedViewId, region, sampling, params }) => {
+    async ({ imageId, engine, derivedViewId, region, sampling, params, seeds }) => {
       try {
         if (!engine) {
           const engines = await listEngines();
@@ -3121,7 +3124,7 @@ function makeServer() {
             structuredContent: { kind: "estampes.engines", engines } };
         }
         if (!imageId) throw new Error("imageId is required with engine");
-        const res = await runEngine(await ensureImage(imageId), engine, { region, sampling, params, derivedViewId });
+        const res = await runEngine(await ensureImage(imageId), engine, { region, sampling, params, derivedViewId, seeds });
         const n = res.detections.length;
         const text = engine + " " + res.status + (res.reasons?.length ? " (" + res.reasons.join("; ") + ")" : "") + ": " + n + " detection" + (n === 1 ? "" : "s") +
           (derivedViewId ? " on processed view " + derivedViewId : " on source pixels") +

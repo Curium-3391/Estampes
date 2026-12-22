@@ -15,7 +15,7 @@ import { rawImage, fromRaw, toGray, sameBands } from "../image-ops.js";
 import { analysisFor, viewAnalysis, findView } from "./view.js";
 import { canny } from "./ops-extra.js";
 import { apply, axisAligned, isAffine, mapMark } from "./transform.js";
-import { splitByDistance, labelMask, fillHoles, regionStats, traceContour, simplifyClosed, squaredDistanceTransform } from "./segment.js";
+import { splitByDistance, labelMask, fillHoles, regionStats, traceContour, simplifyClosed, squaredDistanceTransform, seededWatershed } from "./segment.js";
 
 export const ENGINE_API = "estampes.engine/1";
 const registry = new Map();
@@ -40,15 +40,17 @@ const r5 = (v) => Number(v.toFixed(5));
 // { status: "failed", reasons } keeps the shape the same for GPT. A wrong,
 // unknown or stale view is a thrown error: the call itself is mistaken.
 // maxRegions: how many regions a caller that stores them (create_region_set) may take, above what a reply lists.
-export async function runEngine(entry, id, { region, sampling, params = {}, derivedViewId, maxRegions } = {}) {
+export async function runEngine(entry, id, { region, sampling, params = {}, derivedViewId, maxRegions, seeds } = {}) {
   const engine = registry.get(id);
   if (!engine) throw new Error("Unknown engine " + id + "; available: " + [...registry.keys()].join(", "));
+  if (seeds && id !== "regions") throw new Error("seeds are for the regions engine only");
+  if (seeds && derivedViewId) throw new Error("seeds work on the source pixels; do not combine them with derivedViewId");
   const base = { apiVersion: ENGINE_API, engine: id, engineVersion: engine.version, kind: engine.kind, imageId: entry.imageId, sourceAssetId: entry.sourceAssetId ?? null };
   const target = derivedViewId ? await viewTarget(entry, derivedViewId, { region, sampling }) : await imageTarget(entry, { region, sampling });
   const avail = await engine.available();
   if (!avail.ok) return { ...base, ...target.envelope, status: "unavailable", reasons: [avail.reason], detections: [] };
   try {
-    const out = await engine.run({ img: target.img, toNormalized: target.toNormalized, params, region: target.region, entry, scale: target.scale, maxRegions });
+    const out = await engine.run({ img: target.img, toNormalized: target.toNormalized, params, region: target.region, entry, scale: target.scale, maxRegions, seeds: seeds && seedPixels(seeds, target.region, target.img) });
     const detections = (out.detections ?? []).map((d, i) => ({ id: id + "-" + (i + 1), ...d }));
     const mapped = target.finish ? target.finish(detections) : { detections, warnings: [] };
     return {
@@ -61,6 +63,59 @@ export async function runEngine(entry, id, { region, sampling, params = {}, deri
   } catch (error) {
     return { ...base, ...target.envelope, status: "failed", reasons: [String(error?.message ?? error)], detections: [] };
   }
+}
+
+// Seed points (normalized source image) as pixels of the analysed crop.
+function seedPixels(seeds, r, img) {
+  return seeds.map(([x, y], i) => {
+    if (!(x >= r.x && x <= r.x2 && y >= r.y && y <= r.y2)) throw new Error("seed " + (i + 1) + " is outside the analysed region");
+    return { x: Math.min(img.width - 1, Math.floor(((x - r.x) / (r.x2 - r.x)) * img.width)), y: Math.min(img.height - 1, Math.floor(((y - r.y) / (r.y2 - r.y)) * img.height)) };
+  });
+}
+
+// One region per seed: floods from the seeds meet on the boundaries, taken to be dark (or light) lines.
+async function seededLabels(img, seeds, params) {
+  const gray = await toGray(img), { width, height } = gray;
+  const within = params.within === "foreground" ? (await binaryMask(img, params)).mask : null;
+  if (!within && seeds.length < 2) throw new Error("one seed would take the whole crop: give a seed for every neighbouring region, or within: \"foreground\" to stop at the background");
+  let level = Uint8Array.from(gray.data);
+  for (let pass = 0; pass < 2; pass++) level = smooth3(level, width, height);
+  if (params.boundaries !== "light") level = level.map((v) => 255 - v);
+  const markers = new Int32Array(width * height);
+  seeds.forEach((s, i) => {
+    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+      const x = s.x + dx, y = s.y + dy;
+      if (x >= 0 && y >= 0 && x < width && y < height && dx * dx + dy * dy <= 4 && (!markers[y * width + x] || (!dx && !dy))) markers[y * width + x] = i + 1;
+    }
+  });
+  seeds.forEach((s, i) => {
+    const p = s.y * width + s.x;
+    if (markers[p] !== i + 1) throw new Error("seed " + (i + 1) + " is on top of another seed");
+    if (within && !within[p]) throw new Error("seed " + (i + 1) + " is on the background; move it onto the object or drop within");
+  });
+  return { labels: seededWatershed(level, markers, width, height, { within }), width, height };
+}
+
+function smooth3(src, width, height) {
+  const out = new Uint8Array(src.length);
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    let sum = 0, n = 0;
+    for (let yy = Math.max(0, y - 1); yy <= Math.min(height - 1, y + 1); yy++) for (let xx = Math.max(0, x - 1); xx <= Math.min(width - 1, x + 1); xx++) { sum += src[yy * width + xx]; n++; }
+    out[y * width + x] = Math.round(sum / n);
+  }
+  return out;
+}
+
+// The distance to the nearest other region or frame, at its largest, per label.
+function inscribedRadii(labels, width, height, count) {
+  const inner = new Uint8Array(labels.length);
+  for (let i = 0; i < labels.length; i++) {
+    const l = labels[i], x = i % width;
+    if (l && (x === 0 || labels[i - 1] === l) && (x === width - 1 || labels[i + 1] === l) && (i < width || labels[i - width] === l) && (i >= labels.length - width || labels[i + width] === l)) inner[i] = 1;
+  }
+  const d2 = squaredDistanceTransform(inner, width, height, { borderIsBackground: true }), peak = new Array(count).fill(0);
+  for (let i = 0; i < labels.length; i++) if (labels[i]) peak[labels[i] - 1] = Math.max(peak[labels[i] - 1], Math.sqrt(d2[i]));
+  return peak;
 }
 
 // A known length per analysis pixel, when calibrate_scale set one for this
@@ -441,12 +496,20 @@ registerEngine({
   description: "Closed regions (grains, cells, particles, pads) of dark or light pixels, with touching blobs split by shape (watershed of the distance transform). Per region: outline polygon, area, perimeter, equivalent diameter, axes, eccentricity, circularity, whether it touches the frame, and whether it was split from a larger blob. Best on a cleaned binary view (process_image threshold/morphology, then derivedViewId). A split is inferred from shape, not seen; counts are candidates, not a verified count of objects.",
   params: {
     polarity: "dark|light (default dark)", method: "otsu|adaptive|fixed (default otsu)", value: "0-255 for fixed",
-    split: "true|false (default true): split touching blobs", minDepth: "px a neck must dip below the smaller part's inner radius to split (default 1.5)",
+    split: "true|false (default true): split touching blobs",
+    boundaries: "with seeds: dark|light lines between regions (default dark)", within: "with seeds: all|foreground (default all); foreground stops at the thresholded background", minDepth: "px a neck must dip below the smaller part's inner radius to split (default 1.5)",
     minRelativeDepth: "the same as a fraction of that radius, 0-1 (default 0.12; higher splits less)",
     fillHoles: "true|false (default false)", minArea: "px (default 20)", excludeBorder: "true|false (default false): drop regions cut by the frame",
     maxCount: "regions returned, largest first (default 80; statistics cover all)", contours: "true|false (default true): outline polygons", maxVertices: "per outline (default 16, max 64)", tolerance: "outline simplification in px (default 1)",
   },
-  async run({ img, toNormalized, params, scale, maxRegions }) {
+  async run({ img, toNormalized, params, scale, maxRegions, seeds }) {
+    if (seeds) {
+      if (img.width * img.height > MAX_REGION_PIXELS) throw new Error("region of " + img.width + "x" + img.height + " px is too large to segment (limit " + MAX_REGION_PIXELS + " px); use a smaller region or working sampling");
+      const seeded = await seededLabels(img, seeds, params);
+      const peaks = inscribedRadii(seeded.labels, seeded.width, seeded.height, seeds.length);
+      return describeRegions({ ...seeded, count: seeds.length, info: peaks.map((peak, i) => ({ label: i + 1, component: i + 1, weakestSplit: null, peak })), components: seeds.length,
+        toNormalized, params, scale, maxRegions, seeded: true });
+    }
     const bin = await binaryMask(img, params);
     const { width, height, threshold } = bin;
     if (width * height > MAX_REGION_PIXELS) throw new Error("region of " + width + "x" + height + " px is too large to segment (limit " + MAX_REGION_PIXELS + " px); use a smaller region or working sampling");
@@ -467,26 +530,34 @@ registerEngine({
       info = Array.from({ length: count }, (_, i) => ({ label: i + 1, component: i + 1, weakestSplit: null, peak: 0 }));
       for (let i = 0; i < labels.length; i++) { const l = labels[i]; if (l) { const r = Math.sqrt(d2[i]); if (r > info[l - 1].peak) info[l - 1].peak = r; } }
     }
+    return describeRegions({ labels, width, height, count, info, components, toNormalized, params, scale, maxRegions, warnings, extra: { foregroundFraction: Number(frac.toFixed(4)), threshold, ...(filled ? { holePixelsFilled: filled } : {}) },
+      split: split ? { minDepth: params.minDepth ?? 1.5, minRelativeDepth: params.minRelativeDepth ?? 0.12 } : null });
+  },
+});
+
+// Measurements and outlines of a label image, as region detections.
+function describeRegions({ labels, width, height, count, info, components, toNormalized, params, scale, maxRegions, warnings = [], extra = {}, split = null, seeded = false }) {
     const perComponent = new Map();
     for (const r of info) perComponent.set(r.component, (perComponent.get(r.component) ?? 0) + 1);
     const stats = regionStats(labels, width, height, count);
-    const minArea = params.minArea ?? 20;
+    const minArea = seeded ? 0 : params.minArea ?? 20;
     let small = 0, cut = 0;
     const all = [];
     for (const st of stats) {
       if (!st) continue;
       if (st.area < minArea) { small++; continue; }
-      if (st.touchesBorder) { cut++; if (params.excludeBorder === true) continue; }
+      if (st.touchesBorder) { cut++; if (params.excludeBorder === true && !seeded) continue; }
       all.push(st);
     }
-    all.sort((a, b) => b.area - a.area || a.label - b.label);
+    all.sort((a, b) => (seeded ? 0 : b.area - a.area) || a.label - b.label);
     const maxCount = Math.max(1, Math.min(maxRegions ?? 300, params.maxCount ?? maxRegions ?? 80));
     const withContours = params.contours !== false;
     const maxVertices = Math.max(4, Math.min(64, params.maxVertices ?? 16));
-    if (all.length > maxCount) warnings.push(all.length + " regions; the largest " + maxCount + " returned (quality covers all " + all.length + ")");
+    if (all.length > maxCount) warnings.push(all.length + " regions; the " + (seeded ? "first " : "largest ") + maxCount + " returned (quality covers all " + all.length + ")");
     const splitRegions = all.filter((st) => perComponent.get(info[st.label - 1].component) > 1).length;
     if (splitRegions) warnings.push(splitRegions + " regions come from splitting touching blobs by shape; no boundary was seen between them (see attributes.splitFrom and weakestSplit)");
-    if (cut && params.excludeBorder !== true) warnings.push(cut + " regions touch the frame and are probably cut off (touchesBorder); their sizes are lower bounds");
+    if (seeded) warnings.push("one region per seed; a grain or cell given no seed is absorbed by its neighbours unless within is foreground; boundaries are where the floods from neighbouring seeds met, which follows visible lines only where there are lines");
+    if (cut && (seeded || params.excludeBorder !== true)) warnings.push(cut + " regions touch the frame and are probably cut off (touchesBorder); their sizes are lower bounds");
     const n2 = (v, d = 2) => Number(v.toFixed(d));
     const k = scale?.unitsPerPixel ?? null;
     const first = new Int32Array(count + 1).fill(-1);
@@ -510,6 +581,7 @@ registerEngine({
           majorPx: n2(st.major), minorPx: n2(st.minor), eccentricity: n2(st.eccentricity, 3), orientationDeg: n2(st.orientation, 1),
           circularity: n2(st.circularity, 3), inscribedRadiusPx: n2(r.peak),
           touchesBorder: st.touchesBorder,
+          ...(seeded ? { seed: st.label } : {}),
           ...(parts > 1 ? { splitFrom: "component-" + r.component, splitParts: parts, weakestSplit: r.weakestSplit === null ? null : n2(r.weakestSplit, 3) } : {}),
           ...(outline ? { outline } : {}),
           ...(k ? { area: Number((st.area * k * k).toPrecision(5)), equivalentDiameter: Number((st.equivalentDiameter * k).toPrecision(5)), perimeter: Number((st.perimeter * k).toPrecision(5)), unit: scale.unit } : {}),
@@ -523,15 +595,14 @@ registerEngine({
       detections,
       quality: {
         regions: all.length, returned: detections.length, components, splitRegions, touchingBorder: cut, belowMinArea: small,
-        foregroundFraction: n2(frac, 4), threshold, ...(filled ? { holePixelsFilled: filled } : {}),
+        ...extra, ...(seeded ? { seeds: count } : {}),
         medianEquivalentDiameterPx: diam.length ? n2(median(diam)) : null, meanAreaPx: areas.length ? n2(areas.reduce((s, v) => s + v, 0) / areas.length, 1) : null,
         ...(k ? { calibration: { unit: scale.unit, unitsPerAnalysisPixel: Number(k.toPrecision(6)), relativeUncertainty: Number((scale.relativeUncertainty ?? 0).toPrecision(3)), medianEquivalentDiameter: diam.length ? Number((median(diam) * k).toPrecision(5)) : null } } : { calibration: null }),
-        split: split ? { minDepth: params.minDepth ?? 1.5, minRelativeDepth: params.minRelativeDepth ?? 0.12 } : null,
+        split,
       },
       warnings,
     };
-  },
-});
+}
 
 // Optional OCR through tesseract.js. Not a dependency: install it where
 // wanted. Its language data is downloaded on first use unless

@@ -4,6 +4,7 @@ The version in `package.json` is the single source of truth. Earlier milestone d
 
 ## Unreleased
 
+- Seeded segmentation (#117): the `regions` engine of `detect_features`, and `create_region_set` `detect`, take `seeds`, one point per grain or cell, and return one region per seed, bounded where neighbouring floods meet on the boundary lines.
 - Module panels and connection errors: a 5xx, timeout or dropped connection is now shown as one sentence with a retry button and the original text folded under "Details", not as raw JSON. Reads (and `surface_apply`, which carries an idempotency key) are retried automatically; other writes are never sent again by themselves. Tested with the scripted host in Chromium; not run on a real host.
 
 - Region sets travel in `.estampes` bundles (#116): export includes the sets of the bundled images, import restores them with their verdicts. Older versions import the bundle but leave the sets out without saying so.
