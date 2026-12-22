@@ -48,32 +48,40 @@ function selfMeets(ringPoints) {
 }
 const shoelace = (points) => Math.abs(points.reduce((sum, a, i) => { const b = points[(i + 1) % points.length]; return sum + a[0] * b[1] - b[0] * a[1]; }, 0)) / 2;
 
-// A traced pixel outline can pinch or run back along itself (a one-pixel neck or spur). Cuts it there and keeps the largest loop,
-// so what is stored obeys the same rule as any other outline. null when nothing simple is left, or edges cross outright.
+// A traced pixel outline can pinch or run back along itself (a one-pixel neck or spur). Cuts it at every such place into simple loops and
+// keeps the largest, so what is stored obeys the same rule as any other outline. null when nothing simple is left, or when edges cross
+// outright anywhere (which loop is the region is then not known).
 export function largestSimpleLoop(points) {
-  let ringPoints = points.map(([x, y]) => [round(x), round(y)]);
   const same = (a, b) => micro(a[0]) === micro(b[0]) && micro(a[1]) === micro(b[1]);
-  for (let pass = 0; pass <= points.length * 2; pass++) {
+  const todo = [points.map(([x, y]) => [round(x), round(y)])];
+  let best = null;
+  // Each cut or added point makes progress; the bound only guards against an outline that would not settle.
+  for (let pass = 0; todo.length; pass++) {
+    if (pass > points.length * 6) return null;
+    let ringPoints = todo.pop();
     ringPoints = ringPoints.filter((p, i) => !same(p, ringPoints[(i + 1) % ringPoints.length]));
     const n = ringPoints.length;
-    if (n < 3) return null;
-    // A repeated point splits the ring into two loops.
+    if (n < 3) continue;
+    // A repeated point splits the ring into two loops; both are looked at.
     let cut = null;
     for (let i = 0; i < n && !cut; i++) for (let j = i + 1; j < n; j++) if (same(ringPoints[i], ringPoints[j])) { cut = [i, j]; break; }
     if (cut) {
-      const [i, j] = cut, one = ringPoints.slice(i, j), other = [...ringPoints.slice(j), ...ringPoints.slice(0, i)];
-      ringPoints = shoelace(one) > shoelace(other) ? one : other;
+      const [i, j] = cut;
+      todo.push(ringPoints.slice(i, j), [...ringPoints.slice(j), ...ringPoints.slice(0, i)]);
       continue;
     }
-    // A point lying on another edge: put it into that edge, so the next pass splits there.
+    // A point lying on another edge: put it into that edge, so a later pass splits there.
     let added = false;
     for (let k = 0; k < n && !added; k++) for (let e = 0; e < n; e++) {
       const a = ringPoints[e], b = ringPoints[(e + 1) % n], p = ringPoints[k];
       if (k !== e && k !== (e + 1) % n && !side(a, b, p) && within(a, b, p)) { ringPoints.splice(e + 1, 0, [...p]); added = true; break; }
     }
-    if (!added) return selfMeets(ringPoints) || !shoelace(ringPoints) ? null : ringPoints;
+    if (added) { todo.push(ringPoints); continue; }
+    if (!shoelace(ringPoints)) continue;
+    if (selfMeets(ringPoints)) return null;
+    if (!best || shoelace(ringPoints) > shoelace(best)) best = ringPoints;
   }
-  return null;
+  return best;
 }
 
 // The regions engine's detections as regions to store, with what could not be kept counted, not dropped silently.

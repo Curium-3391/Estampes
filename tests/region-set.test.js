@@ -74,6 +74,12 @@ test("a pinched or spurred outline is cut to its main loop, and what cannot be k
   assert.deepEqual(largestSimpleLoop(spur), [[0.5, 0.1], [0.5, 0.5], [0.1, 0.5], [0.1, 0.1]]);
   const pinched = [[0.1, 0.1], [0.5, 0.1], [0.5, 0.3], [0.6, 0.35], [0.6, 0.25], [0.5, 0.3], [0.5, 0.5], [0.1, 0.5]];
   assert.equal(largestSimpleLoop(pinched).length, 5);
+  // three squares touching corner to corner: the 4x4 one wins although the two 3x3 ones together are larger
+  const sq = (x, y, side) => [[x / 20, y / 20], [(x + side) / 20, y / 20], [(x + side) / 20, (y + side) / 20], [x / 20, (y + side) / 20]];
+  const [a, b, c] = [sq(1, 1, 4), sq(5, 5, 3), sq(8, 8, 3)];
+  const chain = [a[0], a[1], a[2], b[1], b[2], c[1], c[2], c[3], b[2], b[3], a[2], a[3]];
+  const kept = largestSimpleLoop(chain);
+  assert.deepEqual([...kept].sort(), [...a].sort(), JSON.stringify(kept));
   assert.equal(largestSimpleLoop([[0, 0], [1, 1], [1, 0], [0, 1]]), null, "edges that cross are not repaired");
   const poly = (points) => ({ mark: { type: "polyline", points: points.map(([x, y]) => ({ x, y })) } });
   const r = regionsFromDetections([poly(spur), poly([[0, 0], [1, 1], [1, 0], [0, 1]]), { mark: { type: "rect" } }, {}]);
