@@ -23,6 +23,7 @@ export const FRAME_VERSION = "1";
 export const FRAME_MODELS = Object.freeze(["homography", "affine"]);
 export const MIN_PAIRS = Object.freeze({ affine: 3, homography: 4 });
 export const MAX_PAIRS = 24;
+export const MAX_FRAMES_PER_IMAGE = 8;
 export const CURVE_MIN_PAIRS = 12;
 const CURVE = "smooth-1";
 
@@ -272,4 +273,29 @@ export function axesPlacement(cal, xRange, yRange) {
   const mapped = mapFramePoints(cal, [{ x: x0, y: y1 }, { x: x1, y: y1 }, { x: x1, y: y0 }, { x: x0, y: y0 }], "data-to-image");
   if (!mapped.every((p) => p.status === "ok" && p.to.x >= -1 && p.to.x <= 2 && p.to.y >= -1 && p.to.y <= 2)) return null;
   return { xRange: [x0, x1], yRange: [y0, y1], quad: mapped.map((p) => [p.to.x, p.to.y]) };
+}
+
+// A calibration that arrived from outside (a bundle): only known fields, all checked. Null when it cannot be used as it was,
+// so a correction this build cannot apply is never dropped to leave uncorrected numbers.
+export function readFrame(raw) {
+  const numbers = (a, n) => Array.isArray(a) && a.length === n && a.every(Number.isFinite);
+  const hull = (a) => Array.isArray(a) && a.length >= 2 && a.length <= MAX_PAIRS && a.every(finite);
+  const text = (v, n) => String(v ?? "").slice(0, n);
+  if (!raw || !FRAME_MODELS.includes(raw.model) || !numbers(raw.imageToData, 9) || !numbers(raw.dataToImage, 9)) return null;
+  if (!hull(raw.hulls?.image) || !hull(raw.hulls?.data) || !(raw.size?.width > 0) || !(raw.size?.height > 0)) return null;
+  const c = raw.correction;
+  if (c !== undefined && !(correctionIsReadable(c) && c.width > 0 && c.height > 0 && ["x0", "y0", "x1", "y1"].every((k) => Number.isFinite(c.bounds[k])) && (c.centres?.length ?? 0) <= MAX_PAIRS)) return null;
+  const xy = (p) => ({ x: p.x, y: p.y });
+  return {
+    version: FRAME_VERSION, model: raw.model, pairs: Math.min(MAX_PAIRS, Number(raw.pairs) || 0),
+    ...(raw.dataUnits ? { dataUnits: { ...(raw.dataUnits.x ? { x: text(raw.dataUnits.x, 16) } : {}), ...(raw.dataUnits.y ? { y: text(raw.dataUnits.y, 16) } : {}) } } : {}),
+    imageToData: [...raw.imageToData], dataToImage: [...raw.dataToImage],
+    ...(c ? { correction: { kind: c.kind, width: c.width, height: c.height, ...(c.kind === "tps-1" ? { centres: c.centres.map((p) => [p[0], p[1]]) } : {}), x: [...c.x], y: [...c.y], bounds: { x0: c.bounds.x0, y0: c.bounds.y0, x1: c.bounds.x1, y1: c.bounds.y1 } } } : {}),
+    points: (Array.isArray(raw.points) ? raw.points : []).slice(0, MAX_PAIRS).filter((p) => finite(p?.image) && finite(p?.data)).map((p) => ({ image: xy(p.image), data: xy(p.data), residualPx: Number(p.residualPx) || 0 })),
+    ...(raw.quality && JSON.stringify(raw.quality).length < 2000 ? { quality: raw.quality } : {}),
+    confidence: ["unverified", "low", "medium", "high"].includes(raw.confidence) ? raw.confidence : "unverified",
+    reasons: (Array.isArray(raw.reasons) ? raw.reasons : []).slice(0, 8).map((r) => text(r, 300)),
+    hulls: { image: raw.hulls.image.map(xy), data: raw.hulls.data.map(xy) },
+    size: { width: raw.size.width, height: raw.size.height },
+  };
 }

@@ -29,7 +29,8 @@ import { zipFiles, unzipFiles } from "./zip.js";
 import { canvasMarks, canvasLayers, publicMarks, publicLayers, setKeyOf } from "./canvas-state.js";
 import { MARK_TYPES, MAX_POLYLINE_POINTS, MARK_STATUSES, MARK_COLORS, MARK_SIZES, MARK_PENS } from "./scene-catalog.js";
 import { entrySharp } from "./image-store.js";
-import { serializeCanvas, intakeImage, ensureImage, readSource, saveCanvas, restoreCanvas, draftGraphCanvas, persistGraphCanvas } from "./storage.js";
+import { serializeCanvas, intakeImage, ensureImage, readSource, saveCanvas, restoreCanvas, draftGraphCanvas, persistGraphCanvas, saveDerived } from "./storage.js";
+import { readFrame, MAX_FRAMES_PER_IMAGE } from "./visual/frames.js";
 import { isGraphId, graphSpec, forgetGraph } from "./visual/graph-docs.js";
 import { MODULE_ID } from "./modules/manifest.js";
 import { cleanNameFields } from "./i18n/names.js";
@@ -103,6 +104,9 @@ export async function exportBundle(ref, { version = "dev", fileNames = true, ext
   // Sets belong to an image, not to one canvas of it: every set of every bundled image goes along.
   const carried = regionSets ? await regionSets([...done.keys()].filter((id) => !isGraphId(id))) : [];
   if (carried.length) extraInfo.regionSets = carried.slice(0, MAX_REGION_SETS).map((set, n) => { add("regionsets/" + (n + 1) + ".json", json(set)); return { id: set.id, file: "regionsets/" + (n + 1) + ".json", asset: set.source.imageId, regions: set.regions.length }; });
+  // Calibrations (calibrate_frame) belong to an image and go with it, so data read on another server is read the same way.
+  const calibrated = [...new Map(items.map(({ entry }) => [entry.imageId, entry])).values()].filter((e) => e.frames?.size && !isGraphId(e.imageId));
+  if (calibrated.length) extraInfo.frames = calibrated.map((e, n) => { add("frames/" + (n + 1) + ".json", json(Object.fromEntries(e.frames))); return { asset: e.imageId, file: "frames/" + (n + 1) + ".json", frames: e.frames.size }; });
   const check = await inspectWorkspace(doc);
   const bundleId = sha(Buffer.from(listed.map((f) => f.path + ":" + f.sha256).sort().join("\n"))).slice(0, 16);
   const manifest = {
@@ -298,6 +302,26 @@ async function importBundleOnce(buffer, { name, collision = "reuse", allowPartia
     idMap.set(a.id, entry.imageId); entries.set(a.id, entry);
     if (!a.sourceIncluded) warnings.push("Image " + a.id + " came as a working copy, not the original file; it now has the id " + entry.imageId + ".");
   }
+  // Calibrations of the bundle's images. One this server already has under the same name is kept as it is.
+  const installFrames = async () => {
+    const listed = manifest.extras?.frames;
+    for (const item of (Array.isArray(listed) ? listed : []).slice(0, 100)) {
+      const entry = entries.get(item?.asset);
+      if (!entry || typeof item.file !== "string" || !files.has(item.file)) continue;
+      let carried;
+      try { carried = Object.entries(parse(item.file)); } catch { warnings.push("The calibrations of image " + item.asset + " could not be read; they were left out."); continue; }
+      const frames = (entry.frames ??= new Map());
+      let added = 0;
+      for (const [name, raw] of carried.slice(0, MAX_FRAMES_PER_IMAGE)) {
+        const frame = /^[A-Za-z][A-Za-z0-9_-]{0,31}$/.test(name) ? readFrame(raw) : null;
+        if (!frame) warnings.push("Calibration " + JSON.stringify(name.slice(0, 32)) + " of image " + item.asset + " cannot be used by this server; calibrate it again.");
+        else if (frames.has(name)) { if (JSON.stringify(frames.get(name).imageToData) !== JSON.stringify(frame.imageToData)) warnings.push("Image " + entry.imageId + " already has a different calibration " + name + "; it was kept."); }
+        else if (frames.size >= MAX_FRAMES_PER_IMAGE) warnings.push("Image " + entry.imageId + " has no room for calibration " + name + ".");
+        else { frames.set(name, frame); added++; }
+      }
+      if (added) await saveDerived(entry);
+    }
+  };
   // Region sets of the bundle, keyed to the images as they are known here.
   const regionSetsOf = () => {
     const out = [], listed = manifest.extras?.regionSets;
@@ -315,7 +339,7 @@ async function importBundleOnce(buffer, { name, collision = "reuse", allowPartia
     return out;
   };
   // A repeated import creates nothing, but sets that failed to be stored the first time get another try.
-  const repeated = (adopted) => ({ ...adopted, repeated: true, warnings, summary: adopted.summary ?? [], extras: { regionSets: regionSetsOf() }, manifest: { bundleId: manifest.bundleId } });
+  const repeated = async (adopted) => (await installFrames(), { ...adopted, repeated: true, warnings, summary: adopted.summary ?? [], extras: { regionSets: regionSetsOf() }, manifest: { bundleId: manifest.bundleId } });
   const graphAssets = (Array.isArray(manifest.assets) ? manifest.assets : []).filter((a) => a?.kind === "graph");
   if (graphAssets.length) {
     // Only the Graphs the workspace shows are made, each once: a Graph asset
@@ -421,6 +445,7 @@ async function importBundleOnce(buffer, { name, collision = "reuse", allowPartia
   // the bundle's scene objects, whether it was restored, copied or reused.
   if (touched.some((x) => objectsOf(x.target) !== bundleObjects(x.def))) mismatch.push("objects");
   const verified = adopted.check.ok && !mismatch.length && !unsupported.length;
+  await installFrames();
   // Surface and notebooks ride along as untrusted data; the server installs
   // them (see installBundleExtras) once the workspace exists.
   const extras = { surface: null, notebooks: [], models: [], regionSets: [], imageIds: Object.fromEntries(idMap) };

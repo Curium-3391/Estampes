@@ -49,7 +49,7 @@ import { measureQuality, clippingMap } from "./src/image/quality.js";
 import { runEngine, listEngines } from "./src/image/engines.js";
 import { pdfAvailable, renderPdfPage, pdfInfo, isPdf, MAX_DPI } from "./src/image/pdf.js";
 import { calibrate, measure, toSpacePixels, spaceToNormalized, defaultSigma, UNITS } from "./src/image/measure.js";
-import { fitFrame, mapFramePoints, axesPlacement, FRAME_MODELS, MAX_PAIRS } from "./src/visual/frames.js";
+import { fitFrame, mapFramePoints, axesPlacement, FRAME_MODELS, MAX_PAIRS, MAX_FRAMES_PER_IMAGE } from "./src/visual/frames.js";
 import { traceSamples, fitTrace, curvePoints, doublesBack, FIT_MODELS } from "./src/visual/trace.js";
 import {
   overlayGrid, previewImage, cellCenter, rowLabel, displayImage, widgetImage, compactForDisplay, regionTile,
@@ -2729,7 +2729,6 @@ function makeServer() {
   );
 
   const FrameName = z.string().regex(/^[A-Za-z][A-Za-z0-9_-]{0,31}$/);
-  const MAX_FRAMES_PER_IMAGE = 8;
   const FramePoint = z.object({ x: z.number().finite(), y: z.number().finite() });
   const sourceNormalized = (entry, space, points, units) => spaceToNormalized(entry, space, toSpacePixels(entry, space, points, units));
 
