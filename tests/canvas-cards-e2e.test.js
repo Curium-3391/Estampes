@@ -84,3 +84,24 @@ test("an open card keeps every stroke of a drawing made over several calls", { s
     assert.deepEqual(ui.errors, []);
   } finally { await s.close(); }
 });
+
+test("a poll keeps the person's mark beside 400 AI marks and picks up a new verification", { skip: noBrowser, timeout: 180000 }, async () => {
+  const s = await startStack({ cas: false });
+  try {
+    // Points, not strokes: 400 polylines are past what one tool result can carry.
+    const batch = (p) => Array.from({ length: 40 }, (_, i) => ({ id: p + i, type: "point", x: (i + 0.5) / 41, y: 0.2, label: p + i }));
+    const { imageId } = (await s.call("draw_on_canvas", { blank: {}, annotations: batch("k0-") })).structuredContent;
+    for (let k = 1; k < 10; k++) await s.call("draw_on_canvas", { imageId, annotations: batch("k" + k + "-") });
+    const mine = { id: "user-t-1", type: "point", x: 0.5, y: 0.5, label: "MINE" };
+    await s.client.callTool({ name: "validate_visual_annotations", arguments: { imageId, intent: "free-annotate", annotations: [mine] } });
+    const ui = await s.open({ imageId });
+    await ui.frame.locator("#surface text", { hasText: "MINE" }).waitFor({ state: "attached" });
+    const check = ui.frame.locator('[data-view="check"]');
+    assert.equal(await check.count() ? await check.isVisible() : false, false);
+    await s.call("draw_on_canvas", { imageId, verify: true, annotations: [{ id: "k0-0", type: "point", x: 0.5, y: 0.7, label: "moved" }] });
+    await ui.frame.locator("#surface text", { hasText: /^\? moved$/ }).waitFor({ state: "attached", timeout: 15000 });
+    assert.equal(await ui.frame.locator("#surface text", { hasText: "MINE" }).count(), 1);
+    await check.waitFor({ state: "visible", timeout: 5000 });
+    assert.deepEqual(ui.errors, []);
+  } finally { await s.close(); }
+});

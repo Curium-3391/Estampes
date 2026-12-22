@@ -540,9 +540,16 @@ const sideKey=side=>ws?(ws.items.some(it=>it.id===side)?side:firstSide()):side==
 const fromServer=m=>frames?toView(viewLayer({...m,side:sideKey(m.side)})):m;
 // In a workspace two images may both have a mark "g1"; such ids get the
 // item in front on screen, and rawId is what the server knows.
+// The mark limit counts each author by itself: a long AI drawing must not push
+// the person's marks off the canvas.
+const MARK_CAP=400;
+function capByAuthor(list){
+ let ai=0,mine=0;
+ return list.filter(m=>(m.author==="user"?++mine:++ai)<=MARK_CAP);
+}
 function fromServerList(list){
- const marks=(Array.isArray(list)?list:[]).filter(valid).slice(0,400);
- if(!ws)return marks.slice(0,400).map(fromServer);
+ const marks=capByAuthor((Array.isArray(list)?list:[]).filter(valid));
+ if(!ws)return marks.map(fromServer);
  const count=new Map();for(const m of marks)count.set(m.id,(count.get(m.id)??0)+1);
  return marks.map(m=>{const v=fromServer(m);return count.get(m.id)>1?{...v,id:v.side+":"+m.id,rawId:m.id}:v;});
 }
@@ -789,10 +796,9 @@ function applyServerCanvas(annotations,layerList,linkList){
  if(Array.isArray(layerList)){layers=[];setLayers(layerList);}
  const marks=fromServerList(annotations);
  const byId=new Map(marks.map(m=>[m.id,m])),mine=new Set(userMarks.map(m=>m.id));
- const cap=ws?200:400;
- assistantMarks=marks.filter(a=>a.author!=="user").slice(0,cap);
+ assistantMarks=marks.filter(a=>a.author!=="user");
  userMarks=userMarks.filter(m=>!sentIds.has(m.id)||byId.has(m.id)).map(m=>sentIds.has(m.id)?{...byId.get(m.id)}:m);
- priorUserMarks=marks.filter(a=>a.author==="user"&&!mine.has(a.id)).slice(0,cap);
+ priorUserMarks=marks.filter(a=>a.author==="user"&&!mine.has(a.id));
  if(frames&&Array.isArray(linkList))links=viewLinks(linkList);
  if(selected&&!allMarks().some(m=>m.id===selected))selected=null;
  return byId;
@@ -1792,8 +1798,8 @@ function applyInput(args){
  }else return;
  if(textSession&&textSession.context!==textContext()){textOpening++;textSession=null;textEditor.hidden=true;}
  const incoming=fromServerList(args.annotations);
- assistantMarks=incoming.filter(a=>a.author!=="user").slice(0,ws?200:400);
- priorUserMarks=incoming.filter(a=>a.author==="user").slice(0,ws?200:400);
+ assistantMarks=incoming.filter(a=>a.author!=="user");
+ priorUserMarks=incoming.filter(a=>a.author==="user");
  userMarks=[];past=[];future=[];serverHistory={};lastEditKey=null;selectedFocusId=null;viewMode="annotated";previewEl.replaceChildren();render();
  // The result normally brings the pixels; if it never does, fetch them.
  if(imageId)later(()=>{if(imageId&&!allPhotos())syncCanvas()},6000);
@@ -1956,10 +1962,10 @@ async function syncCanvas(force=false){
    if(Array.isArray(r.layers))setLayers(r.layers);
    if(Array.isArray(r.gestureGroups))setGestures(r.gestureGroups);
    if(Array.isArray(r.objects))setObjects(r.objects);if(typeof r.baseAsObject==="boolean")baseAsObject=r.baseAsObject;
-   const marks=Array.isArray(r.annotations)?r.annotations.filter(valid).slice(0,400).map(fromServer):[];
+   const marks=Array.isArray(r.annotations)?capByAuthor(r.annotations.filter(valid)).map(fromServer):[];
    const mine=new Set(userMarks.map(m=>m.id));
-   assistantMarks=marks.filter(a=>a.author!=="user").slice(0,400);
-   priorUserMarks=marks.filter(a=>a.author==="user"&&!mine.has(a.id)).slice(0,400);
+   assistantMarks=marks.filter(a=>a.author!=="user");
+   priorUserMarks=marks.filter(a=>a.author==="user"&&!mine.has(a.id));
    views=(Array.isArray(r.views)?r.views:[]).map(v=>({label:String(v?.label??"").slice(0,24),href:dataUrl(v),region:v?.region}))
      .filter(v=>v.label&&v.href&&inRegion(v.region)).slice(0,3);
    renderViewTabs();setCheck(r.check??null);
@@ -1983,8 +1989,8 @@ async function syncWorkspace(force){
      if(items.length){const old=new Map(ws.items.map(it=>[it.imageId,it.photo]));ws.items=items.map(it=>({...it,photo:old.get(it.imageId)??null}));ws.revision=Number(r.workspace.revision)||ws.revision;layoutWorkspace(ws.items);}
      if(Array.isArray(r.layers)){layers=[];setLayers(r.layers);}
      const marks=fromServerList(r.annotations),mine=new Set(userMarks.map(m=>m.id));
-     assistantMarks=marks.filter(a=>a.author!=="user").slice(0,200);
-     priorUserMarks=marks.filter(a=>a.author==="user"&&!mine.has(a.id)).slice(0,200);
+     assistantMarks=marks.filter(a=>a.author!=="user");
+     priorUserMarks=marks.filter(a=>a.author==="user"&&!mine.has(a.id));
      links=viewLinks(r.links);
    }
    for(const it of ws.items.filter(i=>!i.photo||!Array.isArray(i.objects))){
@@ -2964,7 +2970,10 @@ function applyPolled(s,id){
   if(typeof s.baseAsObject==="boolean")baseAsObject=s.baseAsObject;
   reconcileHistory(applyServerCanvas(Array.isArray(s.annotations)?s.annotations.filter(valid):[],s.layers));
  }
- if(polledSig()!==before)render();
+ // A card-less drawing call may have made a newer verification image.
+ const checked=check;
+ if(!ws&&s.check!==undefined)setCheck(s.check);
+ if(polledSig()!==before||check!==checked)render();
  return true;
 }
 // The poll cannot reach the server: keep showing the last snapshot, say so, and never claim it is saved or current.
