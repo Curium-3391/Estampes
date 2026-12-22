@@ -2737,7 +2737,7 @@ function makeServer() {
     "calibrate_frame",
     {
       title: "Calibrate a data frame on an image",
-      description: "Tie a picture to the coordinates of what it shows (an oscilloscope screen, a chart, a printed grid, a flat board): give 4 or more matched points, each with its place in the image and its value in data units, and Estampes fits a perspective (homography) map both ways. `affine` (3+ points) is only for a straight-on view. Use grid corners spread over the whole area; 5 or more points also give an independent leave-one-out error. Stored with the image under `frame` (same name replaces it). Curved screens or lens distortion are not modelled. Then use map_frame_points. If the photo is only attached in the chat and you have no imageId for it, call present_visual with upload:true and ask the person to pick it there, or load_image with a URL.",
+      description: "Tie a picture to the coordinates of what it shows (an oscilloscope screen, a chart, a printed grid, a flat board): give 4 or more matched points, each with its place in the image and its value in data units, and Estampes fits a perspective (homography) map both ways. `affine` (3+ points) is only for a straight-on view. Use grid corners spread over the whole area; 5 or more points also give an independent leave-one-out error. With 12 or more (up to 24, spread over the whole area, the middle included) a curved screen or lens distortion (a CRT, a wide-angle photo) is detected and corrected. Stored with the image under `frame` (same name replaces it). Then use map_frame_points. If the photo is only attached in the chat and you have no imageId for it, call present_visual with upload:true and ask the person to pick it there, or load_image with a URL.",
       inputSchema: z.object({
         imageId: ImageIdSchema, ...SpaceArgs,
         frame: FrameName.default("graph").describe("Name of this calibration, per image"),
@@ -2758,7 +2758,7 @@ function makeServer() {
         await saveDerived(entry);
         const held = cal.quality.heldOut, axes = axesPlacement(cal);
         return {
-          content: [{ type: "text", text: "Frame \"" + frame + "\" set (" + model + ", " + cal.pairs + " points). Confidence: " + cal.confidence + " (" + cal.reasons.join("; ") + "). " +
+          content: [{ type: "text", text: "Frame \"" + frame + "\" set (" + model + (cal.correction ? " with curve correction" : "") + ", " + cal.pairs + " points). Confidence: " + cal.confidence + " (" + cal.reasons.join("; ") + "). " +
             (held ? "Held-out error: median " + held.imagePx.median + " px, max " + held.imagePx.max + " px. " : "") + "The fit says where the points you gave map; it does not check that they are right." +
             (axes ? " To lay Graph axes on the picture, run org.estampes.graph set_axes with structuredContent.axes (xRange, yRange, quad)." : "") }],
           structuredContent: { kind: "estampes.frame", imageId, frame, ...cal, ...(axes ? { axes } : {}) },

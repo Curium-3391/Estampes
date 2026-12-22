@@ -4,6 +4,7 @@ The version in `package.json` is the single source of truth. Earlier milestone d
 
 ## Unreleased
 
+- Calibration on curved pictures (#79): with 12 or more points, `calibrate_frame` corrects a curved screen or lens distortion when that predicts held-out points clearly better. Such a frame is not visible to older versions, which ask for calibration again.
 - Region sets (#116): the assistant is told that the person reviews them in the canvas (when saving one and when opening the image), the collapsed "Region sets" header shows how many are unverified, and `regions` results say how to deal with fragmented or merged regions.
 - Region sets in the widget (#116): "Edit outline" drags the selected region's vertices, or a mid-edge dot to add one, and saves it as an unverified change that can be undone.
 - Region sets remember rejections (#116): a rerun of `create_region_set` with `detect` leaves out what a person rejected on that image (`keepRejected: true` to save it anyway).
