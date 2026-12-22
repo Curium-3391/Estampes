@@ -211,5 +211,5 @@ test("a panel moves to a flow made since it last looked, and otherwise keeps the
     await ui.frame.locator(".mv-refresh").click();
     await ui.page.waitForTimeout(500);
     assert.equal(await picker.inputValue(), FID, "the person's choice stays while nothing changes");
-  } finally { await ui.close(); await s.close(); }
+  } finally { await s.close(); }
 });

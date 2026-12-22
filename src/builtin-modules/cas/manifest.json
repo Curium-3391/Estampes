@@ -483,6 +483,176 @@
       ]
     },
     {
+      "id": "compute_number",
+      "title": "Compute a number for a flow",
+      "titleI18n": {
+        "zh-TW": "流程計算（數值）"
+      },
+      "target": "none",
+      "needs": [
+        "cas.compute"
+      ],
+      "description": "Like compute, for a result that must be a single real number (value), so it can feed another step's number input. Fails when the result is not one.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "operation"
+        ],
+        "properties": {
+          "operation": {
+            "type": "string",
+            "enum": [
+              "evaluate",
+              "simplify",
+              "expand",
+              "factor",
+              "collect",
+              "cancel",
+              "apart",
+              "together",
+              "trigsimp",
+              "differentiate",
+              "integrate",
+              "limit",
+              "series",
+              "summation",
+              "product",
+              "solve",
+              "nsolve",
+              "substitute"
+            ]
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 4096,
+            "description": "Expression, e.g. sin(x^2), x^2-4=0, [[1,2],[3,4]]. ^ is power, 2x is 2*x"
+          },
+          "latex": {
+            "type": "string",
+            "maxLength": 4096,
+            "description": "The same, written in LaTeX (\\frac, \\sqrt, ^{}, \\sin ...) instead of text"
+          },
+          "variable": {
+            "type": "string",
+            "maxLength": 24,
+            "description": "differentiate/integrate/limit/series/solve/summation: the variable; omit when there is only one"
+          },
+          "order": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10,
+            "description": "differentiate: derivative order"
+          },
+          "lower": {
+            "type": "string",
+            "maxLength": 256,
+            "description": "integrate/summation/product lower bound"
+          },
+          "upper": {
+            "type": "string",
+            "maxLength": 256,
+            "description": "upper bound; with lower makes a definite integral"
+          },
+          "point": {
+            "type": "string",
+            "maxLength": 256,
+            "description": "limit/series expansion point (default 0)"
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "+",
+              "-",
+              "+-"
+            ]
+          },
+          "n": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 30,
+            "description": "series: number of terms"
+          },
+          "guess": {
+            "type": "string",
+            "maxLength": 256,
+            "description": "nsolve: starting value"
+          },
+          "domain": {
+            "type": "string",
+            "enum": [
+              "real",
+              "complex"
+            ]
+          },
+          "subs": {
+            "type": "array",
+            "maxItems": 8,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "name",
+                "value"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "maxLength": 24
+                },
+                "value": {
+                  "type": "string",
+                  "maxLength": 256
+                }
+              }
+            }
+          },
+          "angle": {
+            "type": "string",
+            "enum": [
+              "rad",
+              "deg"
+            ],
+            "description": "deg reads numeric sin/cos/tan arguments as degrees; sin(x) with a symbol is never rewritten"
+          },
+          "precision": {
+            "type": "integer",
+            "minimum": 5,
+            "maximum": 100,
+            "description": "Digits of the numeric approximation"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "value",
+          "status"
+        ],
+        "properties": {
+          "value": {
+            "type": "number",
+            "description": "the result when it is a single real number"
+          },
+          "status": {
+            "type": "string",
+            "maxLength": 32,
+            "description": "exact, approximate, complex, conditional, partial or undefined"
+          }
+        }
+      },
+      "examples": [
+        {
+          "description": "a number to feed another step",
+          "params": {
+            "operation": "evaluate",
+            "text": "sqrt(2)/2"
+          }
+        }
+      ]
+    },
+    {
       "id": "define",
       "title": "Define a name",
       "titleI18n": {

@@ -66,7 +66,8 @@ test("a result that is not one expression is not passed on, and the next step sa
 });
 
 test("a calculated number feeds another module's input", { skip }, async () => {
-  const flow = { schema: FLOW_SCHEMA, nodes: [node("r", { operation: "evaluate", text: "2*sqrt(100/4)" }), { id: "d", module: OTHER, capability: "double" }], edges: [edge("r", "value", "d", "x")] };
+  const flow = { schema: FLOW_SCHEMA, nodes: [{ id: "r", module: CAS, capability: "compute_number", params: { operation: "evaluate", text: "2*sqrt(100/4)" } }, { id: "d", module: OTHER, capability: "double" }], edges: [edge("r", "value", "d", "x")] };
+  assert.deepEqual(validateFlow(flow, h.registry).errors, []);
   const out = await run(flow);
   assert.equal(out.ok, true, JSON.stringify(out.state));
   assert.equal(out.state.nodes.d.data.doubled, 20);

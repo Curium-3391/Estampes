@@ -6,6 +6,7 @@
 // renderer in objects.js. Modules never write canvas state themselves.
 import { z } from "zod";
 import { OBJECT_TYPES, OBJECT_TYPE_NAMES, validateProps, renderObject } from "./objects.js";
+import { placeCurveLabels } from "./curve-labels.js";
 import { moduleLayer } from "../canvas-state.js";
 import { defaultName } from "../i18n/names.js";
 
@@ -60,6 +61,14 @@ export function renderedObjects(entry) {
   const list = [...map.values()].map((o) => ({ object: o, ...renderObject(o, { lookup: (id) => map.get(id), aspect }) }));
   entry.objectRender = { rev, count: map.size, list };
   return list;
+}
+
+// The objects a picture includes, with curve labels placed against what is actually drawn: an object that `include` drops, or that
+// `shown` says is invisible, takes no room.
+export function placedObjects(entry, include, shown = () => true) {
+  const list = renderedObjects(entry).filter(include);
+  const placed = new Map(placeCurveLabels(list.filter(shown), entry.height / entry.width).map((r) => [r.object.id, r]));
+  return list.map((r) => placed.get(r.object.id) ?? r);
 }
 
 export class SceneOpsError extends Error {
@@ -247,7 +256,8 @@ const EDITABLE = {
   "axes-2d": (p) => ({ xRange: p.xRange, yRange: p.yRange, title: p.title ?? "" }),
 };
 export function widgetObjects(entry) {
-  return renderedObjects(entry).filter((r) => r.object.visibility === "public").map((r) => ({
+  const hidden = new Set((entry.layers ?? []).filter((l) => l.visible === false || l.scratch).map((l) => l.id));
+  return placedObjects(entry, (r) => r.object.visibility === "public", (r) => !hidden.has(r.object.layer)).map((r) => ({
     id: r.object.id, type: r.object.type, layer: r.object.layer, ...(r.object.label ? { label: r.object.label } : {}),
     module: r.object.provenance?.module ?? null, primitives: r.primitives,
     ...(r.object.type === "info-card" ? { card: r.object.props } : {}),

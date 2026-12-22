@@ -187,6 +187,13 @@ async function compute1(p) {
   return { data, summary: (p.operation + ": " + (r.display?.plain ?? r.exact?.plain)).slice(0, 300) };
 }
 
+// The same, for a step another step's number input depends on: a required `value`, so the connection type-checks even where the input is required.
+async function computeNumber(p) {
+  const r = await compute1(p);
+  if (r.data.value === undefined) throw new Error("the result is not a single real number: " + r.summary);
+  return { data: { value: r.data.value, status: r.data.status }, summary: r.summary };
+}
+
 async function define(p) {
   needBackend();
   const { notebooks, client } = deps;
@@ -339,6 +346,7 @@ async function setOptions(p) {
 export async function run(capability, params, ctx) {
   if (capability === "calculate") return calculate(params);
   if (capability === "compute") return compute1(params);
+  if (capability === "compute_number") return computeNumber(params);
   if (capability === "define") return define(params);
   if (capability === "get_notebook") return getNotebook(params);
   if (capability === "recompute") return recompute(params);
