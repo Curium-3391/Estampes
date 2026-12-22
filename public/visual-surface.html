@@ -50,7 +50,7 @@ body.fullscreen #surface{max-height:calc(100vh - 280px)}
 #findings summary{cursor:pointer;padding:8px 10px;font-weight:600;overflow-wrap:anywhere}
 #findings .finding-list{list-style:none;margin:0;padding:0 6px 6px}
 #findings .finding-item{border-top:1px solid #8883}
-#findings .finding-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px;width:100%;border:0;border-radius:5px;background:transparent;color:inherit;text-align:left;min-height:34px}
+#findings .finding-row{display:grid;grid-template-columns:minmax(0,1fr);grid-auto-flow:column;grid-auto-columns:auto;align-items:center;gap:8px;width:100%;border:0;border-radius:5px;background:transparent;color:inherit;text-align:left;min-height:34px}
 #findings .finding-row .who{overflow:hidden;text-overflow:ellipsis;min-width:0}
 #findings .finding-row[aria-current=true]{background:#356BD61A;box-shadow:inset 3px 0 #356BD6}
 #findings .finding-row:focus-visible,#findings summary:focus-visible{outline:2px solid #356BD6;outline-offset:-2px}
@@ -566,8 +566,9 @@ const VERIFICATION=["unverified","user-confirmed","stale-confirmation","user-rej
 const cleanEvidence=list=>(Array.isArray(list)?list:[]).filter(e=>e&&typeof e.says==="string").map(e=>({
   id:String(e.id??"").slice(0,8),observer:["model","tool","user"].includes(e.observer)?e.observer:"model",image:String(e.image??""),
   says:e.says.slice(0,160),region:Array.isArray(e.region)&&e.region.length===4&&e.region.every(v=>Number.isFinite(v)&&v>=0&&v<=1)?e.region:null})).slice(0,6);
-const stateOf=c=>c.verification??(c.review==="confirmed"?"user-confirmed":c.review==="rejected"?"user-rejected":
+const stateOf=c=>c.verification??(c.review==="confirmed"?(c.stale?"stale-confirmation":"user-confirmed"):c.review==="rejected"?"user-rejected":
   cleanEvidence(c.evidence).some(e=>e.observer==="tool")?"independently-verified":"unverified");
+const waitsForReview=c=>["unverified","stale-confirmation"].includes(stateOf(c));
 const STATE_ZH=i18nMap({"user-confirmed":"vs.claimState.user-confirmed","stale-confirmation":"vs.claimState.stale-confirmation","user-rejected":"vs.claimState.user-rejected","independently-verified":"vs.claimState.independently-verified"});
 const SIDE_ZH=i18nMap({left:"vs.side.left",right:"vs.side.right"});
 function claimChip(c,cls){
@@ -1053,7 +1054,7 @@ function renderFindings(){
  }
  const order=new Map(layers.map((l,i)=>[l.id,i]));
  const manager=el("details",{id:"layer-manager",open:layersExpanded});
- manager.append(el("summary",{title:t("vs.layers.summaryTitle"),textContent:t("vs.layers.summary",{layers:layerRows.size,pending:[...groups.values()].flat().filter(({mark})=>mark.note&&stateOf(mark)==="unverified").length})}));
+ manager.append(el("summary",{title:t("vs.layers.summaryTitle"),textContent:t("vs.layers.summary",{layers:layerRows.size,pending:[...groups.values()].flat().filter(({mark})=>mark.note&&waitsForReview(mark)).length})}));
  manager.addEventListener("toggle",()=>{if(manager.isConnected)layersExpanded=manager.open;});
  if(hiddenLayers.size||layers.some(l=>l.visible===false))manager.append(el("button",{id:"show-all-layers",textContent:t("vs.layers.showAll")}));
  for(const [key,items] of [...groups].sort((a,b)=>(order.get(b[0])??-1)-(order.get(a[0])??-1))){
@@ -1061,7 +1062,7 @@ function renderFindings(){
    // without timestamps retain reverse insertion order as a stable fallback.
    const newest=[...items].reverse().sort((a,b)=>(b.mark.findingUpdatedAt??0)-(a.mark.findingUpdatedAt??0));
    const group=el("li",{className:"finding-group"});
-   const pending=items.filter(({mark:m})=>m.note&&stateOf(m)==="unverified").length;
+   const pending=items.filter(({mark:m})=>m.note&&waitsForReview(m)).length;
    const header=layerRows.get(key)||el("button",{type:"button",textContent:t("vs.layers.ungrouped"),onclick:()=>{findingGroupsOpen.has(key)?findingGroupsOpen.delete(key):findingGroupsOpen.add(key);render();}});
    header.append(el("span",{className:"badge",textContent:t("vs.layers.groupBadge",{items:items.length,pending})}));
    group.append(header);
@@ -1075,7 +1076,9 @@ function renderFindings(){
        title:t("vs.finding.title")});
      row.append(el("span",{className:"who",style:"color:"+(item.author==="AI"?"#C98A2E":"#3C7FE0"),textContent:m.label||m.id||(item.author==="AI"?"AI":"YOU")}),
        el("span",{className:"badge",textContent:CONFIDENCE_TEXT[m.confidence]||t("vs.confidence.none")}),
-       el("span",{className:"badge"+(m.note&&stateOf(m)==="unverified"?" ask":""),textContent:m.note?(STATE_ZH[stateOf(m)]||t("vs.claimState.pending")):t("vs.finding.noNote")}));
+       el("span",{className:"badge"+(m.note&&waitsForReview(m)?" ask":""),textContent:m.note?(STATE_ZH[stateOf(m)]||t("vs.claimState.pending")):t("vs.finding.noNote")}));
+     // #239: a claim waiting for review says that its buttons are behind the row.
+     if(!expanded&&m.note&&m.id&&waitsForReview(m))row.append(el("span",{className:"badge ask open-hint",textContent:t("vs.finding.openToReview")}));
      li.append(row);
      if(expanded){
        const detail=el("div",{className:"finding-detail"});
@@ -1125,9 +1128,9 @@ findingsEl.addEventListener("click",async e=>{
    const result=await request("tools/call",{name:"review_visual_finding",arguments:{imageId:onImage,...where,markId:rawOf(m),review:verdict,...(reason?{reason}:{})}});
    if(result?.isError)throw toolError(result,"tool error");
    const back=result?.structuredContent?.mark;if(!back||back.id!==rawOf(m))throw Error("Unexpected response");
-   delete m.review;delete m.reviewReason;delete m.verification;
+   delete m.review;delete m.reviewReason;delete m.verification;delete m.stale;
    findingReasons.delete(m.id);
-   if(back.review)m.review=back.review;if(back.reviewReason)m.reviewReason=back.reviewReason;
+   if(back.review)m.review=back.review;if(back.reviewReason)m.reviewReason=back.reviewReason;if(back.stale)m.stale=true;
    unsentReviews=[...unsentReviews.filter(r=>r.key!=="mark:"+m.id),{key:"mark:"+m.id,kind:"note",id:rawOf(m),label:m.label,note:m.note,side:m.side,verdict,reason}];
    status.textContent=t("vs.review.recorded");
  }catch(err){status.textContent=t("vs.review.recordFailed",{message:errText(err)})}
