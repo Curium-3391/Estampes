@@ -94,7 +94,7 @@ import { createBlankCanvas, BACKGROUNDS } from "./src/scene/blank-canvas.js";
 import { backgroundPayload, visibleEntry } from "./src/visual/background.js";
 import { createSurfaceStore } from "./src/surface/store.js";
 import { createSurfaceService } from "./src/surface/service.js";
-import { inlineWorkbench } from "./src/surface/widget-source.js";
+import { inlineWorkbench, withSizeReport } from "./src/surface/widget-source.js";
 import { collectBundleExtras, installBundleExtras } from "./src/surface/bundle-extras.js";
 import { collectModels, installModels } from "./src/models/bundle-extras.js";
 import { afterRunNote } from "./src/surface/refresh.js";
@@ -116,10 +116,11 @@ const BUILD_VERSION = "m" + VERSION;
 let seenOrigin = "", tunnelOrigin = "";
 const publicUrl = () => config.publicUrl || tunnelOrigin || seenOrigin;
 const URI_TAG = "v" + VERSION.replace(/\./g, "");
-const WIDGET = "ui://estampes/number-line-v031.html";
-const LEGACY_WIDGET = "ui://estampes/number-line.html";
+const WIDGET = "ui://estampes/number-line-v032.html";
+const LEGACY_WIDGETS = ["ui://estampes/number-line.html", "ui://estampes/number-line-v031.html"];
 const VISUAL_BASE_URI = "ui://estampes/visual-surface-" + URI_TAG + ".html";
-const EVIDENCE_URI = "ui://estampes/visual-evidence-" + URI_TAG + ".html";
+const EVIDENCE_BASE_URI = "ui://estampes/visual-evidence-" + URI_TAG + ".html";
+const STORE_BASE_URI = "ui://estampes/module-store-" + URI_TAG + ".html";
 // Older URIs stay resolvable for saved ChatGPT conversations. They serve the
 // current HTML on purpose: the host caches templates by URI, so a stale URI
 // must still get a working widget, not a 404.
@@ -128,23 +129,26 @@ const LEGACY_VISUAL_URIS = ["v040","v041","v042","v043","v046","v047","v048","v0
   .filter(uri => uri !== VISUAL_BASE_URI);
 const LEGACY_EVIDENCE_URIS = ["v045","v047","v048","v050","v051","v052","v053","v054","v055","v056","v057","v058","v059","v060","v070","v071","v080","v090","v0100","v0101","v0110","v0120","v0130","v0140","v0150","v0160","v0170","v0180","v0190","v0191","v0192","v0193","v0194","v0195","v0196","v0197","v0198","v0200"]
   .map(tag => "ui://estampes/visual-evidence-" + tag + ".html")
-  .filter(uri => uri !== EVIDENCE_URI);
+  .filter(uri => uri !== EVIDENCE_BASE_URI)
+  .concat(EVIDENCE_BASE_URI);
 // Server icon (128px PNG), served unauthenticated at /icon.png and /favicon.ico. serverInfo.icons points
 // at that URL rather than inlining a data: URI, because the SDK copies serverInfo into every tool result.
 const ICON_PNG = readFileSync(join(ROOT, "public", "estampes-icon.png"));
 const serverIcons = () => publicUrl() ? [{ src: publicUrl() + "/icon.png", mimeType: "image/png", sizes: ["128x128"] }] : undefined;
 const loadWidget = (file) =>
   inlineWorkbench(readFileSync(join(ROOT, "public", file), "utf8").replaceAll("__ESTAMPES_VERSION__", VERSION));
-const STORE_URI = "ui://estampes/module-store-" + URI_TAG + ".html";
-const html = loadWidget("number-line.html");
-const storeHtml = loadWidget("module-store.html");
-const evidenceHtml = loadWidget("visual-evidence.html");
+const html = withSizeReport(loadWidget("number-line.html"));
+const storeHtml = withSizeReport(loadWidget("module-store.html"));
+const evidenceHtml = withSizeReport(loadWidget("visual-evidence.html"));
 const visualHtml = loadWidget("visual-surface.html");
 // The host caches templates by URI, so a widget fix shipped without a version
 // bump would never reach ChatGPT. The canvas URI therefore also carries a hash
 // of the HTML actually served (which depends on config, e.g. the UVA Beta).
 // The plain versioned URI stays registered for conversations that saved it.
-const VISUAL_URI = "ui://estampes/visual-surface-" + URI_TAG + "-" + createHash("sha256").update(visualHtml).digest("hex").slice(0, 12) + ".html";
+const hashed = (base, content) => base.replace(/\.html$/, "-" + createHash("sha256").update(content).digest("hex").slice(0, 12) + ".html");
+const VISUAL_URI = hashed(VISUAL_BASE_URI, visualHtml);
+const STORE_URI = hashed(STORE_BASE_URI, storeHtml);
+const EVIDENCE_URI = hashed(EVIDENCE_BASE_URI, evidenceHtml);
 LEGACY_VISUAL_URIS.push(VISUAL_BASE_URI);
 const SceneSchema = z.enum(["landscape", "shapes", "formula"]);
 const Point01 = z.number().finite().min(0).max(1);
@@ -792,17 +796,17 @@ function makeServer() {
     })
   );
 
-  // Keep the old address resolvable for preexisting conversations.
+  // Keep the old addresses resolvable for preexisting conversations.
   // Newly discovered tools point only to the versioned WIDGET URI.
-  registerAppResource(
-    server,
-    "Estampes number line (legacy)",
-    LEGACY_WIDGET,
-    { mimeType: RESOURCE_MIME_TYPE },
-    async () => ({
-      contents: [{ uri: LEGACY_WIDGET, mimeType: RESOURCE_MIME_TYPE, text: html }],
-    })
-  );
+  for (const uri of LEGACY_WIDGETS) {
+    registerAppResource(
+      server,
+      "Estampes number line (legacy " + uri.split("/").at(-1) + ")",
+      uri,
+      { mimeType: RESOURCE_MIME_TYPE },
+      async () => ({ contents: [{ uri, mimeType: RESOURCE_MIME_TYPE, text: html }] })
+    );
+  }
 
   registerAppTool(
     server,
@@ -3162,7 +3166,7 @@ function makeServer() {
   registerLayerTools(server, { ensureSet, saveCanvas });
   registerTextTools(server, { ensureSet, saveCanvas });
   registerModuleTools(server, {
-    host: moduleHost, storeUri: STORE_URI, storeHtml, visualUri: VISUAL_URI, canvasPayload, logSizes,
+    host: moduleHost, storeUri: STORE_URI, storeHtml, legacyStoreUris: [STORE_BASE_URI], visualUri: VISUAL_URI, canvasPayload, logSizes,
     ensureImage, saveCanvas, canvasLayers: publicLayers,
     // The model changed a calculator notebook that has auto-refresh on: redraw its linked plots, like the panel does for the user.
     afterRun: (a) => afterRunNote({ host: moduleHost, notebooks: notebookStore(), ...a }),
