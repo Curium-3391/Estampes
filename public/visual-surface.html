@@ -1471,6 +1471,30 @@ function renderCards(){
    objectsPanel.append(box);
  }
 }
+async function addImageLayer(sourceImageId,target=imageId){
+ const result=await request("tools/call",{name:"add_image_layer",arguments:{imageId:target,...(sourceImageId?{sourceImageId}:{})}});
+ if(result?.isError)throw toolError(result,t("vs.err.failed"));const r=result.structuredContent;
+ if(target!==imageId)return;
+ baseAsObject=!!r.baseAsObject;setObjects(r.objects);if(typeof r.baseAsObject==="boolean")baseAsObject=r.baseAsObject;setLayers(r.layers);applyServerCanvas(r.annotations,r.layers);render();
+}
+// Its own picker: the main one opens the picture as a new canvas.
+const layerFile=el("input",{type:"file",accept:"image/*",hidden:true,id:"layer-upload-file"});
+rootEl.append(layerFile);
+async function addLayerFromDevice(file){
+ if(uploading)return;
+ if(!ready){status.textContent=t("vs.upload.notReady");return}
+ if(!/^image\//.test(file.type||"image/")){status.textContent=t("vs.upload.notImage");return}
+ const target=imageId;uploading=true;uploadBtn.disabled=true;render();
+ try{
+   const {result}=await sendImage(file);
+   const id=result?.structuredContent?.imageId;
+   if(!id)throw Error(t("vs.upload.noCanvas"));
+   await addImageLayer(id,target);
+   status.textContent=t("vs.upload.layerDone");
+ }catch(err){status.textContent=t("vs.upload.failed",{message:errText(err)})}
+ finally{uploading=false;uploadBtn.disabled=false;render()}
+}
+layerFile.addEventListener("change",()=>{const f=layerFile.files?.[0];layerFile.value="";if(f)addLayerFromDevice(f)});
 function renderObjectsPanel(){
  const editable=objects.filter(o=>o.editable&&o.type!=="shape");
  objectsPanel.hidden=!imageId||!!pair||!!ws;objectsPanel.replaceChildren();
@@ -1481,13 +1505,14 @@ function renderObjectsPanel(){
  const add=el("button",{textContent:t("vs.objects.addLayer"),disabled:!ready});
  add.addEventListener("click",async()=>{
    add.disabled=true;
-   try{const result=await request("tools/call",{name:"add_image_layer",arguments:{imageId,...(sourceInput.value.trim()?{sourceImageId:sourceInput.value.trim()}:{})}});
-     if(result?.isError)throw toolError(result,t("vs.err.failed"));const r=result.structuredContent;
-     baseAsObject=!!r.baseAsObject;setObjects(r.objects);if(typeof r.baseAsObject==="boolean")baseAsObject=r.baseAsObject;setLayers(r.layers);applyServerCanvas(r.annotations,r.layers);render();
-   }catch(error){status.textContent=errText(error);add.disabled=false;}
+   try{await addImageLayer(sourceInput.value.trim());}
+   catch(error){status.textContent=errText(error);add.disabled=false;}
  });
+ // #67: a new picture from this device as a layer, without typing an imageId.
+ const device=el("button",{textContent:t("vs.objects.addFromDevice"),disabled:!ready||uploading,dataset:{act:"layer-from-device"}});
+ device.addEventListener("click",()=>{if(isLibreChat()){status.textContent=t("vs.upload.libreChatHelp");return}layerFile.click();});
  // A Graph (gph:) has no image to turn into a layer, and add_image_layer refuses it.
- if(!imageId.startsWith("gph:"))objectsPanel.append(sourceInput,add);
+ if(!imageId.startsWith("gph:"))objectsPanel.append(device,sourceInput,add);
  if(canRestoreObjects){const undo=el("button",{textContent:t("vs.objects.restore"),disabled:!ready||!!editingObject});undo.addEventListener("click",()=>editObject(null,{restore:true}));objectsPanel.append(undo);}
  renderCards();
  if(derivedFor!==imageId){derivedList=[];derivedDirty=true;}
@@ -2539,13 +2564,8 @@ async function uploadBytes(file){
 }
 function toBase64(bytes){let s="";for(let i=0;i<bytes.length;i+=0x8000)s+=String.fromCharCode.apply(null,bytes.subarray(i,i+0x8000));return btoa(s)}
 let uploading=false;
-async function uploadImage(file){
- if(uploading)return;
- if(isLibreChat()){status.textContent=t("vs.upload.libreChatHelp");return}
- if(!ready){status.textContent=t("vs.upload.notReady");return}
- if(!/^image\//.test(file.type||"image/")){status.textContent=t("vs.upload.notImage");return}
- uploading=true;uploadBtn.disabled=true;
- try{
+// Sends one picture through upload_visual_image in slices; returns the last result (the new canvas) and the name sent.
+async function sendImage(file){
    status.textContent=t("vs.upload.preparing");
    const {bytes,name}=await uploadBytes(file);
    const data=toBase64(bytes);
@@ -2571,6 +2591,16 @@ async function uploadImage(file){
      }
      status.textContent=t("vs.upload.progress",{percent:Math.min(100,Math.round(offset*100/data.length))});
    }
+ return {result,name};
+}
+async function uploadImage(file){
+ if(uploading)return;
+ if(isLibreChat()){status.textContent=t("vs.upload.libreChatHelp");return}
+ if(!ready){status.textContent=t("vs.upload.notReady");return}
+ if(!/^image\//.test(file.type||"image/")){status.textContent=t("vs.upload.notImage");return}
+ uploading=true;uploadBtn.disabled=true;
+ try{
+   const {result,name}=await sendImage(file);
    const r=result?.structuredContent;
    if(r?.kind!=="estampes.visual_surface"||!r.imageId)throw Error(t("vs.upload.noCanvas"));
    gotResult=true;applyResult(result);
