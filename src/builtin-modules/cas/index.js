@@ -167,17 +167,20 @@ const p0 = (cell) => cell.operation;
 // manifest declares for it (outputSchema). `text` is only given when the parser reads it back, so a step never receives an expression it cannot take.
 async function compute1(p) {
   needBackend();
-  const outcome = await compute({ definitions: {}, assumptions: {}, angle: "rad", precision: 15 }, p);
+  const blank = { definitions: {}, assumptions: {}, angle: "rad", precision: 15 };
+  const outcome = await compute(blank, p);
   if (!outcome.result) throw new Error(outcome.error.message);
   const r = outcome.result;
   const solutions = p.operation === "solve" && Array.isArray(r.items) ? r.items.map((x) => x.plain) : null;
   const plain = solutions ? (solutions.length === 1 ? solutions[0] : null) : r.exact?.plain;
   const readable = async (text) => {
     if (typeof text !== "string" || !text || text.length > 4096) return false;
-    try { await deps.client.parse({ text }); return true; } catch { return false; }
+    // Parsing alone is not enough: an unknown function name (ceiling(x)) parses but the next step could not work with it.
+    return !!(await compute(blank, { operation: "evaluate", text })).result;
   };
   const real = solutions ? solutions.length === 1 : true;
-  const number = real ? Number(r.approx?.plain ?? plain) : NaN;
+  // One solution is still approximated as a list: "[2.00000000000000]".
+  const number = real ? Number(solutions ? (r.approx?.plain ?? plain)?.replace(/^\[(.*)\]$/, "$1") : r.approx?.plain ?? plain) : NaN;
   const latex = r.exact?.latex;
   const data = { status: r.status,
     ...(await readable(plain) ? { text: plain } : {}),

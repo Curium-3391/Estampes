@@ -41,8 +41,10 @@ async function fvLoad(p){
  try{
   const list=(await fvCall(p,def,"list",s.showArchived?{includeArchived:true}:{})).flows;
   if(!s.loaded&&!s.id){const r=fvRemembered(p);s.id=r.id;s.seen=r.seen;}
-  const newest=list.slice().sort((a,b)=>String(b.updatedAt).localeCompare(String(a.updatedAt)));
-  const changedSince=s.seen?newest.find(f=>!f.archived&&String(f.updatedAt)>s.seen):null;
+  // A run changes only the results, so it counts too.
+  const at=f=>[String(f.updatedAt??""),String(f.resultsAt??"")].sort()[1];
+  const newest=list.slice().sort((a,b)=>at(b).localeCompare(at(a)));
+  const changedSince=s.seen?newest.find(f=>!f.archived&&at(f)>s.seen):null;
   const id=changedSince?.id??(s.id&&list.some(f=>f.id===s.id)?s.id:newest[0]?.id??null);
   const data=id?await fvCall(p,def,"get",{id}):null;
   const changed=JSON.stringify([s.flows,s.data])!==JSON.stringify([list,data])||!s.loaded;
@@ -52,7 +54,7 @@ async function fvLoad(p){
   if(id!==s.id){s.sel=null;s.last=null;s.adding=false;}
   s.flows=list;s.id=id;s.data=data;
   // Only what is on screen counts as seen: a refresh dropped above (the person is typing) is looked at again.
-  if(String(newest[0]?.updatedAt??"")>(s.seen??""))s.seen=String(newest[0].updatedAt);
+  if(newest[0]&&at(newest[0])>(s.seen??""))s.seen=at(newest[0]);
   if(id)fvRemember(p,id,s.seen??"");
   if(s.sel&&!s.data?.flow.nodes.some(n=>n.id===s.sel))s.sel=null;
   s.loaded=true;

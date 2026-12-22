@@ -83,7 +83,7 @@ export function createFlowStore({ records, total = FLOW_LIMITS.total, now = () =
       const out = [];
       for (const id of await records.list("flow")) {
         const r = await records.read("flow", id);
-        if (r && (includeArchived || !r.archived)) out.push({ id: r.id, name: r.name, revision: r.revision, nodes: r.flow.nodes.length, edges: r.flow.edges.length, updatedAt: r.updatedAt, ...(r.archived ? { archived: true } : {}) });
+        if (r && (includeArchived || !r.archived)) out.push({ id: r.id, name: r.name, revision: r.revision, nodes: r.flow.nodes.length, edges: r.flow.edges.length, updatedAt: r.updatedAt, ...(r.resultsAt ? { resultsAt: r.resultsAt } : {}), ...(r.archived ? { archived: true } : {}) });
       }
       return out;
     },

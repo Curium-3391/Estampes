@@ -66,7 +66,7 @@
     },
     {
       "path": "src/builtin-modules/cas/index.js",
-      "sha256": "63590f453dc818a5d66f01e24793773cf9e3eacd7c70c948dbfc2e97e6c8983a"
+      "sha256": "699e7a72a18dbf0175c263dcd59933479a780a64371c187064766fe61ac09ecc"
     },
     {
       "path": "src/builtin-modules/graph/index.js",
@@ -1034,6 +1034,15 @@
         "src/builtin-modules/cas/index.js"
       ],
       "previousSha256": "f5cf5f48622f400d608a26b1a0517b785b2aa648cd73791672babc4f424a0fbb"
+    },
+    {
+      "date": "2026-12-22",
+      "authorizedBy": "user 「不要硬編碼」「全部繼續」, in the flow-chaining thread",
+      "reason": "#86 review fixes: a single solve solution gives a number; text is only passed on when it can be evaluated again",
+      "files": [
+        "src/builtin-modules/cas/index.js"
+      ],
+      "previousSha256": "63590f453dc818a5d66f01e24793773cf9e3eacd7c70c948dbfc2e97e6c8983a"
     }
   ]
 }

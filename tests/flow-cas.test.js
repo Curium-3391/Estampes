@@ -72,3 +72,9 @@ test("a calculated number feeds another module's input", { skip }, async () => {
   assert.equal(out.ok, true, JSON.stringify(out.state));
   assert.equal(out.state.nodes.d.data.doubled, 20);
 });
+
+test("one solution is a number too, and a result the next step could not read is not passed on as text", { skip }, async () => {
+  const one = await run({ schema: FLOW_SCHEMA, nodes: [{ id: "n", module: CAS, capability: "compute_number", params: { operation: "solve", text: "x-2" } }, node("c", { operation: "evaluate", text: "ceil(x)" })], edges: [] });
+  assert.equal(one.state.nodes.n.data.value, 2);
+  assert.equal(one.state.nodes.c.data.text, undefined);
+});
