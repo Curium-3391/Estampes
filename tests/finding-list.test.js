@@ -87,7 +87,11 @@ try{
  check(findingRowFor("trace-5").querySelector(".open-hint"),"a confirmation that went stale asks for review again");
  findingRowFor("trace-5").click();findingRowFor("trace-5").click();
  check(!findingRowFor("trace-5").querySelector(".open-hint")&&findingsEl.querySelector('.finding-detail [data-review="confirmed"]'),"and its open card has the buttons");
+ check(findingsEl.textContent.includes("22 項 · 21 待確認"),"a stale confirmation counts as pending");
+ const prior=request;request=async(method,params)=>params?.name==="review_visual_finding"?{structuredContent:{mark:{id:params.arguments.markId,review:params.arguments.review}}}:prior(method,params);
+ findingsEl.querySelector('.finding-detail [data-review="confirmed"]').click();await tick();
  findingRowFor("trace-0").click();findingRowFor("trace-0").click();
+ check(!findingRowFor("trace-5").querySelector(".open-hint")&&findingsEl.textContent.includes("22 項 · 20 待確認"),"confirming again clears the stale state");
  hiddenLayers.add("L1");render();check(!findingsEl.querySelector(".finding-row"),"hidden layer evidence omitted");
  check(findingsEl.querySelector("[data-act=toggle]"),"hidden layer controls remain accessible");
  hiddenLayers.clear();resetFindings();render();check(!layersEl.querySelector("#layer-manager").open,"new canvas resets expansion");
