@@ -247,6 +247,10 @@ Declarative `operations`, and an http capability's `request` and `response.opera
 
 Any of them may add `"default": value` (used when the value is absent) and `"as": "string"` (turns a number or boolean into text, for example for an info-card `value` or a text label).
 
+**Joining text.** `{"$concat": ["r 0 0 ", {"$param": "ohms"}, "\\n"]}` joins text, numbers and true/false into one string (at most 256 parts, 20000 characters); a missing part fails the call.
+
+**Result data (module/2).** A declarative capability may have `data`, a template for the `data` of its result, alone or beside `operations` or `models`. With `outputSchema` it can feed the next step of a [Flow](FLOW.md). It can only use the input, not ids made by the same call.
+
 **Arithmetic.** `{"$calc": "x + 0.03", "with": {"x": {"$item": "x"}}}` evaluates an expression over named numbers (at most 8, lower-case names). It uses Estampes's own expression parser, the one function plots use (`+ - * / ^`, `min`, `max`, `abs`, `sqrt`, `round`, trigonometry, `pi` …), never JavaScript. A value that is not a number, or a result that is not finite, fails the call. `"as": "string"` works here too.
 
 **Lists.** An element of a template array of the form `{"$each": <placeholder>, "do": <template>, "max": 20}` is replaced by one copy of `do` per item of the list the placeholder gives (`max` defaults to 64, at most 200). It works for operations (one object per detected thing) and inside props (one info-card row per keyword). Example, one ring per input point:

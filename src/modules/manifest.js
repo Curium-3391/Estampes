@@ -195,6 +195,9 @@ const CapabilityV2 = Capability.omit({ permissions: true, target: true }).extend
   // same shape as a result's `models` ({ref, model, value} for one new instance, or {id, model, expectedRevision, value} for updates), with
   // {"$param": name} placeholders filled from the validated input. The router checks the result like any other: `writes`, revision, schema.
   models: z.array(z.record(z.string(), z.unknown())).min(1).max(8).optional(),
+  // Declarative runtime only (module/2): a template for the `data` of the result, filled from the validated input like `operations`. With
+  // `outputSchema` it lets a code-free capability hand fields to the next step of a Flow. It may stand alone or beside operations or models.
+  data: z.record(z.string(), z.unknown()).optional(),
   // #86 F1: the shape of `data` in this capability's result, in the same bounded schema subset as inputSchema (an object schema, closed, strings
   // and arrays bounded). It is what lets a Flow connect one capability's output to another's input with a type check. A capability that does
   // not declare it cannot be an upstream node. Declared, it is enforced: a result whose data does not fit is refused as an `output` error.
@@ -342,9 +345,11 @@ export function validateManifest(raw, { coreVersion, v2 = false, builtin = false
     }
     if (c.response?.operations && JSON.stringify(c.response.operations).length > 64 * 1024) throw new ManifestError(where + ".response.operations: larger than 64 KB");
     if (c.models && (m.runtime.kind !== "declarative" || c.operations)) throw new ManifestError(where + ".models: only a declarative capability may have a models template, and not together with operations");
-    if ((m.runtime.kind === "declarative") !== !!(c.operations || c.models)) {
-      throw new ManifestError(where + (c.operations ? ": operations are only for the declarative runtime" : ": the declarative runtime needs operations (or, for module/2, models)"));
+    if (c.data !== undefined && m.runtime.kind !== "declarative") throw new ManifestError(where + ".data: a data template is only for the declarative runtime");
+    if ((m.runtime.kind === "declarative") !== !!(c.operations || c.models || c.data)) {
+      throw new ManifestError(where + (c.operations ? ": operations are only for the declarative runtime" : ": the declarative runtime needs operations (or, for module/2, models or data)"));
     }
+    if (c.data && JSON.stringify(c.data).length > 16 * 1024) throw new ManifestError(where + ".data: larger than 16 KB");
     if (c.models) {
       if (c.target !== "none") throw new ManifestError(where + ".models: a capability that writes models works on no document (target none)");
       if (JSON.stringify(c.models).length > 16 * 1024) throw new ManifestError(where + ".models: larger than 16 KB");

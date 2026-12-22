@@ -49,7 +49,7 @@ export function readPath(data, path) {
 const PLACEHOLDER_KEYS = new Set(["default", "as"]);
 const isPlaceholder = (value, key) => typeof value[key] === "string" && Object.keys(value).every((k) => k === key || PLACEHOLDER_KEYS.has(k));
 const convert = (v, as) => (as === "string" && v !== undefined && v !== null && typeof v !== "object" ? String(v) : v);
-const MAX_EACH = 200;
+const MAX_EACH = 200, MAX_PARTS = 256, MAX_TEXT = 20000;
 
 export function fillTemplate(value, params, depth = 0, response = undefined, missing = undefined, items = []) {
   if (depth > MAX_DEPTH) throw new Error("template nested too deeply");
@@ -89,6 +89,18 @@ export function fillTemplate(value, params, depth = 0, response = undefined, mis
       if (found === undefined && !Object.hasOwn(value, "default")) missing?.push("$item " + value.$item);
       return convert(found !== undefined ? found : value.default, value.as);
     }
+    // {"$concat": [part, ...]} joins text, numbers and booleans into one string (a netlist line, a formula).
+    if (Array.isArray(value.$concat) && Object.keys(value).length === 1) {
+      if (value.$concat.length > MAX_PARTS) throw new Error("$concat takes at most " + MAX_PARTS + " parts");
+      let out = "";
+      for (const part of value.$concat) {
+        const v = fill(part);
+        if (!["string", "number", "boolean"].includes(typeof v)) throw new Error("$concat parts must be text, numbers or true/false, and none may be missing");
+        out += String(v);
+        if (out.length > MAX_TEXT) throw new Error("$concat result is longer than " + MAX_TEXT + " characters");
+      }
+      return out;
+    }
     if (typeof value.$calc === "string" && Object.keys(value).every((k) => k === "$calc" || k === "with" || k === "as")) {
       const withVars = value.with ?? {};
       if (!withVars || typeof withVars !== "object" || Array.isArray(withVars)) throw new Error("$calc \"with\" must name numbers");
@@ -123,7 +135,8 @@ export const declarativeRuntime = {
   kind: "declarative",
   async run(mod, capability, params) {
     const cap = mod.manifest.capabilities.find((c) => c.id === capability);
-    if (cap.models) return { operations: [], models: fillTemplate(cap.models, params), summary: cap.title ?? capability, method: "declarative template" };
-    return { operations: fillTemplate(cap.operations, params), summary: cap.title ?? capability, method: "declarative template" };
+    const rest = { ...(cap.data ? { data: fillTemplate(cap.data, params) } : {}), summary: cap.title ?? capability, method: "declarative template" };
+    if (cap.models) return { operations: [], models: fillTemplate(cap.models, params), ...rest };
+    return { operations: cap.operations ? fillTemplate(cap.operations, params) : [], ...rest };
   },
 };

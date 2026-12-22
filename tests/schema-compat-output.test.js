@@ -57,8 +57,11 @@ test("assignable: what fits where, conservatively, with the reason when it does 
   assert.equal(assignable(int(), num()).ok, true, "an integer is a number");
   assert.equal(assignable(num(), int()).ok, false);
   assert.equal(assignable(num({ minimum: 0, maximum: 10 }), num({ minimum: -1, maximum: 100 })).ok, true);
-  assert.match(assignable(num({ minimum: 0 }), num({ minimum: 1 })).reason, /below 1/);
-  assert.match(assignable(num(), num({ maximum: 5 })).reason, /above 5/);
+  // Ranges are checked when the value arrives; only ranges that can never meet are refused.
+  assert.equal(assignable(num({ minimum: 0 }), num({ minimum: 1 })).ok, true);
+  assert.equal(assignable(num(), num({ maximum: 5 })).ok, true);
+  assert.match(assignable(num({ minimum: 10 }), num({ maximum: 5 })).reason, /do not meet/);
+  assert.match(assignable(num({ maximum: 1 }), num({ exclusiveMinimum: 1 })).reason, /do not meet/);
   assert.equal(assignable(str(10), str(20)).ok, true);
   assert.match(assignable(str(30), str(20)).reason, /longer than 20/);
   assert.equal(assignable({ type: "string", enum: ["a", "b"] }, str(5)).ok, true, "a limited source fits");
