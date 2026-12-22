@@ -257,11 +257,23 @@ export function widgetObjects(entry) {
 }
 
 // Stored form (canvas.json): no rendered primitives, they are re-computed.
-export const serializeObjects = (entry) => canvasObjects(entry);
+// The stored form. A tilted axes' `quad` is kept beside `props`, not in them:
+// a build that does not know it then keeps the object (drawn upright) and
+// writes the field back, where an unknown prop would make it drop the object.
+// See docs/rfc/axes-placement.md.
+export const serializeObjects = (entry) => canvasObjects(entry).map((o) => {
+  if (o.type !== "axes-2d" || !o.props.quad) return o;
+  const { quad, ...props } = o.props;
+  return { ...o, props, placement: { quad } };
+});
 export function restoreObjects(entry, list) {
   entry.objects = new Map();
   for (const o of Array.isArray(list) ? list : []) {
     if (!o || !/^o\d{1,6}$/.test(o.id) || !OBJECT_TYPES[o.type]) continue;
+    const { placement, ...rest } = o;
+    if (o.type === "axes-2d" && placement?.quad) {
+      try { entry.objects.set(o.id, { ...rest, props: validateProps(o.type, { ...o.props, quad: placement.quad }) }); continue; } catch { /* keep the axes, upright */ }
+    }
     try { entry.objects.set(o.id, { ...o, props: validateProps(o.type, o.props) }); } catch { /* drop what no longer validates */ }
   }
   entry.objectRender = null;

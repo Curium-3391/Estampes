@@ -49,7 +49,7 @@ import { measureQuality, clippingMap } from "./src/image/quality.js";
 import { runEngine, listEngines } from "./src/image/engines.js";
 import { pdfAvailable, renderPdfPage, pdfInfo, isPdf, MAX_DPI } from "./src/image/pdf.js";
 import { calibrate, measure, toSpacePixels, spaceToNormalized, defaultSigma, UNITS } from "./src/image/measure.js";
-import { fitFrame, mapFramePoints, FRAME_MODELS, MAX_PAIRS } from "./src/visual/frames.js";
+import { fitFrame, mapFramePoints, axesPlacement, FRAME_MODELS, MAX_PAIRS } from "./src/visual/frames.js";
 import {
   overlayGrid, previewImage, cellCenter, rowLabel, displayImage, widgetImage, compactForDisplay, regionTile,
 } from "./src/image-ops.js";
@@ -2724,11 +2724,12 @@ function makeServer() {
         if (!frames.has(frame) && frames.size >= MAX_FRAMES_PER_IMAGE) throw new Error("This image already has " + MAX_FRAMES_PER_IMAGE + " frames; reuse one of: " + [...frames.keys()].join(", "));
         frames.set(frame, cal);
         await saveDerived(entry);
-        const held = cal.quality.heldOut;
+        const held = cal.quality.heldOut, axes = axesPlacement(cal);
         return {
           content: [{ type: "text", text: "Frame \"" + frame + "\" set (" + model + ", " + cal.pairs + " points). Confidence: " + cal.confidence + " (" + cal.reasons.join("; ") + "). " +
-            (held ? "Held-out error: median " + held.imagePx.median + " px, max " + held.imagePx.max + " px. " : "") + "The fit says where the points you gave map; it does not check that they are right." }],
-          structuredContent: { kind: "estampes.frame", imageId, frame, ...cal },
+            (held ? "Held-out error: median " + held.imagePx.median + " px, max " + held.imagePx.max + " px. " : "") + "The fit says where the points you gave map; it does not check that they are right." +
+            (axes ? " To lay Graph axes on the picture, run org.estampes.graph set_axes with structuredContent.axes (xRange, yRange, quad)." : "") }],
+          structuredContent: { kind: "estampes.frame", imageId, frame, ...cal, ...(axes ? { axes } : {}) },
         };
       } catch (error) { return fail(error); }
     }

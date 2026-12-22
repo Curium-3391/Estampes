@@ -42,7 +42,7 @@ function newAxes(params, fn) {
   const yRange = params.yRange ?? (fn ? fitRange(fn, xRange) : [-10, 10]);
   return {
     op: "object.create", ref: "axes", type: "axes-2d",
-    props: { xRange, yRange, ...(fn?.usesTrig && isPiMultiple(xRange) ? { xTicks: "pi" } : {}), ...(params.title ? { title: params.title } : {}) },
+    props: { xRange, yRange, ...(fn?.usesTrig && isPiMultiple(xRange) ? { xTicks: "pi" } : {}), ...(params.title ? { title: params.title } : {}), ...(params.quad ? { quad: params.quad } : {}) },
   };
 }
 
@@ -52,6 +52,7 @@ export function run(capability, params, { canvas }) {
   if (capability === "plot_function") {
     const fn = compileExpression(params.expression);
     const axes = pickAxes(canvas, params.frame);
+    if (axes && params.quad) throw new Error("this canvas already has axes; move them with set_axes { quad }");
     const ops = axes ? [] : [newAxes(params, fn)];
     ops.push({
       op: "object.create", type: "function-plot",
@@ -81,6 +82,7 @@ export function run(capability, params, { canvas }) {
       ...(params.grid !== undefined ? { grid: params.grid } : {}), ...(params.piTicks !== undefined ? { xTicks: params.piTicks ? "pi" : "auto" } : {}),
       ...(params.title !== undefined ? { title: params.title } : {}), ...(params.xLabel !== undefined ? { xLabel: params.xLabel } : {}),
       ...(params.yLabel !== undefined ? { yLabel: params.yLabel } : {}),
+      ...(params.quad ? { quad: params.quad } : {}),
     };
     if (!axes) return { operations: [{ ...newAxes(params, null), props: { xRange: [-10, 10], yRange: [-10, 10], ...props } }], summary: "new axes" };
     if (!Object.keys(props).length) throw new Error("nothing to change");

@@ -147,6 +147,7 @@ A rectangle read off a rotated or warped view is not a rectangle on the image an
 - Exactly four points (three for affine) fit exactly, so the confidence is `unverified`. More points give a leave-one-out error in image pixels, and `high`, `medium` or `low` follows from it and from how much of the image the points cover. It measures consistency, not whether the values you typed are right.
 - Points outside the calibration points are flagged `insideCalibrated: false`; points past the projective horizon are `beyond-horizon`. Nothing is clamped.
 - Lens distortion and curved screens are not modelled.
+- To put Graph axes on the picture, pass `axes` from the `calibrate_frame` result (`xRange`, `yRange`, `quad`) to `org.estampes.graph` `set_axes` (or to `plot_function` on a canvas with no axes). Grid, ticks, plots and frame-space shapes are then drawn in perspective and stay vector objects. `quad` is a copy: calibrating again does not move axes already placed. A rect mark fixed to tilted axes keeps an upright box. Builds older than this one draw such axes upright but keep the placement; see [the design note](rfc/axes-placement.md).
 - Data units are only the names you pass in `dataUnits`; Estampes does not infer them.
 - A frame is stored with the image (up to 8 per image, kept across restarts when storage is on). It is not part of a mark, a Graph or an `.estampes` bundle yet, and builds older than this one drop it if they rewrite the image's derived record.
 

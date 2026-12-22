@@ -43,6 +43,22 @@
           "expression"
         ],
         "properties": {
+          "quad": {
+            "type": "array",
+            "minItems": 4,
+            "maxItems": 4,
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "minimum": -1,
+                "maximum": 2
+              },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "description": "Lay the axes on a tilted screen or chart: four image points (0..1) of the plot area in the order data (xMin,yMax), (xMax,yMax), (xMax,yMin), (xMin,yMin). calibrate_frame returns them as axes.quad together with the matching xRange and yRange"
+          },
           "expression": {
             "type": "string",
             "maxLength": 256,
@@ -314,6 +330,22 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "quad": {
+            "type": "array",
+            "minItems": 4,
+            "maxItems": 4,
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "minimum": -1,
+                "maximum": 2
+              },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "description": "Lay the axes on a tilted screen or chart: four image points (0..1) of the plot area in the order data (xMin,yMax), (xMax,yMax), (xMax,yMin), (xMin,yMin). calibrate_frame returns them as axes.quad together with the matching xRange and yRange"
+          },
           "object": {
             "type": "string",
             "maxLength": 64,

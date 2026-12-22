@@ -14,7 +14,7 @@ import { apply, invert } from "../src/image/transform.js";
 
 const size = { width: 1200, height: 900 };
 // A known tilted-photo homography: data (ns, mV) -> normalized image.
-const H = [0.62, 0.11, 0.18, -0.07, 0.58, 0.12, 0.03, 0.045, 1];
+const H = [0.062, 0.011, 0.18, -0.007, 0.058, 0.12, 0.003, 0.0045, 1];
 const toImage = (d) => { const q = apply(H, d.x, d.y); return { x: q.x, y: q.y }; };
 const corners = [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 8 }, { x: 0, y: 8 }];
 const pairsOf = (pts) => pts.map((d) => ({ data: d, image: toImage(d) }));
@@ -62,8 +62,8 @@ test("points outside the calibration are flagged as extrapolated, never clamped"
 
 test("a point past the projective horizon is refused, not invented", () => {
   const cal = fitFrame({ pairs: pairsOf(corners), size });
-  // the horizon of data-to-image: 0.03x + 0.045y + 1 = 0
-  const [h] = mapFramePoints(cal, [{ x: -100, y: -100 }], "data-to-image");
+  // the horizon of data-to-image: 0.003x + 0.0045y + 1 = 0
+  const [h] = mapFramePoints(cal, [{ x: -200, y: -200 }], "data-to-image");
   assert.equal(h.status, "beyond-horizon");
   assert.equal(h.to, null);
 });
@@ -72,6 +72,8 @@ test("degenerate input is refused with a reason", () => {
   const line = [0, 1, 2, 3].map((i) => ({ x: i, y: i * 2 }));
   assert.throws(() => fitFrame({ pairs: pairsOf(line), size }), /one line/);
   assert.throws(() => fitFrame({ pairs: pairsOf(corners).slice(0, 3), size }), /at least 4/);
+  const px = pairsOf(corners); px[0].image = { x: 640, y: 480 };
+  assert.throws(() => fitFrame({ pairs: px, size }), /0\.\.1/);
   const dup = pairsOf(corners); dup[1].image = { ...dup[0].image };
   assert.throws(() => fitFrame({ pairs: dup, size }), /same place/);
   const dd = pairsOf(corners); dd[1].data = { ...dd[0].data };
@@ -146,6 +148,14 @@ test("MCP: calibrate a frame, map both ways, keep it across a restart, map from 
     assert.equal(bad.isError, true);
   });
   await withServer(dir, async (client) => {
+    // lay Graph axes on the photo with the calibration, then plot on them
+    const prepared = await client.callTool({ name: "prepare_module_change", arguments: { action: "enable", module: "org.estampes.graph" } });
+    await call(client, "store_commit_plan", { planId: prepared.structuredContent.plan.planId, consent: prepared._meta["estampes/consent"].consent });
+    const again = await call(client, "calibrate_frame", { imageId, pairs, dataUnits: { x: "ns", y: "mV" } });
+    await call(client, "execute_module", { module: "org.estampes.graph", capability: "set_axes", canvas: imageId, params: again.axes });
+    await call(client, "execute_module", { module: "org.estampes.graph", capability: "plot_function", canvas: imageId, params: { expression: "x" } });
+    const state = await call(client, "get_visual_state", { imageId });
+    assert.ok(JSON.stringify(state).includes('"quad"'), "the canvas keeps the tilted axes");
     const back = await call(client, "map_frame_points", { imageId, points: [want] });
     assert.ok(Math.hypot(back.points[0].to.x - d.x, back.points[0].to.y - d.y) < 1e-3);
     assert.deepEqual(back.dataUnits, { x: "ns", y: "mV" });
