@@ -41,7 +41,7 @@ test("the shape is checked without any module: ids, limits, edges to nodes that 
 
 test("modules and capabilities must exist, run without a document, and answer at once", () => {
   assert.deepEqual(codes(validateFlow(flow([node("a", "org.example.gone", "x")]), registry)), ["unknown-capability"]);
-  assert.deepEqual(codes(validateFlow(flow([node("a", PLOT, "onpage", { v: 1 })]), registry)), ["unsupported-target"]);
+  assert.deepEqual(codes(validateFlow(flow([node("a", PLOT, "onpage", { v: 1 })]), registry)), ["missing-canvas"]);
 });
 
 test("literals are checked against the input's own schema, and unknown inputs are named", () => {

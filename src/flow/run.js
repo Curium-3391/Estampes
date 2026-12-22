@@ -6,7 +6,7 @@
 // when that hash still matches what its inputs are now, so a run only recomputes what changed, and a node whose new result is identical to its old
 // one does not make the nodes after it recompute (early cutoff). A node that fails leaves the nodes that need it blocked, not wrong.
 import { createHash } from "node:crypto";
-import { validateFlow } from "./graph.js";
+import { validateFlow, describeNode } from "./graph.js";
 
 const stable = (v) => Array.isArray(v) ? "[" + v.map(stable).join(",") + "]" : v && typeof v === "object" ? "{" + Object.keys(v).sort().map((k) => JSON.stringify(k) + ":" + stable(v[k])).join(",") + "}" : JSON.stringify(v ?? null);
 const sha = (v) => createHash("sha256").update(stable(v)).digest("hex");
@@ -32,7 +32,9 @@ function inputsOf(flow, node, results) {
   }
   return { inputs, missing };
 }
-const hashOf = (registry, node, inputs) => sha({ module: node.module, version: registry.get(node.module)?.manifest.version ?? null, capability: node.capability, inputs });
+const hashOf = (registry, node, inputs) => sha({ module: node.module, version: registry.get(node.module)?.manifest.version ?? null, capability: node.capability, inputs, ...(node.canvas ? { canvas: node.canvas } : {}) });
+// What a drawing step keeps between runs, whatever its state: the document it draws on and the objects it made there.
+const drawn = (kept) => (kept?.canvas ? { canvas: kept.canvas, objects: kept.objects ?? [] } : {});
 
 // What a run would do, without running anything: per node `fresh` (its result still matches its inputs), `stale` (it would be recomputed),
 // or `blocked` (an upstream node has no good result). Reading it costs nothing and runs no module.
@@ -67,22 +69,27 @@ export async function runFlow({ flow, router, registry, state = emptyState(), si
   for (const [i, id] of checked.order.entries()) {
     if (signal?.aborted) { report.cancelled.push(...checked.order.slice(i)); break; }
     const node = flow.nodes.find((n) => n.id === id), got = inputsOf(flow, node, next.nodes);
-    if (got.blockedBy) { next.nodes[id] = { status: "blocked", by: got.blockedBy, ...lastGood(next.nodes[id]) }; report.blocked.push(id); continue; }
+    if (got.blockedBy) { next.nodes[id] = { status: "blocked", by: got.blockedBy, ...drawn(next.nodes[id]), ...lastGood(next.nodes[id]) }; report.blocked.push(id); continue; }
     const inputsHash = hashOf(registry, node, got.inputs), kept = next.nodes[id];
     if (got.missing.length) {
-      next.nodes[id] = { status: "error", code: "missing-input", message: "the result it is connected to has no " + got.missing.join(", "), ...lastGood(kept) };
+      next.nodes[id] = { status: "error", code: "missing-input", message: "the result it is connected to has no " + got.missing.join(", "), ...drawn(kept), ...lastGood(kept) };
       report.failed.push(id); continue;
     }
-    if (holds(kept, inputsHash)) { next.nodes[id] = { status: "fresh", ...lastGood(kept) }; report.reused.push(id); continue; }
+    if (holds(kept, inputsHash)) { next.nodes[id] = { status: "fresh", ...drawn(kept), ...lastGood(kept) }; report.reused.push(id); continue; }
     try {
-      const run = await router.execute({ module: node.module, capability: node.capability, params: got.inputs });
+      // A step that draws keeps its document: the one it names, else the one it was given or made before, else a new one now.
+      const target = describeNode(registry, node).target, draws = target !== "none", canvas = draws ? node.canvas ?? kept?.canvas : undefined;
+      const replaces = draws && canvas === kept?.canvas ? kept?.objects : undefined;
+      const run = await router.execute({ module: node.module, capability: node.capability, params: got.inputs, ...(canvas ? { canvas } : draws ? { newCanvas: {} } : {}), ...(replaces?.length ? { replaces } : {}) });
+      const gone = new Set(run.scene?.deleted ?? []), made = run.scene?.created ?? [];
       const data = run.data ?? {};
       const same = kept?.data !== undefined && stable(kept.data) === stable(data);
       // An identical result keeps its revision: what depends on it sees no change.
-      next.nodes[id] = { status: "fresh", revision: same ? kept.revision : (kept?.revision ?? 0) + 1, inputsHash, data, at: same ? kept.at : now() };
+      next.nodes[id] = { status: "fresh", revision: same ? kept.revision : (kept?.revision ?? 0) + 1, inputsHash, data, at: same ? kept.at : now(),
+        ...(draws ? { canvas: run.entry.imageId, objects: [...(replaces ?? []).filter((o) => !gone.has(o)), ...made].slice(-64) } : {}) };
       report.ran.push(id);
     } catch (error) {
-      next.nodes[id] = { status: "error", code: error?.code ?? "run", message: short(error), ...lastGood(kept) };
+      next.nodes[id] = { status: "error", code: error?.code ?? "run", message: short(error), ...drawn(kept), ...lastGood(kept) };
       report.failed.push(id);
     }
   }

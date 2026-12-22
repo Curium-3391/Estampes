@@ -210,6 +210,6 @@ test("a panel moves to a flow made since it last looked, and otherwise keeps the
     await picker.selectOption(FID);
     await ui.frame.locator(".mv-refresh").click();
     await ui.page.waitForTimeout(500);
-    assert.equal(await picker.inputValue(), FID, "the person's choice stays while nothing changes");
+    await ui.frame.locator(".fv-bar select option[value='" + FID + "']:checked").waitFor({ state: "attached" });   // the person's choice stays while nothing changes
   } finally { await s.close(); }
 });

@@ -63,7 +63,8 @@ test("assignable: what fits where, conservatively, with the reason when it does 
   assert.match(assignable(num({ minimum: 10 }), num({ maximum: 5 })).reason, /do not meet/);
   assert.match(assignable(num({ maximum: 1 }), num({ exclusiveMinimum: 1 })).reason, /do not meet/);
   assert.equal(assignable(str(10), str(20)).ok, true);
-  assert.match(assignable(str(30), str(20)).reason, /longer than 20/);
+  assert.equal(assignable(str(30), str(20)).ok, true, "length is checked when the value arrives");
+  assert.match(assignable({ type: "string", minLength: 30, maxLength: 40 }, str(20)).reason, /do not meet/);
   assert.equal(assignable({ type: "string", enum: ["a", "b"] }, str(5)).ok, true, "a limited source fits");
   assert.equal(assignable(str(5), { type: "string", enum: ["a", "b"] }).ok, false, "an unlimited source does not fit a list");
   assert.equal(assignable({ type: "string", enum: ["a", "b"] }, { type: "string", enum: ["a", "b", "c"] }).ok, true);

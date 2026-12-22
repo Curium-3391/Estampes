@@ -33,8 +33,8 @@ export function assignable(from, to, path = "value", depth = 0) {
     return OK;
   }
   if (t === "string") {
-    if (to.maxLength !== undefined && !(from.maxLength !== undefined && from.maxLength <= to.maxLength)) return no(path, "the source may be longer than " + to.maxLength);
-    if (to.minLength !== undefined && !((from.minLength ?? 0) >= to.minLength)) return no(path, "the source may be shorter than " + to.minLength);
+    // Lengths, like numeric ranges, are checked when the value arrives: only lengths that can never meet are refused.
+    if (Math.max(from.minLength ?? 0, to.minLength ?? 0) > Math.min(from.maxLength ?? Infinity, to.maxLength ?? Infinity)) return no(path, "the source length and the target length do not meet");
     if (to.pattern !== undefined && from.pattern !== to.pattern) return no(path, "the target requires the pattern " + to.pattern);
     return OK;
   }

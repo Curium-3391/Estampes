@@ -4,10 +4,11 @@ The version in `package.json` is the single source of truth. Earlier milestone d
 
 ## Unreleased
 
+- Flow steps that draw (a function plot): a node may name a `canvas`, or makes one on its first run and keeps it; a rerun replaces what the step drew, except what the person edited. String lengths on a connected input are now checked when the value arrives, and an optional output may feed a required input (the step fails if the value is absent). Tested in-process with real SymPy; not run on a real host.
+
 - Flow across modules: a declarative `module/2` capability may return `data` from a template (new optional `data` field, with `outputSchema`), templates get `$concat` to compose text from values, and a numeric range on a connected input is now checked when the value arrives instead of refusing the connection (only ranges that can never meet are refused). Tested in-process with invented modules.
 - Flow steps can pass calculator results on: new `org.estampes.cas` capability `compute` declares an `outputSchema` (`text`, `value`, `solutions`, `status`) and `compute_number` promises a number (`value`), so a function can be written once, differentiated and solved by connected steps, and a value can feed another module's input. A step connected to a field its upstream result does not have now fails with that reason. The Flow panel switches to a flow made, edited or run since it last looked. Tested in-process with real SymPy and with the scripted host; not run on a real host.
 - Module panels and connection errors: a 5xx, timeout or dropped connection is now shown as one sentence with a retry button and the original text folded under "Details", not as raw JSON. Reads (and `surface_apply`, which carries an idempotency key) are retried automatically; other writes are never sent again by themselves. Tested with the scripted host in Chromium; not run on a real host.
-
 
 - Region sets travel in `.estampes` bundles (#116): export includes the sets of the bundled images, import restores them with their verdicts. Older versions import the bundle but leave the sets out without saying so.
 - `plot_result` uses the `label` it is given (it was ignored). Without one the label now follows the formula and is shortened like any other long label, and redrawing a plot keeps a name that was chosen for it.
