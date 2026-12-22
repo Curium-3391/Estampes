@@ -543,7 +543,7 @@ registerEngine({
   description: "Text recognition (optional, tesseract.js): words with boxes and confidence. Recognised text is a candidate reading, never a verified fact; low-confidence words are flagged.",
   params: { lang: "tesseract language code (default eng)", minConfidence: "0-100 (default 60) below which words are flagged lowConfidence" },
   async available() {
-    tess ??= import("tesseract.js").then((m) => ({ ok: true, m: m.default ?? m })).catch((e) => ({ ok: false, reason: "OCR is not installed on this server (npm i tesseract.js): " + String(e?.code ?? e?.message ?? e) }));
+    tess ??= import("tesseract.js").then((m) => ({ ok: true, m: m.default ?? m })).catch((e) => ({ ok: false, reason: "OCR is not installed on this server (npm i tesseract.js; with Docker, set ESTAMPES_WITH_OCR=1 in .env and rebuild): " + String(e?.code ?? e?.message ?? e) }));
     const t = await tess;
     return t.ok ? { ok: true } : { ok: false, reason: t.reason };
   },

@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { CasClientError, createCasClient } from "../../cas/client.js";
 import { cellSummary, createNotebooks } from "../../cas/notebooks.js";
 import { BridgeError, checkPlottable } from "../../cas/bridge.js";
-import { FUNCTIONS } from "../../scene/expression.js";
+import { FUNCTIONS, compileExpression } from "../../scene/expression.js";
 import { canvasObjects } from "../../scene/scene-ops.js";
 
 export const manifest = JSON.parse(readFileSync(new URL("./manifest.json", import.meta.url), "utf8"));
@@ -233,6 +233,16 @@ async function recompute(p) {
     summary: "recomputed " + done.length + " cell(s)" + (discarded.length ? "; " + discarded.length + " changed while being computed, so its late answer was not written" : "") };
 }
 
+// Plots drawn before this carry the formula itself as a custom label ("y = <SymPy text>"). Such a label is not a name anyone chose: it
+// only repeats the curve, and would be wrong after a redraw. Recognised by evaluating it against the plot's current expression.
+function isFormulaLabel(props) {
+  if (props?.labelMode !== "custom" || !props.label?.startsWith("y = ")) return false;
+  try {
+    const said = compileExpression(props.label.slice(4).replace(/\*\*/g, "^").replace(/\blog\(/g, "ln(")), drawn = compileExpression(props.expression);
+    return [-7.3, -2.1, -0.4, 0.3, 1.7, 5.9].every((x) => { const a = said(x), b = drawn(x); return Object.is(a, b) || Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(b)); });
+  } catch { return false; }
+}
+
 async function plotResult(p, ctx) {
   needBackend();
   const nb = await deps.notebooks.get(p.notebook);
@@ -244,15 +254,18 @@ async function plotResult(p, ctx) {
   let g;
   try { g = checkPlottable(cell.result, domain); }
   catch (e) { if (e instanceof BridgeError) throw new Error(e.message); throw e; }
-  const label = "y = " + (cell.result.exact.plain.length <= 48 ? cell.result.exact.plain.replace(new RegExp("\\b" + g.variable + "\\b", "g"), "x") : g.expression);
+  // A label the caller gives is kept as given. Without one the label is left to Graph ("auto"), which follows the expression and
+  // shortens a long formula; a redraw then never writes over a name somebody chose.
+  const label = p.label !== undefined ? { label: p.label, labelMode: "custom" }
+    : !p.object || isFormulaLabel(canvasObjects(ctx.canvas).find((o) => o.id === p.object)?.props) ? { labelMode: "auto" } : {};
   // The drawing itself is the Graph module's; it is called through the contract this capability declares (manifest `uses`), not imported.
   if (typeof ctx.use !== "function") throw new Error("drawing needs the Graph module, which is not available to this call");
   const use = (capability, params) => ctx.use("org.estampes.graph", capability, params);
   let built;
   if (p.object) {
-    built = await use("update_plot", { object: p.object, expression: g.expression, ...(p.domain ? { domain: p.domain } : {}), label, labelMode: "custom", ...(p.color ? { color: p.color } : {}) }, ctx);
+    built = await use("update_plot", { object: p.object, expression: g.expression, ...(p.domain ? { domain: p.domain } : {}), ...label, ...(p.color ? { color: p.color } : {}) }, ctx);
   } else {
-    built = await use("plot_function", { expression: g.expression, domain, label, labelMode: "custom", ...(p.color ? { color: p.color } : {}), ...(p.frame ? { frame: p.frame } : {}) }, ctx);
+    built = await use("plot_function", { expression: g.expression, domain, ...label, ...(p.color ? { color: p.color } : {}), ...(p.frame ? { frame: p.frame } : {}) }, ctx);
   }
   // A new plot is named, so the core can record that it was made from this cell; a redraw (object given) makes no new object.
   const operations = p.object ? built.operations : built.operations.map((op) => (op?.op === "object.create" && op.type === "function-plot" ? { ...op, ref: "plot" } : op));

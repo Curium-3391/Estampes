@@ -45,7 +45,7 @@ Estampes now detects LibreChat from the MCP Apps handshake and shows an explanat
 | PDF pages | `pdfjs-dist` and `@napi-rs/canvas` (Docker build arg `ESTAMPES_WITH_PDF=1`) | The PDF tool reports it is unavailable; nothing else changes. Its tests skip on a machine without the packages. |
 | Scientific calculator | The `cas` container (SymPy) | Only calculations fail; `/healthz` reports it. |
 | Plate solving | Storage, an Astrometry.net key, administrator approval, internet access from the server | Job fails with the reason. |
-| OCR analysis engine | `npm i tesseract.js`; language data download on first use | Engine listed as unavailable. |
+| OCR analysis engine | `npm i tesseract.js` (Docker build arg `ESTAMPES_WITH_OCR=1`); language data download on first use | Engine listed as unavailable. |
 | Module Store installs | Administrator key on the server | Installs cannot be approved. |
 
 ## What counts as tested in this repository
