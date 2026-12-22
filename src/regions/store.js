@@ -363,6 +363,46 @@ export function createRegionStore({ records, total = REGION_LIMITS.total, now = 
       });
     },
 
+    // The sets of these images, for a bundle: what a set is, without its change history.
+    async exportSets(imageIds) {
+      const wanted = new Set(imageIds);
+      return (await all()).filter((r) => wanted.has(r.source.imageId)).sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
+        .map((r) => ({ id: r.id, source: r.source, frame: r.frame, provenance: r.provenance, regions: r.regions, nextRegion: r.nextRegion }));
+    },
+
+    // A set read from a bundle. It is data from a file: every region is checked again. Ids and verdicts are kept, as the marks' are;
+    // a set already here with the same regions is not made twice.
+    async restore({ source, regions, provenance, nextRegion }) {
+      if (!Array.isArray(regions) || !regions.length) throw new RegionError("a region set needs at least one region", "input");
+      if (regions.length > REGION_LIMITS.regions) throw new RegionError(regions.length + " regions; a set holds at most " + REGION_LIMITS.regions, "limit");
+      const seen = new Set();
+      let highest = 0;
+      const items = regions.map((r) => {
+        const id = String(r?.id);
+        if (!/^r[1-9]\d{0,9}$/.test(id) || seen.has(id)) throw new RegionError("bad or repeated region id " + id.slice(0, 16), "input");
+        seen.add(id);
+        highest = Math.max(highest, Number(id.slice(1)));
+        const parents = Array.isArray(r.parents) ? r.parents.filter((p) => /^r\d{1,10}$/.test(p)).slice(0, 100) : [];
+        return { id, ...checkRegion(r, id), verification: VERDICTS.includes(r.verification) ? r.verification : "unverified",
+          origin: ["engine", "user", "assistant"].includes(r.origin) ? r.origin : "assistant", ...(r.editedBy === "assistant" ? { editedBy: r.editedBy } : {}), ...(parents.length ? { parents } : {}) };
+      });
+      checkSetSize(items);
+      const what = (list) => sigOf(list.map((r) => [r.outline, r.holes ?? [], r.class ?? null, r.verification]));
+      return withLocks(["create"], async () => {
+        const have = await all();
+        const same = have.find((r) => r.source.imageId === source.imageId && what(r.regions) === what(items));
+        if (same) return { record: clone(same), existed: true };
+        if (have.length >= total) throw new RegionError("the store holds the most region sets it allows (" + total + ")", "limit");
+        const id = await fresh(), at = now();
+        const record = { schema: REGIONSET_SCHEMA, id, revision: 1, createdAt: at, updatedAt: at, source: clone(source), frame: REGION_FRAME,
+          provenance: clone(provenance), regions: items, nextRegion: Math.max(highest + 1, Number.isSafeInteger(nextRegion) ? nextRegion : 0), rejected: [],
+          history: [{ revision: 1, commandId: null, by: "import", at, kind: "create", sig: sigOf({ source, regions: items }) }] };
+        if (bytes(record) > REGION_LIMITS.recordBytes) throw new RegionError("the set is larger than " + REGION_LIMITS.recordBytes + " bytes", "limit");
+        await records.write("regionset", id, record, { line: { kind: "create", commandId: null } });
+        return { record: clone(record), existed: false };
+      });
+    },
+
     async read(id) {
       const record = idOk(id) ? await records.read("regionset", id) : null;
       if (!record) throw new RegionError("no such region set", "not-found");
