@@ -111,3 +111,30 @@ test("a job started while the flow was edited is still the step's job", async ()
   release(); await settled();
   assert.equal((await service.run({ id })).results.next.data.m, 41);
 });
+
+test("a job that finished while the step before it was busy again is used, not sent again", async () => {
+  const flow = (n) => ({ schema: FLOW_SCHEMA, nodes: [{ id: "a", module: SLOW, capability: "work", params: { n } }, { id: "b", module: SLOW, capability: "work" }], edges: [{ from: { node: "a", port: "m" }, to: { node: "b", port: "n" } }] });
+  const { id } = await store.create({ name: "Held", flow: flow(1) });
+  await service.run({ id }); await begun(1); release(); await settled();
+  await service.run({ id }); await begun(1); // b works
+  await store.edit({ id, commandId: "c3", expectedRevision: 1, flow: flow(2) });
+  await service.run({ id }); await begun(2); // a works again
+  const before = started;
+  release(); // b's
+  for (let i = 0; i < 100 && h.router.jobs.list().filter((j) => j.status === "running").length > 1; i++) await new Promise((r) => setTimeout(r, 10));
+  assert.deepEqual((await service.run({ id })).waiting, ["a", "b"]);
+  release(); await settled();
+  await store.edit({ id, commandId: "c4", expectedRevision: 2, flow: flow(1) });
+  const done = await service.run({ id });
+  assert.equal(done.results.b.data.m, 100, JSON.stringify(done.results));
+  assert.equal(started, before, "nothing was sent again");
+});
+
+test("a working job is not forgotten however many newer ones there are", async () => {
+  const { createJobs } = await import("../src/modules/jobs.js");
+  const jobs = createJobs();
+  const slow = jobs.create({ module: SLOW, capability: "work" });
+  for (let i = 0; i < 150; i++) jobs.finish(jobs.create({ module: SLOW, capability: "work" }).id, { status: "done" });
+  assert.equal(jobs.get(slow.id).status, "running");
+  assert.equal(jobs.list(1000).length, 100);
+});

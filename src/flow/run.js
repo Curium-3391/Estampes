@@ -52,7 +52,7 @@ function settle(router, kept) {
   if (job?.status === "done" && job.canvas) {
     const gone = new Set(job.deleted ?? []), before = rest.canvas === job.canvas ? rest.objects ?? [] : [];
     rest.canvas = job.canvas;
-    rest.objects = [...before.filter((o) => !gone.has(o)), ...(job.created ?? [])];
+    rest.objects = [...new Set([...before.filter((o) => !gone.has(o)), ...(job.created ?? [])])];
     // Data computed for other inputs no longer matches what is drawn.
     if (rest.inputsHash !== jobHash) delete rest.inputsHash;
   }
@@ -100,7 +100,9 @@ export async function runFlow({ flow, router, registry, state = emptyState(), si
     if (settled.running) { report.waiting.push(id); continue; }
     if (got.blockedBy) {
       const waits = report.waiting.includes(got.blockedBy);
-      next.nodes[id] = { status: "blocked", by: got.blockedBy, ...drawn(next.nodes[id]), ...lastGood(next.nodes[id]) };
+      // A finished job whose inputs cannot be compared yet is held until the steps before this one have their results again.
+      const held = finished ? { job: finished.id, jobHash: finished.jobHash } : {};
+      next.nodes[id] = { status: "blocked", by: got.blockedBy, ...held, ...drawn(next.nodes[id]), ...lastGood(next.nodes[id]) };
       (waits ? report.waiting : report.blocked).push(id); continue;
     }
     const inputsHash = hashOf(registry, node, got.inputs), kept = next.nodes[id];

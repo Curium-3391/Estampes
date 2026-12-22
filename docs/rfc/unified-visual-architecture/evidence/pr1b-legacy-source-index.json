@@ -181,7 +181,7 @@
     },
     {
       "path": "src/modules/jobs.js",
-      "sha256": "e1982aa89a64af912956227809c2aec9e6525273ae503cd7245d8b5162db08f7"
+      "sha256": "4a47945827bbe0b1f30cefd28fd5cae73df3a446e363d6e90813ac2978f87eae"
     },
     {
       "path": "src/modules/json-schema.js",
@@ -1127,6 +1127,15 @@
         "src/builtin-modules/graph/index.js"
       ],
       "previousSha256": "5e727dc6603c9ae42ff5b6697f4b883a525d57e188920ac042da04e4616f18eb"
+    },
+    {
+      "date": "2026-12-22",
+      "authorizedBy": "user 「不要硬編碼」「全部繼續」, in the flow-chaining thread",
+      "reason": "A working job is never pruned from the job list, so a flow step waiting for it cannot take it for gone and send the same work twice (#86).",
+      "files": [
+        "src/modules/jobs.js"
+      ],
+      "previousSha256": "e1982aa89a64af912956227809c2aec9e6525273ae503cd7245d8b5162db08f7"
     }
   ]
 }
