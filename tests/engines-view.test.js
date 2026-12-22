@@ -298,4 +298,9 @@ test("a seed does not spill into an object one pixel away, and radii are measure
   assert.equal(one.attributes.areaPx, 25);
   const plain = (await runEngine(entry, "regions", { params: { minArea: 1 } })).detections.find((d) => d.attributes.areaPx === 25);
   assert.equal(one.attributes.inscribedRadiusPx, plain.attributes.inscribedRadiusPx);
+  // Neighbouring seeds keep their discs apart, so each outline covers what was measured.
+  const strip = await registerImage(await png(`<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20" shape-rendering="crispEdges"><rect width="40" height="20" fill="#fff"/><rect x="5" y="10" width="30" height="1" fill="#000"/></svg>`), { source: "url" });
+  const pair = (await runEngine(strip, "regions", { seeds: [[14.5 / 40, 10.5 / 20], [15.5 / 40, 10.5 / 20]], params: { within: "foreground", contours: false } })).detections;
+  assert.deepEqual(pair.map((d) => Math.round(d.x2 * 40 - d.x * 40)), pair.map((d) => d.attributes.areaPx));
+  assert.equal(pair[0].attributes.areaPx + pair[1].attributes.areaPx, 30);
 });

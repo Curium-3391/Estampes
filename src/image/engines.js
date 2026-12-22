@@ -82,18 +82,19 @@ async function seededLabels(img, seeds, params) {
   for (let pass = 0; pass < 2; pass++) level = smooth3(level, width, height);
   if (params.boundaries !== "light") level = level.map((v) => 255 - v);
   const markers = new Int32Array(width * height);
+  // Every seed's own pixel is taken first, so no disc covers or cuts off another seed.
+  seeds.forEach((s, i) => { markers[s.y * width + s.x] ||= i + 1; });
   seeds.forEach((s, i) => {
-    // A small disc around the seed, grown from it so that it never jumps a gap to another object.
+    // A small disc around the seed, grown from it so that it never jumps a gap or another seed's disc.
     const disc = [s.y * width + s.x], seen = new Set(disc);
     for (let k = 0; k < disc.length; k++) {
       const p = disc[k], x = p % width, y = (p - x) / width;
       for (const [nx, ny] of [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]]) {
         const q = ny * width + nx;
-        if (nx < 0 || ny < 0 || nx >= width || ny >= height || seen.has(q) || (nx - s.x) ** 2 + (ny - s.y) ** 2 > 4 || (within && !within[q])) continue;
-        seen.add(q); disc.push(q);
+        if (nx < 0 || ny < 0 || nx >= width || ny >= height || seen.has(q) || markers[q] || (nx - s.x) ** 2 + (ny - s.y) ** 2 > 4 || (within && !within[q])) continue;
+        seen.add(q); disc.push(q); markers[q] = i + 1;
       }
     }
-    for (const p of disc) if (!markers[p] || p === disc[0]) markers[p] = i + 1;
   });
   seeds.forEach((s, i) => {
     const p = s.y * width + s.x;
