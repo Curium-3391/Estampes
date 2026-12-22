@@ -80,6 +80,7 @@ import { createModuleHost } from "./src/modules/index.js";
 import { resolveAdminKey } from "./src/modules/admin.js";
 import sharp from "sharp";
 import { fitResult } from "./src/result-budget.js";
+import { checkImage } from "./src/check-preview.js";
 import { createHash, randomBytes } from "node:crypto";
 import { createOAuth, readBody } from "./src/oauth.js";
 import { localeFromAcceptLanguage, matchLocale } from "./src/i18n/index.js";
@@ -1185,20 +1186,25 @@ function makeServer() {
     "load_visual_pixels",
     {
       title: "Load canvas pixels",
-      description: "Fetch the Estampes canvas photo or a processed view in slices, for the widget.",
+      description: "Fetch the Estampes canvas photo, a processed view or the verification image in slices, for the widget.",
       inputSchema: z.object({
         imageId: ImageIdSchema, setId: z.string().regex(/^c[0-9a-f]{12}$/).optional(),
         view: z.number().int().min(0).max(2).optional().describe("Index of a processed view; omit for the photo"),
         object: z.string().regex(/^o\d{1,6}$/).optional().describe("An image layer's object id: its full PNG"),
+        check: z.boolean().optional().describe("The verification image of the last present_visual"),
         offset: z.number().int().min(0).default(0),
       }),
       _meta: { ui: { visibility: ["app"] } },
     },
-    async ({ imageId, setId, view, object, offset }) => {
+    async ({ imageId, setId, view, object, check, offset }) => {
       try {
         const entry = await ensureSet(imageId + (setId ? "#" + setId : ""));
         let source;
-        if (object != null) {
+        if (check) {
+          if (view != null || object != null) throw new Error("Pass check, view or object, only one of them");
+          if (!entry.lastCheck) throw new Error("No verification image on " + imageId);
+          source = { mimeType: entry.lastCheck.mimeType, data: entry.lastCheck.data.toString("base64") };
+        } else if (object != null) {
           if (view != null) throw new Error("Pass view or object, not both");
           source = { mimeType: "image/png", data: objectPng(entry, object) };
         } else if (view == null) {
@@ -1214,7 +1220,7 @@ function makeServer() {
         const slice = data.slice(offset, offset + PIXEL_SLICE);
         return {
           content: [{ type: "text", text: "Pixels for " + imageId + " sent to the widget." }],
-          structuredContent: { kind: "estampes.visual_pixels", imageId, ...(view == null ? {} : { view }), ...(object == null ? {} : { object }), ...info,
+          structuredContent: { kind: "estampes.visual_pixels", imageId, ...(check ? { check: true } : {}), ...(view == null ? {} : { view }), ...(object == null ? {} : { object }), ...info,
             total: data.length, offset, data: slice, done: offset + slice.length >= data.length },
         };
       } catch (error) {
@@ -1357,8 +1363,11 @@ function makeServer() {
         const pixels = (out) => ({ mimeType: out.mimeType, data: Buffer.isBuffer(out.data) ? out.data.toString("base64") : out.data });
         // App-only: the model never sees this result, so pixels may sit in
         // structuredContent, which every host passes to the widget.
+        // The whole result is under the host cap (see fitResult), so a large
+        // verification image goes as a preview.
+        const checkChars = config.maxResultChars > 0 ? Math.min(INLINE_IMAGE_CHARS, Math.max(8000, config.maxResultChars - 8000)) : INLINE_IMAGE_CHARS;
         const body = part === "check"
-          ? { check: check ? { ...checkSummary(check), image: pixels(check) } : null }
+          ? { check: check ? { ...checkSummary(check), image: await checkImage(check, checkChars) } : null }
           : {
               width: entry.width, height: entry.height, annotations: publicMarks(entry), layers: publicLayers(entry),
               gestureGroups: gestureGroups(publicMarks(entry), entry, entry.gestureDecisions),
