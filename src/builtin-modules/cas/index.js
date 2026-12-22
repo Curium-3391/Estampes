@@ -2,6 +2,7 @@
 // builds typed requests, keeps the notebook and turns plottable results into
 // Graph operations; it never evaluates anything itself. Computation, the
 // closed expression parser and all limits live in cas-service/.
+import { isDeepStrictEqual } from "node:util";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
@@ -164,7 +165,7 @@ function reply(nb, cell, replayed) {
 const p0 = (cell) => cell.operation;
 
 // One operation with typed, flat results, for a Flow: nothing is kept, and every field can be connected to another step's input by the schema the
-// manifest declares for it (outputSchema). `text` is only given when the parser reads it back, so a step never receives an expression it cannot take.
+// manifest declares for it (outputSchema). `text` is only given when the parser reads it back unchanged, so a step never receives an expression it cannot take.
 // There is no LaTeX output: SymPy's LaTeX does not always read back as the same expression (x*y is written "x y", which reads as the symbol xy).
 async function compute1(p) {
   needBackend();
@@ -177,15 +178,18 @@ async function compute1(p) {
   // that answers with a set ("Reals" likewise) or with several or no solutions.
   const one = r.status === "undefined" ? null : p.operation === "solve" ? (solutions?.length === 1 ? r.items[0] : null) : r.exact;
   const plain = one?.plain;
-  const readable = async (text) => {
-    if (typeof text !== "string" || !text || text.length > 4096) return false;
-    // Parsing alone is not enough: an unknown function name (ceiling(x)) parses but the next step could not work with it.
-    return !!(await compute(blank, { operation: "evaluate", text })).result;
+  // `text` is passed only if reading it back gives the same expression tree. Reading alone is not enough: an unknown function name (ceiling(x))
+  // parses but cannot be evaluated, and a constant the parser does not know (EulerGamma) would come back as an ordinary variable.
+  const readable = async (text, ast) => {
+    if (typeof text !== "string" || !text || text.length > 4096 || !ast) return false;
+    const back = (await compute(blank, { operation: "evaluate", text })).result;
+    return !!back && isDeepStrictEqual(back.exact?.ast, ast);
   };
   // One solution is still approximated as a list: "[2.00000000000000]".
   const approx = solutions ? r.approx?.plain?.replace(/^\[(.*)\]$/, "$1") : r.approx?.plain;
   const number = plain ? Number(approx ?? plain) : NaN;
-  const passed = await readable(plain);
+  // A solve item carries its tree as a list of one.
+  const passed = await readable(plain, Array.isArray(one?.ast) ? (one.ast.length === 1 ? one.ast[0] : null) : one?.ast);
   const data = { status: r.status,
     ...(passed ? { text: plain } : {}),
     ...(Number.isFinite(number) ? { value: number } : {}),

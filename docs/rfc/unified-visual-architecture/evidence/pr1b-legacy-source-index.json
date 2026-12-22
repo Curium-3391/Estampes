@@ -69,7 +69,7 @@
     },
     {
       "path": "src/builtin-modules/cas/index.js",
-      "sha256": "293dcfc44141c0b3527d571c65ee257777985ca01e6e0ef0aed3bc4b98553eca"
+      "sha256": "78bd743fb4939341248f793587e564c5ba0a3aae39cdf8226863355949c2e9ad"
     },
     {
       "path": "src/builtin-modules/graph/index.js",
@@ -1100,6 +1100,15 @@
         "src/builtin-modules/cas/index.js"
       ],
       "previousSha256": "2600102b689a9d5f70ae479f38f164319b1295729241ee14b51e51bf9e5a150c"
+    },
+    {
+      "date": "2026-12-22",
+      "authorizedBy": "user 「不要硬編碼」「全部繼續」, in the flow-chaining thread",
+      "reason": "PR #353 review: pass a Flow step's text only when reading it back gives the same expression.",
+      "files": [
+        "src/builtin-modules/cas/index.js"
+      ],
+      "previousSha256": "293dcfc44141c0b3527d571c65ee257777985ca01e6e0ef0aed3bc4b98553eca"
     }
   ]
 }

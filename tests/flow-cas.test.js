@@ -82,4 +82,8 @@ test("one solution is a number too, and a result the next step could not read is
   const odd = await run({ schema: FLOW_SCHEMA, nodes: [node("u", { operation: "evaluate", text: "0^(-1)" }), node("s", { operation: "solve", text: "x-2" })], edges: [] });
   assert.deepEqual(Object.keys(odd.state.nodes.u.data), ["status"], "nothing to pass on from an undefined result");
   assert.deepEqual(odd.state.nodes.s.data, { status: "exact", text: "2", value: 2, solutions: ["2"] });
+  // A constant the parser does not know would read back as a variable: the number passes, the text does not.
+  const gamma = await run({ schema: FLOW_SCHEMA, nodes: [node("g", { operation: "integrate", text: "exp(-x)*ln(x)", variable: "x", lower: "0", upper: "oo" })], edges: [] });
+  assert.equal(gamma.state.nodes.g.data.text, undefined, JSON.stringify(gamma.state.nodes.g));
+  assert.ok(Math.abs(gamma.state.nodes.g.data.value + 0.5772156649) < 1e-6);
 });
