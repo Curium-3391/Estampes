@@ -227,7 +227,7 @@ test("a bundle carries the region sets of its images; importing checks them agai
   const data = (await sharp({ create: { width: 320, height: 200, channels: 3, background: "#228844" } }).png().toBuffer());
   const entry = await intakeImage(data, { source: "test" });
   const store = createRegionStore({ records: fakeRecords() });
-  const made = await store.create({ source: { imageId: entry.imageId, sourceAssetSha256: "a".repeat(64) }, provenance: { engine: "manual" },
+  const made = await store.create({ source: { imageId: entry.imageId, sourceAssetSha256: "a".repeat(64), derivedViewId: "dv:0123456789abcdef" }, provenance: { engine: "manual" },
     regions: [{ outline: square(0.1, 0.1, 0.2), class: "grain" }, { outline: square(0.5, 0.5, 0.2) }] });
   await store.review({ id: made.id, expectedRevision: 1, commandId: "v1", verdicts: [{ id: "r1", verdict: "confirmed" }] });
   await store.edit({ id: made.id, expectedRevision: 2, commandId: "e1", operations: [{ op: "delete", ids: ["r2"] }] });
@@ -240,6 +240,7 @@ test("a bundle carries the region sets of its images; importing checks them agai
   assert.equal(got.extras.regionSets.length, 1);
   const [set] = got.extras.regionSets;
   assert.equal(set.imageId, entry.imageId);
+  assert.deepEqual(set.view, { derivedViewId: "dv:0123456789abcdef" });
   const there = createRegionStore({ records: fakeRecords() });
   const restore = () => there.restore({ source: { imageId: set.imageId, sourceAssetSha256: set.sourceAssetSha256 }, regions: set.regions, nextRegion: set.nextRegion, provenance: set.provenance });
   const first = await restore();

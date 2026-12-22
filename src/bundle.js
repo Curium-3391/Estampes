@@ -417,7 +417,9 @@ async function importBundleOnce(buffer, { name, collision = "reuse", allowPartia
       try {
         const set = parse(item.file), imageId = idMap.get(set?.source?.imageId);
         if (!imageId) { warnings.push("A region set in the bundle belongs to no image in it; it was left out."); continue; }
-        extras.regionSets.push({ id: String(set.id).slice(0, 32), imageId, sourceAssetSha256: String(entries.get(set.source.imageId)?.sourceAssetId ?? "").replace(/^sha256:/, ""), regions: set.regions, nextRegion: set.nextRegion, provenance: set.provenance });
+        // Where a set was traced or detected (a processed view and its recipe) is part of what it is.
+        const view = Object.fromEntries(["derivedViewId", "recipeHash"].filter((k) => typeof set.source[k] === "string" && set.source[k].length <= 128).map((k) => [k, set.source[k]]));
+        extras.regionSets.push({ id: String(set.id).slice(0, 32), imageId, view, sourceAssetSha256: String(entries.get(set.source.imageId)?.sourceAssetId ?? set.source.sourceAssetSha256 ?? "").replace(/^sha256:/, ""), regions: set.regions, nextRegion: set.nextRegion, provenance: set.provenance });
       } catch { warnings.push("A region set in the bundle could not be read; it was left out."); }
     }
     for (const n of (Array.isArray(ex.notebooks) ? ex.notebooks : []).slice(0, MAX_NOTEBOOKS)) {

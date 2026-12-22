@@ -392,10 +392,10 @@ export function createRegionStore({ records, total = REGION_LIMITS.total, now = 
       checkSetSize(items);
       const next = Math.max(highest + 1, Number.isSafeInteger(nextRegion) ? nextRegion : 0);
       // `importedFrom` says where a copy came from, not what it is.
-      const what = (list, after, from) => { const { importedFrom: _i, ...kept } = from ?? {}; return canonical({ regions: list, next: after, provenance: kept }); };
+      const what = (list, after, from, src) => { const { importedFrom: _i, ...kept } = from ?? {}; return canonical({ regions: list, next: after, provenance: kept, view: [src.derivedViewId ?? null, src.recipeHash ?? null] }); };
       return withLocks(["create"], async () => {
         const have = await all();
-        const same = have.find((r) => r.source.imageId === source.imageId && what(r.regions, r.nextRegion ?? r.regions.length + 1, r.provenance) === what(items, next, provenance));
+        const same = have.find((r) => r.source.imageId === source.imageId && what(r.regions, r.nextRegion ?? r.regions.length + 1, r.provenance, r.source) === what(items, next, provenance, source));
         if (same) return { record: clone(same), existed: true };
         if (have.length >= total) throw new RegionError("the store holds the most region sets it allows (" + total + ")", "limit");
         const id = await fresh(), at = now();

@@ -114,7 +114,7 @@ async function installRegionSets(sets, bundleId) {
   if (!moduleHost.regions) { out.notes.push(sets.length + " region set(s) in the bundle were left out: this server has no durable region storage."); return out; }
   for (const set of sets) {
     try {
-      const done = await moduleHost.regions.restore({ source: { imageId: set.imageId, sourceAssetSha256: set.sourceAssetSha256 }, regions: set.regions, nextRegion: set.nextRegion,
+      const done = await moduleHost.regions.restore({ source: { imageId: set.imageId, sourceAssetSha256: set.sourceAssetSha256, ...set.view }, regions: set.regions, nextRegion: set.nextRegion,
         provenance: { ...(set.provenance && typeof set.provenance === "object" && JSON.stringify(set.provenance).length < 4096 ? set.provenance : { engine: "unknown" }), importedFrom: { bundleId, regionSetId: set.id } } });
       out[done.existed ? "existing" : "restored"]++;
     } catch (error) { out.notes.push("Region set " + set.id + " was not imported: " + String(error?.message || error)); }
