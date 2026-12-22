@@ -4,6 +4,7 @@ The version in `package.json` is the single source of truth. Earlier milestone d
 
 ## Unreleased
 
+- Region sets travel in `.estampes` bundles (#116): export includes the sets of the bundled images, import restores them with their verdicts. Older versions import the bundle but leave the sets out without saying so.
 - `plot_result` uses the `label` it is given (it was ignored). Without one the label now follows the formula and is shortened like any other long label, and redrawing a plot keeps a name that was chosen for it.
 - `manage_surface_panels` opens the panel when only its module or only its panel id is given and one panel fits, lists the choices when it cannot tell, and names the stored instance an opened module view shows.
 - Docker: OCR can be included with `ESTAMPES_WITH_OCR=1`; it and `ESTAMPES_WITH_PDF=1` set in `.env` now survive `docker compose up -d --build`.

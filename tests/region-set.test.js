@@ -1,3 +1,7 @@
+import { exportBundle, importBundle } from "../src/bundle.js";
+import { createWorkspace, clearWorkspaces } from "../src/workspace.js";
+import { intakeImage } from "../src/storage.js";
+import { clearImages } from "../src/image-store.js";
 import { labelPoints } from "../src/regions/picture.js";
 // #116 A2a: region sets as UVA records of their own.
 import test from "node:test";
@@ -217,4 +221,60 @@ test("a person's verdicts need the current revision, apply once and survive an u
   assert.equal(undone.record.regions[1].verification, "confirmed");
   const changed = await store.edit({ id: made.id, expectedRevision: 4, commandId: "e2", operations: [{ op: "update", id: "r2", class: "b" }] });
   assert.equal(changed.record.regions[1].verification, "unverified");
+});
+
+test("a bundle carries the region sets of its images; importing checks them again and does not double them", async () => {
+  const data = (await sharp({ create: { width: 320, height: 200, channels: 3, background: "#228844" } }).png().toBuffer());
+  const entry = await intakeImage(data, { source: "test" });
+  const store = createRegionStore({ records: fakeRecords() });
+  const made = await store.create({ source: { imageId: entry.imageId, sourceAssetSha256: "a".repeat(64), derivedViewId: "dv:0123456789abcdef" }, provenance: { engine: "manual" },
+    regions: [{ outline: square(0.1, 0.1, 0.2), class: "grain" }, { outline: square(0.5, 0.5, 0.2) }] });
+  await store.review({ id: made.id, expectedRevision: 1, commandId: "v1", verdicts: [{ id: "r1", verdict: "confirmed" }] });
+  await store.edit({ id: made.id, expectedRevision: 2, commandId: "e1", operations: [{ op: "delete", ids: ["r2"] }] });
+  const ws = (await createWorkspace({ items: [{ set: entry.imageId }] })).workspace.id;
+  const built = await exportBundle(ws, { regionSets: (ids) => store.exportSets(ids) });
+  assert.equal(built.manifest.extras.regionSets.length, 1);
+
+  clearImages(); clearWorkspaces();
+  const got = await importBundle(built.buffer);
+  assert.equal(got.extras.regionSets.length, 1);
+  const [set] = got.extras.regionSets;
+  assert.equal(set.imageId, entry.imageId);
+  assert.deepEqual(set.view, { derivedViewId: "dv:0123456789abcdef" });
+  const again = await importBundle(built.buffer);
+  assert.deepEqual([again.repeated, again.extras.regionSets], [true, got.extras.regionSets], "a repeated import can still store sets that failed the first time");
+  const there = createRegionStore({ records: fakeRecords() });
+  const restore = () => there.restore({ source: { imageId: set.imageId, sourceAssetSha256: set.sourceAssetSha256 }, regions: set.regions, nextRegion: set.nextRegion, provenance: set.provenance });
+  const first = await restore();
+  assert.deepEqual(first.record.regions.map((r) => [r.id, r.verification, r.class]), [["r1", "confirmed", "grain"]]);
+  assert.equal(first.record.nextRegion, 3, "a deleted id is not given out again");
+  assert.equal((await restore()).existed, true);
+  // the same outlines with another id, value or next id are another set
+  const variant = (change) => there.restore({ source: { imageId: set.imageId, sourceAssetSha256: set.sourceAssetSha256 }, provenance: set.provenance, nextRegion: set.nextRegion, regions: set.regions, ...change });
+  for (const change of [{ regions: [{ ...set.regions[0], id: "r7" }] }, { regions: [{ ...set.regions[0], confidence: 0.9 }] }, { nextRegion: 9 }]) assert.equal((await variant(change)).existed, false, JSON.stringify(change));
+  // a retry of the same bundle finds its own set again, even after an edit
+  const from = { ...set.provenance, importedFrom: { bundleId: "b1", regionSetId: "s1" } };
+  const made1 = await variant({ provenance: from, nextRegion: 20 });
+  assert.equal((await variant({ provenance: from, nextRegion: 21, retry: true })).record.id, made1.record.id);
+  // a set that was only found equal remembers the bundle too, and another original is another set
+  const other = { ...set.provenance, importedFrom: { bundleId: "b2", regionSetId: "s1" } };
+  const reused = await variant({ provenance: other });
+  assert.equal(reused.existed, true);
+  await there.edit({ id: reused.record.id, expectedRevision: reused.record.revision, commandId: "c-reused", operations: [{ op: "update", id: "r1", class: "void" }] });
+  assert.equal((await variant({ provenance: other, retry: true })).record.id, reused.record.id);
+  assert.equal((await there.restore({ source: { imageId: set.imageId, sourceAssetSha256: "b".repeat(64), ...set.view }, provenance: set.provenance, nextRegion: set.nextRegion, regions: [{ ...set.regions[0], confidence: 0.5 }] })).existed, false);
+  // an edit that lands while an import is noting the set is not written over
+  const before = await there.read(reused.record.id);
+  const [, noted] = await Promise.all([
+    there.edit({ id: before.id, expectedRevision: before.revision, commandId: "c-meanwhile", operations: [{ op: "update", id: "r1", class: "crack" }] }),
+    variant({ provenance: { ...set.provenance, importedFrom: { bundleId: "b3", regionSetId: "s1" } }, regions: before.regions, nextRegion: before.nextRegion }),
+  ]);
+  assert.equal(noted.existed, true);
+  const after = await there.read(before.id);
+  assert.deepEqual([after.revision, after.regions[0].class, after.imports.length], [before.revision + 1, "crack", 2]);
+  // every region deleted: still a set, and it travels
+  const empty = await variant({ regions: [], nextRegion: 4 });
+  assert.deepEqual([empty.existed, empty.record.regions, empty.record.nextRegion], [false, [], 4]);
+  await assert.rejects(there.restore({ source: first.record.source, provenance: {}, regions: [{ id: "r1", outline: square(0.9, 0.9, 0.5) }] }), /outside the image/);
+  await assert.rejects(there.restore({ source: first.record.source, provenance: {}, regions: [{ id: "x", outline: square(0.1, 0.1, 0.1) }] }), /region id/);
 });
