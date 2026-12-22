@@ -8,7 +8,7 @@ import { z } from "zod";
 import { validateValue } from "./json-schema.js";
 import { OBJECT_TYPES } from "../scene/objects.js";
 import { capabilityPermissions, missingPermissions } from "./permissions.js";
-import { applySceneOps, renderedObjects, sceneRevision, SceneOpsError, VISIBILITY } from "../scene/scene-ops.js";
+import { applySceneOps, renderedObjects, sceneRevision, SceneOpsError, MAX_OPS, VISIBILITY } from "../scene/scene-ops.js";
 import { localized } from "./manifest.js";
 import { plotContext } from "./plot-context.js";
 import { register, sourceChanged, markStale, bindingsOf, MAX_DERIVED_PER_CANVAS } from "../documents/derived-coordinator.js";
@@ -34,10 +34,11 @@ function otherDocument(value, own, depth = 0) {
 function withReplaced(entry, moduleId, operations, replaces) {
   if (!replaces?.length || !operations.some((op) => op?.op === "object.create")) return operations;
   const all = renderedObjects(entry);
+  const locked = new Set((entry.layers ?? []).filter((l) => l.locked).map((l) => l.id));
   const used = new Set(operations.flatMap((op) => [op?.id, op?.props?.frame]));
   const needed = new Set(all.flatMap((r) => OBJECT_TYPES[r.object.type].dependsOn?.(r.object.props) ?? []));
   const gone = all.filter((r) => replaces.includes(r.object.id) && r.object.provenance?.module === moduleId && !r.object.provenance?.editedByUser &&
-    !r.layer?.locked && !used.has(r.object.id) && !needed.has(r.object.id));
+    !locked.has(r.object.layer) && !used.has(r.object.id) && !needed.has(r.object.id));
   return [...gone.map((r) => ({ op: "object.delete", id: r.object.id })), ...operations];
 }
 
@@ -358,10 +359,12 @@ export function createRouter({ registry, audit, canvases, runtimes, jobs = null,
         if (output.operations.length) {
           if (!entry) throw new ModuleError(capId + " returned scene operations but has no canvas", "output");
           try {
-            scene = applySceneOps(entry, withReplaced(entry, manifest.id, output.operations, replaces), {
+            const operations = withReplaced(entry, manifest.id, output.operations, replaces);
+            // The limit on a batch is for what a module asks; the deletions the core adds come on top.
+            scene = applySceneOps(entry, operations, {
               author: "module", module: manifest.id, moduleVersion: manifest.version, capability: capId, method: output.method,
               layerName: localized(manifest, "name"),
-            }, { expectedRevision: checkRevision ? seen : undefined, visibility, layer });
+            }, { expectedRevision: checkRevision ? seen : undefined, visibility, layer, maxOps: MAX_OPS + operations.length - output.operations.length });
           } catch (error) {
             audit.record({ kind: "run.rejected", module: manifest.id, capability: capId, canvas: entry.imageId, error: String(error?.message || error).slice(0, 300) });
             if (error instanceof SceneOpsError) throw new ModuleError("the module's result was refused: " + error.message, error.code === "conflict" ? "conflict" : "output");

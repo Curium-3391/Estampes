@@ -1,0 +1,45 @@
+// #86: replacing what a drawing step drew before. The deletions the core adds do not count against the module's batch limit, and marks in a layer
+// the person locked stay where they are.
+import test, { before, after } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createModuleHost } from "../src/modules/index.js";
+import { createBlankCanvas } from "../src/scene/blank-canvas.js";
+import { canvasObjects } from "../src/scene/scene-ops.js";
+import { ensureImage } from "../src/storage.js";
+import { runFlow, emptyState } from "../src/flow/run.js";
+import { FLOW_SCHEMA } from "../src/flow/graph.js";
+
+const MARKS = "org.example.marks";
+const manifest = { schema: "estampes.module/2", id: MARKS, name: "Marks", description: "An invented module that draws dots.", version: "1.0.0", publisher: { name: "Example" }, license: "MPL-2.0",
+  category: "diagram", coreCompatibility: ">=0.10.0 <1.0.0", permissions: ["canvas.read", "canvas.write", "workspace.write"], runtime: { kind: "builtin", entry: MARKS, abi: 1 },
+  capabilities: [{ id: "dots", title: "Dots", description: "Draws a row of dots.", target: "document-or-new", needs: ["canvas.read", "canvas.write", "workspace.write"],
+    inputSchema: { type: "object", additionalProperties: false, properties: { count: { type: "integer", minimum: 1, maximum: 64 } }, required: ["count"] } }] };
+const module = { manifest, run: async (_c, { count }) => ({ operations: Array.from({ length: count }, (_, i) => ({ op: "object.create", type: "shape", props: { kind: "point", x: (i + 1) / 100, y: count / 100 } })) }) };
+let dir, h;
+
+before(async () => {
+  dir = await mkdtemp(join(tmpdir(), "estampes-flow-draw-"));
+  h = await createModuleHost({ storageDir: dir, coreVersion: "0.18.0", builtins: [module], canvases: { ensure: ensureImage, create: createBlankCanvas, save: async () => {} } });
+  const plan = await h.lifecycle.prepare("enable", MARKS); await h.lifecycle.commit(plan.planId, { consent: plan.consent });
+});
+after(async () => { if (dir) await rm(dir, { recursive: true, force: true }); });
+
+const run = (count, state = emptyState()) => runFlow({ flow: { schema: FLOW_SCHEMA, nodes: [{ id: "d", module: MARKS, capability: "dots", params: { count } }], edges: [] }, router: h.router, registry: h.registry, state });
+
+test("a rerun replaces more drawing than fits one batch with its deletions, and leaves a locked layer alone", async () => {
+  const a = await run(40);
+  assert.equal(a.ok, true, JSON.stringify(a.state));
+  const { canvas } = a.state.nodes.d;
+  const b = await run(41, a.state);
+  assert.equal(b.ok, true, JSON.stringify(b.state));
+  const entry = await ensureImage(canvas);
+  assert.equal(canvasObjects(entry).length, 41);
+
+  for (const layer of entry.layers) layer.locked = true;
+  const c = await run(3, b.state);
+  assert.equal(c.ok, true, JSON.stringify(c.state));
+  assert.equal(canvasObjects(await ensureImage(canvas)).length, 44);
+});

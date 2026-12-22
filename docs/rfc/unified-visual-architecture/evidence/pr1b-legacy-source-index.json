@@ -281,7 +281,7 @@
     },
     {
       "path": "src/scene/scene-ops.js",
-      "sha256": "44b8b1e651c233405f9a57fb28afc1cd48905370e6383173c108f5577ac5df4e"
+      "sha256": "55bd002f8e7205dbceac4117723510c073b0bb0f377ef82e53f36eccd5565292"
     },
     {
       "path": "src/scene-catalog.js",
@@ -1109,6 +1109,15 @@
         "src/builtin-modules/cas/index.js"
       ],
       "previousSha256": "293dcfc44141c0b3527d571c65ee257777985ca01e6e0ef0aed3bc4b98553eca"
+    },
+    {
+      "date": "2026-12-22",
+      "authorizedBy": "user 「不要硬編碼」「全部繼續」, in the flow-chaining thread",
+      "reason": "PR #357 review: the deletions the core adds when a drawing step runs again do not count against a module's batch limit.",
+      "files": [
+        "src/scene/scene-ops.js"
+      ],
+      "previousSha256": "44b8b1e651c233405f9a57fb28afc1cd48905370e6383173c108f5577ac5df4e"
     }
   ]
 }

@@ -79,9 +79,9 @@ export class SceneOpsError extends Error {
 }
 
 // source: { author: "module"|"user"|"assistant", module?, moduleVersion?, capability?, method? }
-// options: { expectedRevision, visibility (default for creates), layer (layer name), now }
-export function applySceneOps(entry, operations, source, { expectedRevision, visibility = "public", layer: layerName, now = new Date().toISOString() } = {}) {
-  const parsed = OperationsSchema.safeParse(operations);
+// options: { expectedRevision, visibility (default for creates), layer (layer name), now, maxOps (the core's own, for a batch it added to) }
+export function applySceneOps(entry, operations, source, { expectedRevision, visibility = "public", layer: layerName, now = new Date().toISOString(), maxOps = MAX_OPS } = {}) {
+  const parsed = (maxOps === MAX_OPS ? OperationsSchema : z.array(OpSchema).max(maxOps)).safeParse(operations);
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
     throw new SceneOpsError((issue.path.length ? "operations." + issue.path.join(".") + ": " : "") + issue.message +
