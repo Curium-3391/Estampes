@@ -1,3 +1,4 @@
+import { applyMeasureOp } from "../src/image/ops-measure.js";
 import test, { beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -231,4 +232,15 @@ test("MCP: assess, rectify, calibrate in the rectified view, measure, register a
     const noReg = await client.callTool({ name: "compare_images", arguments: { registrationId: "reg:0123456789abcdef" } });
     assert.equal(noReg.isError, true);
   } finally { await client.close().catch(() => {}); handle.kill(); }
+});
+
+test("optical density is logarithmic; the distance transform counts pixels to the background", async () => {
+  const od = await applyMeasureOp({ data: Buffer.from([255, 127, 15, 0]), width: 4, height: 1, channels: 1 }, { op: "optical_density" });
+  assert.deepEqual([...od.data], [0, 32, 128, 255]);
+  // a 7 x 7 light square on dark: the centre is 4 pixels from the background, its rim 1
+  const data = Buffer.from(Array.from({ length: 81 }, (_, i) => { const x = i % 9, y = (i - x) / 9; return x >= 1 && x <= 7 && y >= 1 && y <= 7 ? 255 : 0; }));
+  const d = await applyMeasureOp({ data, width: 9, height: 9, channels: 1 }, { op: "distance_transform" });
+  assert.deepEqual([d.data[4 * 9 + 4], d.data[1 * 9 + 4], d.data[0]], [4, 1, 0]);
+  const dark = await applyMeasureOp({ data, width: 9, height: 9, channels: 1 }, { op: "distance_transform", foreground: "dark" });
+  assert.equal(dark.data[4 * 9 + 4], 0);
 });

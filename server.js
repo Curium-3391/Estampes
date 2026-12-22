@@ -387,6 +387,8 @@ const OpSchema = z.discriminatedUnion("op", [
   z.object({ op: z.literal("morphology"), operation: z.enum(["erode", "dilate", "open", "close"]), radius: z.number().int().min(1).max(20).optional(),
     shape: z.enum(["square", "disk"]).optional() }).describe("Clean or join binary strokes; radius is in analysis pixels (see sourcePixelsPerOutputPixel)"),
   z.object({ op: z.literal("canny"), sigma: z.number().min(0).max(5).optional(), low: z.number().min(0.01).max(1).optional(), high: z.number().min(0.01).max(1).optional() }).describe("Thin single-pixel edges with hysteresis; thresholds are fractions of the strongest gradient in the crop"),
+  z.object({ op: z.literal("optical_density") }).describe("-log10 of each colour (0 white, 255 black): absorption, as in stained sections, adds up instead of multiplying"),
+  z.object({ op: z.literal("distance_transform"), foreground: z.enum(["light", "dark"]).optional() }).describe("After threshold: each foreground pixel becomes its distance to the background in analysis pixels (255 = 255 or more)"),
 ]);
 const Pt01 = z.object({ x: z.number().finite(), y: z.number().finite() });
 const GeometrySchema = z.array(z.discriminatedUnion("op", [
