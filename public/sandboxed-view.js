@@ -238,9 +238,10 @@ async function svRead(p,def){
 async function svSync(id,tick){
  const s=sv.get(id),p=svPanel(id),def=wb.moduleViews?.[id];
  if(!s||!s.ready||!p||!def||def.unavailable||p.moduleState!=="enabled")return;
+ const gen=s.gen;// taken before waiting: a frame replaced meanwhile must not be handed this caller's old binding
  while(s.syncing){if(tick)return;await s.syncing;}
- if(!s.ready)return;
- const gen=s.gen;let inst,done;s.syncing=new Promise(r=>{done=r;});
+ if(s.gen!==gen||!s.ready)return;
+ let inst,done;s.syncing=new Promise(r=>{done=r;});
  try{inst=await svRead(p,def);}
  catch(err){if(s.gen===gen&&err.code!=="stale"){if(err.transient)svFail(id,"read",err,()=>svSync(id));else svError(id,err);}return;}
  finally{if(s.gen===gen)s.syncing=null;done();}
