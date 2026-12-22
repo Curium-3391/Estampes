@@ -16,6 +16,8 @@ export class RegionError extends Error {
 }
 
 const HISTORY_EDITS = 20;
+// The same content gives the same text whatever order its keys are in.
+const canonical = (value) => JSON.stringify(value, (_k, v) => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, v[k]])) : v));
 const VERDICTS = ["confirmed", "rejected", "unverified"];
 const round = (v) => Math.round(v * 1e6) / 1e6;
 const idOk = (id) => typeof id === "string" && /^rs:[0-9a-f]{16}$/.test(id);
@@ -371,9 +373,10 @@ export function createRegionStore({ records, total = REGION_LIMITS.total, now = 
     },
 
     // A set read from a bundle. It is data from a file: every region is checked again. Ids and verdicts are kept, as the marks' are;
-    // a set already here with the same regions is not made twice.
+    // a set already here that is the same in every
+    // carried respect (ids, outlines, values, verdicts, next id, provenance) is not made twice. A set may be empty (all regions deleted).
     async restore({ source, regions, provenance, nextRegion }) {
-      if (!Array.isArray(regions) || !regions.length) throw new RegionError("a region set needs at least one region", "input");
+      if (!Array.isArray(regions)) throw new RegionError("a region set needs its regions", "input");
       if (regions.length > REGION_LIMITS.regions) throw new RegionError(regions.length + " regions; a set holds at most " + REGION_LIMITS.regions, "limit");
       const seen = new Set();
       let highest = 0;
@@ -387,15 +390,17 @@ export function createRegionStore({ records, total = REGION_LIMITS.total, now = 
           origin: ["engine", "user", "assistant"].includes(r.origin) ? r.origin : "assistant", ...(r.editedBy === "assistant" ? { editedBy: r.editedBy } : {}), ...(parents.length ? { parents } : {}) };
       });
       checkSetSize(items);
-      const what = (list) => sigOf(list.map((r) => [r.outline, r.holes ?? [], r.class ?? null, r.verification]));
+      const next = Math.max(highest + 1, Number.isSafeInteger(nextRegion) ? nextRegion : 0);
+      // `importedFrom` says where a copy came from, not what it is.
+      const what = (list, after, from) => { const { importedFrom: _i, ...kept } = from ?? {}; return canonical({ regions: list, next: after, provenance: kept }); };
       return withLocks(["create"], async () => {
         const have = await all();
-        const same = have.find((r) => r.source.imageId === source.imageId && what(r.regions) === what(items));
+        const same = have.find((r) => r.source.imageId === source.imageId && what(r.regions, r.nextRegion ?? r.regions.length + 1, r.provenance) === what(items, next, provenance));
         if (same) return { record: clone(same), existed: true };
         if (have.length >= total) throw new RegionError("the store holds the most region sets it allows (" + total + ")", "limit");
         const id = await fresh(), at = now();
         const record = { schema: REGIONSET_SCHEMA, id, revision: 1, createdAt: at, updatedAt: at, source: clone(source), frame: REGION_FRAME,
-          provenance: clone(provenance), regions: items, nextRegion: Math.max(highest + 1, Number.isSafeInteger(nextRegion) ? nextRegion : 0), rejected: [],
+          provenance: clone(provenance), regions: items, nextRegion: next, rejected: [],
           history: [{ revision: 1, commandId: null, by: "import", at, kind: "create", sig: sigOf({ source, regions: items }) }] };
         if (bytes(record) > REGION_LIMITS.recordBytes) throw new RegionError("the set is larger than " + REGION_LIMITS.recordBytes + " bytes", "limit");
         await records.write("regionset", id, record, { line: { kind: "create", commandId: null } });

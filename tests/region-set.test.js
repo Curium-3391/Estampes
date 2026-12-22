@@ -246,6 +246,12 @@ test("a bundle carries the region sets of its images; importing checks them agai
   assert.deepEqual(first.record.regions.map((r) => [r.id, r.verification, r.class]), [["r1", "confirmed", "grain"]]);
   assert.equal(first.record.nextRegion, 3, "a deleted id is not given out again");
   assert.equal((await restore()).existed, true);
+  // the same outlines with another id, value or next id are another set
+  const variant = (change) => there.restore({ source: { imageId: set.imageId, sourceAssetSha256: set.sourceAssetSha256 }, provenance: set.provenance, nextRegion: set.nextRegion, regions: set.regions, ...change });
+  for (const change of [{ regions: [{ ...set.regions[0], id: "r7" }] }, { regions: [{ ...set.regions[0], confidence: 0.9 }] }, { nextRegion: 9 }]) assert.equal((await variant(change)).existed, false, JSON.stringify(change));
+  // every region deleted: still a set, and it travels
+  const empty = await variant({ regions: [], nextRegion: 4 });
+  assert.deepEqual([empty.existed, empty.record.regions, empty.record.nextRegion], [false, [], 4]);
   await assert.rejects(there.restore({ source: first.record.source, provenance: {}, regions: [{ id: "r1", outline: square(0.9, 0.9, 0.5) }] }), /outside the image/);
   await assert.rejects(there.restore({ source: first.record.source, provenance: {}, regions: [{ id: "x", outline: square(0.1, 0.1, 0.1) }] }), /region id/);
 });
