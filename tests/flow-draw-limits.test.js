@@ -16,8 +16,8 @@ const MARKS = "org.example.marks";
 const manifest = { schema: "estampes.module/2", id: MARKS, name: "Marks", description: "An invented module that draws dots.", version: "1.0.0", publisher: { name: "Example" }, license: "MPL-2.0",
   category: "diagram", coreCompatibility: ">=0.10.0 <1.0.0", permissions: ["canvas.read", "canvas.write", "workspace.write"], runtime: { kind: "builtin", entry: MARKS, abi: 1 },
   capabilities: [{ id: "dots", title: "Dots", description: "Draws a row of dots.", target: "document-or-new", needs: ["canvas.read", "canvas.write", "workspace.write"],
-    inputSchema: { type: "object", additionalProperties: false, properties: { count: { type: "integer", minimum: 1, maximum: 64 } }, required: ["count"] } }] };
-const module = { manifest, run: async (_c, { count }) => ({ operations: Array.from({ length: count }, (_, i) => ({ op: "object.create", type: "shape", props: { kind: "point", x: (i + 1) / 100, y: count / 100 } })) }) };
+    inputSchema: { type: "object", additionalProperties: false, properties: { count: { type: "integer", minimum: 1, maximum: 64 }, framed: { type: "boolean" } }, required: ["count"] } }] };
+const module = { manifest, run: async (_c, { count, framed }) => ({ operations: framed ? [{ op: "object.create", ref: "a", type: "axes-2d", props: { xRange: [0, count], yRange: [0, count] } }, { op: "object.create", type: "function-plot", props: { expression: "x", frame: "$a" } }] : Array.from({ length: count }, (_, i) => ({ op: "object.create", type: "shape", props: { kind: "point", x: (i + 1) / 100, y: count / 100 } })) }) };
 let dir, h;
 
 before(async () => {
@@ -27,7 +27,7 @@ before(async () => {
 });
 after(async () => { if (dir) await rm(dir, { recursive: true, force: true }); });
 
-const run = (count, state = emptyState()) => runFlow({ flow: { schema: FLOW_SCHEMA, nodes: [{ id: "d", module: MARKS, capability: "dots", params: { count } }], edges: [] }, router: h.router, registry: h.registry, state });
+const run = (count, state = emptyState(), framed) => runFlow({ flow: { schema: FLOW_SCHEMA, nodes: [{ id: "d", module: MARKS, capability: "dots", params: { count, ...(framed ? { framed } : {}) } }], edges: [] }, router: h.router, registry: h.registry, state });
 
 test("a rerun replaces more drawing than fits one batch with its deletions, and leaves a locked layer alone", async () => {
   const a = await run(40);
@@ -42,4 +42,20 @@ test("a rerun replaces more drawing than fits one batch with its deletions, and 
   const c = await run(3, b.state);
   assert.equal(c.ok, true, JSON.stringify(c.state));
   assert.equal(canvasObjects(await ensureImage(canvas)).length, 44);
+  // Everything this step still has on the canvas is remembered, so it can be replaced once the layer is unlocked.
+  assert.equal(c.state.nodes.d.objects.length, 44);
+  for (const layer of (await ensureImage(canvas)).layers) layer.locked = false;
+  const d = await run(2, c.state);
+  assert.equal(d.ok, true, JSON.stringify(d.state));
+  assert.equal(canvasObjects(await ensureImage(canvas)).length, 2);
+});
+
+test("axes a step drew with its own plot go with it on the next run", async () => {
+  const a = await run(5, emptyState(), true);
+  assert.equal(a.ok, true, JSON.stringify(a.state));
+  const b = await run(6, a.state, true);
+  assert.equal(b.ok, true, JSON.stringify(b.state));
+  const left = canvasObjects(await ensureImage(b.state.nodes.d.canvas));
+  assert.deepEqual(left.map((o) => o.type).sort(), ["axes-2d", "function-plot"]);
+  assert.deepEqual(left.find((o) => o.type === "axes-2d").props.xRange, [0, 6]);
 });

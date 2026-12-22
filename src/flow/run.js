@@ -86,7 +86,8 @@ export async function runFlow({ flow, router, registry, state = emptyState(), si
       const same = kept?.data !== undefined && stable(kept.data) === stable(data);
       // An identical result keeps its revision: what depends on it sees no change.
       next.nodes[id] = { status: "fresh", revision: same ? kept.revision : (kept?.revision ?? 0) + 1, inputsHash, data, at: same ? kept.at : now(),
-        ...(draws ? { canvas: run.entry.imageId, objects: [...(replaces ?? []).filter((o) => !gone.has(o)), ...made].slice(-64) } : {}) };
+        ...(draws ? { canvas: run.entry.imageId, // Every object of this step still on the canvas, so a later run can replace it (bounded by what a canvas holds).
+          objects: [...(replaces ?? []).filter((o) => !gone.has(o)), ...made].filter((o) => run.entry.objects?.has(o) ?? true) } : {}) };
       report.ran.push(id);
     } catch (error) {
       next.nodes[id] = { status: "error", code: error?.code ?? "run", message: short(error), ...drawn(kept), ...lastGood(kept) };

@@ -36,10 +36,22 @@ function withReplaced(entry, moduleId, operations, replaces) {
   const all = renderedObjects(entry);
   const locked = new Set((entry.layers ?? []).filter((l) => l.locked).map((l) => l.id));
   const used = new Set(operations.flatMap((op) => [op?.id, op?.props?.frame]));
-  const needed = new Set(all.flatMap((r) => OBJECT_TYPES[r.object.type].dependsOn?.(r.object.props) ?? []));
-  const gone = all.filter((r) => replaces.includes(r.object.id) && r.object.provenance?.module === moduleId && !r.object.provenance?.editedByUser &&
-    !locked.has(r.object.layer) && !used.has(r.object.id) && !needed.has(r.object.id));
-  return [...gone.map((r) => ({ op: "object.delete", id: r.object.id })), ...operations];
+  const gone = new Map(all.filter((r) => replaces.includes(r.object.id) && r.object.provenance?.module === moduleId && !r.object.provenance?.editedByUser &&
+    !locked.has(r.object.layer) && !used.has(r.object.id)).map((r) => [r.object.id, r]));
+  const dependsOn = (r) => OBJECT_TYPES[r.object.type].dependsOn?.(r.object.props) ?? [];
+  // What an object that stays depends on stays too, and what that depends on in turn.
+  for (let more = true; more;) {
+    more = false;
+    for (const r of all) if (!gone.has(r.object.id)) for (const id of dependsOn(r)) if (gone.delete(id)) more = true;
+  }
+  // Dependents go before what they depend on (a plot before its axes).
+  const order = [];
+  while (gone.size) {
+    const needed = new Set([...gone.values()].flatMap(dependsOn));
+    const free = [...gone.keys()].filter((id) => !needed.has(id));
+    for (const id of free.length ? free : [...gone.keys()]) { order.push(id); gone.delete(id); }
+  }
+  return [...order.map((id) => ({ op: "object.delete", id })), ...operations];
 }
 
 export class ModuleError extends Error {
