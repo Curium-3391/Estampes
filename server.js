@@ -2811,7 +2811,7 @@ function makeServer() {
     "get_region_set",
     {
       title: "Read region sets",
-      description: "With regionSetId: one region set's summary (count, classes, verification, covered area as a fraction of the image) and a page of its regions. With imageId instead: the sets saved for that image. Areas are fractions of the image, not real units.",
+      description: "With regionSetId: one region set's summary (count, classes, verification, summed region area as a fraction of the image, where overlaps count once per region) and a page of its regions. With imageId instead: the sets saved for that image. Areas are fractions of the image, not real units.",
       inputSchema: z.object({
         regionSetId: RegionSetId.optional(),
         imageId: ImageIdSchema.optional(),

@@ -23,6 +23,7 @@ regions[]   { id: "r<n>", outline: [[x,y], ...], holes?: [...],
 rejected[]  outlines a person rejected, so a rerun does not bring them back
 ```
 
+- Outlines do not cross themselves; holes lie strictly inside their outline and apart from each other. Regions may overlap, so the summary's `summedAreaFraction` counts a shared part once per region.
 - Outlines are the editable geometry. A mask, when present, is an immutable content-addressed asset; editing a region does not rewrite it, and the region records that its outline no longer matches.
 - Region ids are never reused. A merge or split creates new ids that name their parents.
 - Coordinates are always relative to the source image. Geometry found in a processed view is mapped back through the view's stored transform, with the view's id and recipe hash recorded.

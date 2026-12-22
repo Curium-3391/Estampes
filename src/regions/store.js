@@ -17,6 +17,31 @@ export class RegionError extends Error {
 const round = (v) => Math.round(v * 1e6) / 1e6;
 const idOk = (id) => typeof id === "string" && /^rs:[0-9a-f]{16}$/.test(id);
 
+const side = (a, b, c) => Math.sign((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]));
+const within = (a, b, p) => p[0] >= Math.min(a[0], b[0]) && p[0] <= Math.max(a[0], b[0]) && p[1] >= Math.min(a[1], b[1]) && p[1] <= Math.max(a[1], b[1]);
+// Segments ab and cd: "cross" when they pass through each other, "touch" when they only meet or run along each other, else null.
+function meet(a, b, c, d) {
+  const s = side(a, b, c), t = side(a, b, d), u = side(c, d, a), v = side(c, d, b);
+  if (s * t < 0 && u * v < 0) return "cross";
+  return (!s && within(a, b, c)) || (!t && within(a, b, d)) || (!u && within(c, d, a)) || (!v && within(c, d, b)) ? "touch" : null;
+}
+const edges = (ringPoints) => ringPoints.map((p, i) => [p, ringPoints[(i + 1) % ringPoints.length]]);
+const ringsMeet = (a, b) => edges(a).some(([p, q]) => edges(b).some(([r, t]) => meet(p, q, r, t)));
+function inside(point, ringPoints) {
+  let odd = false;
+  for (const [a, b] of edges(ringPoints)) if ((a[1] > point[1]) !== (b[1] > point[1]) && point[0] < a[0] + ((point[1] - a[1]) / (b[1] - a[1])) * (b[0] - a[0])) odd = !odd;
+  return odd;
+}
+// Holes lie strictly inside the outline and apart from each other, so a region's area is its outline less its holes.
+function checkHoles(outline, holes, name) {
+  holes.forEach((hole, i) => {
+    if (ringsMeet(hole, outline) || !inside(hole[0], outline)) throw new RegionError(name + ": hole " + (i + 1) + " is not inside the outline", "input");
+    for (const other of holes.slice(0, i)) {
+      if (ringsMeet(hole, other) || inside(hole[0], other) || inside(other[0], hole)) throw new RegionError(name + ": its holes overlap", "input");
+    }
+  });
+}
+
 // A closed outline: at least 3 points of 0..1 (the space marks use) enclosing some area. Points outside the image are refused, never clamped.
 function ring(points, what, count) {
   if (!Array.isArray(points) || points.length < 3) throw new RegionError(what + " needs at least 3 points", "input");
@@ -28,6 +53,8 @@ function ring(points, what, count) {
   });
   let area = 0;
   for (let i = 0; i < out.length; i++) { const a = out[i], b = out[(i + 1) % out.length]; area += a[0] * b[1] - b[0] * a[1]; }
+  const sides = edges(out);
+  if (sides.some(([a, b], i) => sides.some(([c, d], j) => j > i && meet(a, b, c, d) === "cross"))) throw new RegionError(what + " crosses itself", "input");
   if (Math.abs(area) < 1e-9) throw new RegionError(what + " encloses no area", "input");
   count.points += out.length;
   return out;
@@ -42,7 +69,7 @@ function checkRegions(regions) {
     const holes = r?.holes ?? [];
     if (!Array.isArray(holes) || holes.length > REGION_LIMITS.holes) throw new RegionError(name + " has too many holes (at most " + REGION_LIMITS.holes + ")", "limit");
     const item = { id: "r" + (i + 1), outline: ring(r?.outline, name, count) };
-    if (holes.length) item.holes = holes.map((h) => ring(h, name + " hole", count));
+    if (holes.length) { item.holes = holes.map((h) => ring(h, name + " hole", count)); checkHoles(item.outline, item.holes, name); }
     if (r.class !== undefined) {
       if (typeof r.class !== "string" || !r.class.trim() || r.class.length > REGION_LIMITS.classChars) throw new RegionError(name + ": class is 1 to " + REGION_LIMITS.classChars + " characters", "input");
       item.class = r.class.trim();
@@ -69,7 +96,8 @@ export function summarize(record) {
   }
   return {
     id: record.id, revision: record.revision, imageId: record.source.imageId, regions: record.regions.length, classes, verification,
-    areaFraction: round(covered), createdAt: record.createdAt, updatedAt: record.updatedAt,
+    // A sum over regions: where regions overlap, the shared part counts once per region.
+    summedAreaFraction: round(covered), createdAt: record.createdAt, updatedAt: record.updatedAt,
   };
 }
 

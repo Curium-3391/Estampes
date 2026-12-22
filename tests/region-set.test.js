@@ -22,7 +22,7 @@ test("a set is created unverified, with stable ids and a summary", async () => {
   const s = summarize(record);
   assert.equal(s.regions, 2);
   assert.deepEqual(s.classes, { grain: 1 });
-  assert.ok(Math.abs(s.areaFraction - (0.04 - 0.0025 + 0.01)) < 1e-6);
+  assert.ok(Math.abs(s.summedAreaFraction - (0.04 - 0.0025 + 0.01)) < 1e-6);
   assert.deepEqual(await store.list({ imageId: source.imageId }), [s]);
   assert.deepEqual(await store.list({ imageId: "img:ffffffffffffffff" }), []);
 });
@@ -35,6 +35,13 @@ test("bad regions and limits are refused, never clamped", async () => {
   await refused([{ outline: [{ x: 0, y: 0 }, { x: 0.5, y: 0.5 }] }], /at least 3/);
   await refused([{ outline: [{ x: 0, y: 0 }, { x: 0.5, y: 0.5 }, { x: 1, y: 1 }] }], /no area/);
   await refused([{ outline: square(0, 0, 0.5), confidence: 2 }], /confidence/);
+  await refused([{ outline: [{ x: 0, y: 0 }, { x: 0.6, y: 0.4 }, { x: 0.6, y: 0 }, { x: 0, y: 0.2 }] }], /crosses itself/);
+  const outer = square(0.1, 0.1, 0.5);
+  await refused([{ outline: square(0, 0, 0.1), holes: [square(0.5, 0.5, 0.4)] }], /not inside/);
+  await refused([{ outline: outer, holes: [square(0.4, 0.4, 0.4)] }], /not inside/);
+  await refused([{ outline: outer, holes: [outer] }], /not inside/);
+  await refused([{ outline: outer, holes: [square(0.2, 0.2, 0.2), square(0.3, 0.3, 0.2)] }], /holes overlap/);
+  await refused([{ outline: outer, holes: [square(0.2, 0.2, 0.3), square(0.3, 0.3, 0.1)] }], /holes overlap/);
   await refused(Array.from({ length: REGION_LIMITS.regions + 1 }, () => ({ outline: square(0, 0, 0.5) })), /at most 1000/);
   assert.equal(records.map.size, 0);
   await make(store);
