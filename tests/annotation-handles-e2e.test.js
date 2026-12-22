@@ -85,7 +85,7 @@ for (const kind of CANVAS_KINDS) for (const touch of [false, true]) test("drag, 
     assert.ok(near(arr.geometry.x, 0.6, 0.002), "the other end stays");
 
     // The AI is told what changed, with geometry.
-    const r = await s.call("present_visual", { imageId });
+    const r = await s.quietPresent({ imageId });
     const text = r.content.map((c) => c.text ?? "").join(" ");
     assert.match(text, /moved YOUR mark box/); assert.match(text, /resized YOUR mark box/); assert.match(text, /reshaped YOUR mark arr/);
 
@@ -112,7 +112,7 @@ for (const kind of CANVAS_KINDS) for (const touch of [false, true]) test("drag, 
     for (const i of [0, 2]) assert.ok(Math.abs(side(turned.geometry.points, i) - wPx) < 2, "width kept");
     for (const i of [1, 3]) assert.ok(Math.abs(side(turned.geometry.points, i) - hPx) < 2, "height kept");
     assert.ok(Math.abs(turned.geometry.points[1].y - turned.geometry.points[0].y) > 0.01, "the top edge is no longer level");
-    const read = (await s.call("present_visual", { imageId })).structuredContent.marks.find((x) => x.id === "box");
+    const read = (await s.quietPresent({ imageId })).structuredContent.marks.find((x) => x.id === "box");
     assert.equal(read.shape, "quadrilateral");
     assert.deepEqual(ui.errors, []);
   } finally { await s.close(); }
@@ -163,7 +163,7 @@ for (const kind of CANVAS_KINDS) for (const touch of [false, true]) test("draw a
     for (let i = 0; i < 4; i++) assert.ok(Math.abs(side(q.geometry.points, i) - side(before, i)) < 2, "side " + i);
     await ui.shot("annotation-quad-" + (touch ? "mobile" : "desktop") + "-" + kind);
     // The AI reads exact corners, not only a bounding box.
-    const r = await s.call("present_visual", { imageId });
+    const r = await s.quietPresent({ imageId });
     const mark = r.structuredContent.marks.find((m) => m.id === quad.id);
     assert.equal(mark.shape, "quadrilateral"); assert.equal(mark.corners.length, 4);
     await ui.reload();

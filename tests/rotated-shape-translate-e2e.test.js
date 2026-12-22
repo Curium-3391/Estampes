@@ -143,7 +143,7 @@ for (const kind of CANVAS_KINDS) for (const touch of [false, true]) test("a turn
     assert.deepEqual([q1.id, q1.label, q1.finding.note], ["quad", "Q", "四邊形"]);
 
     // The AI reads the moved shape as a quadrilateral.
-    const read = (await s.call("present_visual", { imageId })).structuredContent.marks.find((x) => x.id === "box");
+    const read = (await s.quietPresent({ imageId })).structuredContent.marks.find((x) => x.id === "box");
     assert.equal(read.shape, "quadrilateral");
     assert.deepEqual(ui.errors, []);
   } finally { await s.close(); }

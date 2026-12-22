@@ -45,7 +45,7 @@ test("layers in a browser: base image + overlay image + Graph curve, fade and re
     let saved;
     for (let i = 0; i < 40 && !saved; i++) {
       await new Promise((r) => setTimeout(r, 150));
-      const st = (await s.call("present_visual", { imageId: a })).structuredContent;
+      const st = (await s.quietPresent({ imageId: a })).structuredContent;
       saved = st.layers.find((l) => l.opacity === 0.5);
     }
     assert.ok(saved, "opacity 50% saved for " + id);
@@ -53,12 +53,12 @@ test("layers in a browser: base image + overlay image + Graph curve, fade and re
     await ui.shot("layers-2-faded");
 
     // Move it down one level; the order is saved.
-    const before = (await s.call("present_visual", { imageId: a })).structuredContent.layers.map((l) => l.id);
+    const before = (await s.quietPresent({ imageId: a })).structuredContent.layers.map((l) => l.id);
     await rows.first().locator("button[data-act=down]").click();
     let after;
     for (let i = 0; i < 40 && !after; i++) {
       await new Promise((r) => setTimeout(r, 150));
-      const order = (await s.call("present_visual", { imageId: a })).structuredContent.layers.map((l) => l.id);
+      const order = (await s.quietPresent({ imageId: a })).structuredContent.layers.map((l) => l.id);
       if (order.join() !== before.join()) after = order;
     }
     assert.ok(after, "the new order was saved");
