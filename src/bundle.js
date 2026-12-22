@@ -309,7 +309,7 @@ async function importBundleOnce(buffer, { name, collision = "reuse", allowPartia
         // The file it was traced on stays on record, also when only a working copy travelled.
         // Where it was traced or detected (a processed view and its recipe) is part of what it is.
         const view = Object.fromEntries(["derivedViewId", "recipeHash"].filter((k) => typeof set.source[k] === "string" && set.source[k].length <= 128).map((k) => [k, set.source[k]]));
-        out.push({ id: String(set.id).slice(0, 32), imageId, view, sourceAssetSha256: String(set.source.sourceAssetSha256 || entries.get(set.source.imageId)?.sourceAssetId || "").replace(/^sha256:/, ""), regions: set.regions, nextRegion: set.nextRegion, provenance: set.provenance });
+        out.push({ id: String(set.id).slice(0, 32), imageId, view, sourceAssetSha256: String(set.source.sourceAssetSha256 || entries.get(set.source.imageId)?.sourceAssetId || "").replace(/^sha256:/, ""), regions: set.regions, nextRegion: set.nextRegion, rejected: set.rejected, provenance: set.provenance });
       } catch { warnings.push("A region set in the bundle could not be read; it was left out."); }
     }
     return out;

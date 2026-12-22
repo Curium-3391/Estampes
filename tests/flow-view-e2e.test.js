@@ -203,13 +203,15 @@ test("a panel moves to a flow made since it last looked, and otherwise keeps the
   const { s, ui } = await open(sc);
   try {
     const picker = ui.frame.locator(".fv-bar select");
-    await ui.frame.locator(".fv-bar select option[value='" + FID + "']:checked").waitFor({ state: "attached" });   // the list arrives after the panel opens
+    // The list arrives after the panel opens.
+    await ui.frame.locator(".fv-bar select option[value='" + FID + "']:checked").waitFor({ state: "attached", timeout: 30000 });
+    assert.equal(await picker.inputValue(), FID);
     flows.push({ id: NEW, name: "New", updatedAt: "2026-11-26T00:00:00Z" });
     await ui.frame.locator(".mv-refresh").click();
     await ui.frame.locator(".fv-bar select option[value='" + NEW + "']:checked").waitFor({ state: "attached" });
     await picker.selectOption(FID);
     await ui.frame.locator(".mv-refresh").click();
     await ui.page.waitForTimeout(500);
-    await ui.frame.locator(".fv-bar select option[value='" + FID + "']:checked").waitFor({ state: "attached" });   // the person's choice stays while nothing changes
+    assert.equal(await picker.inputValue(), FID, "the person's choice stays while nothing changes");
   } finally { await s.close(); }
 });

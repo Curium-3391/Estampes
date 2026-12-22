@@ -74,7 +74,7 @@ import { createRecordStore } from "./src/uva/record-store.js";
 import { createModelStore } from "./src/models/store.js";
 import { createFlowStore } from "./src/flow/store.js";
 import { regionSetPicture, regionAt, LABEL_REGIONS } from "./src/regions/picture.js";
-import { createRegionStore, summarize as summarizeRegionSet, regionsFromDetections, REGION_LIMITS } from "./src/regions/store.js";
+import { createRegionStore, summarize as summarizeRegionSet, regionsFromDetections, withoutRejected, REGION_LIMITS } from "./src/regions/store.js";
 import { createFlowService } from "./src/flow/service.js";
 import { createModuleHost } from "./src/modules/index.js";
 import { resolveAdminKey } from "./src/modules/admin.js";
@@ -114,7 +114,7 @@ async function installRegionSets(sets, bundleId, retry = false) {
   if (!moduleHost.regions) { out.notes.push(sets.length + " region set(s) in the bundle were left out: this server has no durable region storage."); return out; }
   for (const set of sets) {
     try {
-      const done = await moduleHost.regions.restore({ retry, source: { imageId: set.imageId, sourceAssetSha256: set.sourceAssetSha256, ...set.view }, regions: set.regions, nextRegion: set.nextRegion,
+      const done = await moduleHost.regions.restore({ retry, source: { imageId: set.imageId, sourceAssetSha256: set.sourceAssetSha256, ...set.view }, regions: set.regions, nextRegion: set.nextRegion, rejected: set.rejected,
         provenance: { ...(set.provenance && typeof set.provenance === "object" && JSON.stringify(set.provenance).length < 4096 ? set.provenance : { engine: "unknown" }), importedFrom: { bundleId, regionSetId: set.id } } });
       out[done.existed ? "existing" : "restored"]++;
     } catch (error) { out.notes.push("Region set " + set.id + " was not imported: " + String(error?.message || error)); }
@@ -330,8 +330,11 @@ const documentRevisions = createRevisionTracker();
 // Pixel tools read an image (img:). A Graph document (gph:, UVA Phase 4A-2)
 // has no pixels: those tools refuse it and name render_canvas instead. Canvas
 // tools (marks, layers, objects, rendering) take either.
+// Said after a region set is saved, so the assistant does not report that the set cannot be seen or reviewed.
+const REVIEW_HINT = "No marks are drawn. For the person to review it, call present_visual with this imageId and tell them to open the \"Region sets\" section under the image, where they can confirm, reject or reshape regions.";
 const ImageIdSchema = z.string().regex(/^img:[0-9a-f]{16}$/, { message: "Expected an image id (img:<16 hex>). A Graph (gph:) has no pixels to read: use render_canvas to see it" }).describe("imageId returned by load_image");
 const CanvasIdSchema = z.string().regex(/^(img|gph):[0-9a-f]{16}$/).describe("The canvas: an image's imageId (img:) or a Graph document (gph:)");
+const SeedsSchema = z.array(z.array(z.number().min(0).max(1)).length(2)).min(1).max(1000).describe("Points [x,y] (0..1 of the image), one in EVERY grain or cell of the area (a neighbour without a seed is swallowed by the regions around it): the regions engine then returns one region per seed, in this order, bounded where neighbouring floods meet. For separate objects on a plain background, params within \"foreground\" allows seeding only some. Source pixels only");
 const DerivedViewIdSchema = z.string().regex(/^dv:[0-9a-f]{16}$/).describe("derivedViewId returned by process_image");
 // A coordinateFrame naming a derived view becomes that view's exact
 // derived -> normalized matrix; the older region form passes through.
@@ -1151,7 +1154,7 @@ function makeServer() {
                 (check.layout === "side-by-side" ? "left" : "top") + " = original pixels, " +
                 (check.layout === "side-by-side" ? "right" : "bottom") + " = with marks numbered " +
                 check.numbers.map(n => n.n + "=" + n.id).join(", ") +
-                ". Compare them: say whether each mark really sits on its target; if not, fix it (same id) before claiming it is done. The user can open the same image in the canvas tab 「AI 驗收圖」." + fitText(check.fit) : ""), // model-facing (T3) text naming a zh-TW UI label; Phase 2. i18n-ignore
+                ". Compare them: say whether each mark really sits on its target; if not, fix it (same id) before claiming it is done. The user can open the same image in the canvas tab 「AI 驗收圖」." + fitText(check.fit) : "") + await regionSetNote(imageId), // model-facing (T3) text naming a zh-TW UI label; Phase 2. i18n-ignore
           }, ...(check ? [imageBlock(check)] : [])],
           structuredContent: {
             kind: "estampes.visual_surface", protocol: VISUAL_PROTOCOL, imageId, width: entry.width, height: entry.height,
@@ -2734,7 +2737,7 @@ function makeServer() {
     "calibrate_frame",
     {
       title: "Calibrate a data frame on an image",
-      description: "Tie a picture to the coordinates of what it shows (an oscilloscope screen, a chart, a printed grid, a flat board): give 4 or more matched points, each with its place in the image and its value in data units, and Estampes fits a perspective (homography) map both ways. `affine` (3+ points) is only for a straight-on view. Use grid corners spread over the whole area; 5 or more points also give an independent leave-one-out error. Stored with the image under `frame` (same name replaces it). Curved screens or lens distortion are not modelled. Then use map_frame_points.",
+      description: "Tie a picture to the coordinates of what it shows (an oscilloscope screen, a chart, a printed grid, a flat board): give 4 or more matched points, each with its place in the image and its value in data units, and Estampes fits a perspective (homography) map both ways. `affine` (3+ points) is only for a straight-on view. Use grid corners spread over the whole area; 5 or more points also give an independent leave-one-out error. Stored with the image under `frame` (same name replaces it). Curved screens or lens distortion are not modelled. Then use map_frame_points. If the photo is only attached in the chat and you have no imageId for it, call present_visual with upload:true and ask the person to pick it there, or load_image with a URL.",
       inputSchema: z.object({
         imageId: ImageIdSchema, ...SpaceArgs,
         frame: FrameName.default("graph").describe("Name of this calibration, per image"),
@@ -2804,7 +2807,7 @@ function makeServer() {
     "create_region_set",
     {
       title: "Save regions of an image as a set",
-      description: "Save closed regions (grains, cells, particles, pads, areas) of an image as a region set: a stored object of its own with stable region ids, not marks on the canvas, so it can hold many regions. Give `regions` (outlines you traced), or `detect` to run the `regions` engine of detect_features and save all it finds (up to 1000) without passing outlines through the conversation; try the parameters with detect_features first. Every region starts unverified; only a person can confirm one. Nothing is drawn. Read it back with get_region_set, change it with edit_region_set. Coordinates are 0..1 of the image (or of derivedViewId, mapped back).",
+      description: "Save closed regions (grains, cells, particles, pads, areas) of an image as a region set: a stored object of its own with stable region ids, not marks on the canvas, so it can hold many regions. Give `regions` (outlines you traced), or `detect` to run the `regions` engine of detect_features and save all it finds (up to 1000) without passing outlines through the conversation; try the parameters with detect_features first. Every region starts unverified; only a person can confirm one. No marks are drawn: for the person to review the set, call present_visual with the imageId and tell them to open the \"Region sets\" section under the image, where they tap a region to confirm, reject or reshape it. Read it back with get_region_set, change it with edit_region_set. Coordinates are 0..1 of the image (or of derivedViewId, mapped back).",
       inputSchema: z.object({
         imageId: ImageIdSchema, ...SpaceArgs,
         regions: z.array(z.object({
@@ -2817,6 +2820,8 @@ function makeServer() {
           params: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).default({}).describe("As for detect_features engine regions (polarity, minArea, split, ...)"),
           region: RegionSchema.optional(),
           sampling: SamplingSchema.optional(),
+          seeds: SeedsSchema.optional(),
+          keepRejected: z.boolean().optional().describe("true: also save detections that match an outline a person rejected on this image (left out by default)"),
         }).strict().optional().describe("Instead of `regions`. With derivedViewId it reads that view's pixels (no region or sampling then)"),
         commandId: z.string().min(1).max(64).optional().describe("Repeat the same id to retry without making a second set"),
       }),
@@ -2827,15 +2832,23 @@ function makeServer() {
         const store = regionStore(), entry = await ensureImage(imageId), createdAt = new Date().toISOString();
         const source = { imageId, sourceAssetSha256: String(entry.sourceAssetId ?? "").replace(/^sha256:/, ""), ...(derivedViewId ? { derivedViewId } : {}) };
         let items, provenance, detection;
+        // A retry of a detection is answered with the set it made: verdicts given since would otherwise change what is detected.
+        const requestSig = detect && createHash("sha256").update(JSON.stringify([source, detect])).digest("hex").slice(0, 32);
+        const made = detect && commandId ? await store.madeBy(commandId) : null;
+        if (made && made.provenance?.requestSig === requestSig) {
+          const summary = summarizeRegionSet(made);
+          return { content: [{ type: "text", text: "Already saved as region set " + made.id + " with " + summary.regions + " region(s) on " + imageId + ". " + REVIEW_HINT }], structuredContent: { kind: "estampes.region-set", regionSetId: made.id, ...summary } };
+        }
         if (detect) {
-          const res = await runEngine(entry, "regions", { derivedViewId, region: detect.region, sampling: detect.sampling, params: { ...detect.params, contours: true }, maxRegions: REGION_LIMITS.regions });
+          const res = await runEngine(entry, "regions", { derivedViewId, seeds: detect.seeds, region: detect.region, sampling: detect.sampling, params: { ...detect.params, contours: true }, maxRegions: REGION_LIMITS.regions });
           if (res.status !== "ok") throw new Error("The regions engine " + res.status + (res.reasons?.length ? ": " + res.reasons.join("; ") : ""));
-          const { regions: found, skipped, trimmed, trimmedAreaShare } = regionsFromDetections(res.detections);
+          const traced = regionsFromDetections(res.detections), { skipped, trimmed, trimmedAreaShare } = traced;
+          const { kept: found, dropped } = detect.keepRejected ? { kept: traced.regions, dropped: 0 } : withoutRejected(traced.regions, await store.rejectedOutlines(imageId));
           const overLimit = (res.quality?.regions ?? res.detections.length) - res.detections.length;
-          if (!found.length) throw new Error("The engine found no region that can be saved (" + res.detections.length + " detections)");
+          if (!found.length) throw new Error("The engine found no region that can be saved (" + res.detections.length + " detections" + (dropped ? ", " + dropped + " of them rejected by a person before; keepRejected: true saves them" : "") + ")");
           items = found;
-          detection = { saved: found.length, skipped, trimmed, trimmedAreaShare, overLimit, warnings: res.warnings };
-          provenance = { engine: "regions", engineVersion: res.engineVersion, params: detect.params, ...(detect.region ? { region: detect.region } : {}), ...(detect.sampling ? { sampling: detect.sampling } : {}), createdAt };
+          detection = { saved: found.length, rejectedBefore: dropped, skipped, trimmed, trimmedAreaShare, overLimit, warnings: res.warnings };
+          provenance = { engine: "regions", engineVersion: res.engineVersion, params: detect.params, ...(detect.seeds ? { seeds: detect.seeds.length } : {}), ...(detect.region ? { region: detect.region } : {}), ...(detect.sampling ? { sampling: detect.sampling } : {}), requestSig, createdAt };
         } else {
           const space = spaceOf(entry, derivedViewId), map = (points) => sourceNormalized(entry, space, points, units);
           items = regions.map((r) => ({ ...r, outline: map(r.outline), ...(r.holes ? { holes: r.holes.map(map) } : {}) }));
@@ -2844,10 +2857,10 @@ function makeServer() {
         // A retry compares the regions, not the provenance, whose time differs.
         const record = await store.create({ source, regions: items, provenance, origin: detect ? "engine" : "assistant", commandId });
         const summary = summarizeRegionSet(record);
-        const left = detection && [detection.skipped ? detection.skipped + " outline(s) could not be kept" : "", detection.overLimit ? detection.overLimit + " smaller region(s) are over the limit" : "",
+        const left = detection && [detection.rejectedBefore ? detection.rejectedBefore + " detection(s) a person had rejected before were left out" : "", detection.skipped ? detection.skipped + " outline(s) could not be kept" : "", detection.overLimit ? detection.overLimit + " smaller region(s) are over the limit" : "",
           detection.trimmed ? detection.trimmed + " pinched outline(s) were cut to their main loop" : "", "outer outlines only: holes are not traced"].filter(Boolean).join("; ");
         return {
-          content: [{ type: "text", text: "Saved region set " + record.id + " with " + summary.regions + " region(s) on " + imageId + ", all unverified. Nothing is drawn on the canvas." + (left ? " " + left + "." : "") }],
+          content: [{ type: "text", text: "Saved region set " + record.id + " with " + summary.regions + " region(s) on " + imageId + ", all unverified. " + REVIEW_HINT + (left ? " " + left + "." : "") + (detect && !detect.seeds ? " If a region covers several things or spills past one, detect again with one seed at the centre of each thing (detect.seeds), or fix it with edit_region_set." : "") + (detection?.warnings?.length ? " Engine warnings: " + detection.warnings.join("; ") + "." : "") }],
           structuredContent: { kind: "estampes.region-set", regionSetId: record.id, ...summary, ...(detection ? { detection } : {}) },
         };
       } catch (error) { return fail(error); }
@@ -2858,7 +2871,7 @@ function makeServer() {
     "get_region_set",
     {
       title: "Read region sets",
-      description: "With regionSetId: one region set's summary (count, classes, verification, summed region area as a fraction of the image, where overlaps count once per region) and a page of its regions. `picture: true` also returns the image with every region outlined and numbered (the number of r12 is 12), so a person can say which one they mean; nothing is drawn on the canvas. With imageId instead: the sets saved for that image. Areas are fractions of the image, not real units.",
+      description: "With regionSetId: one region set's summary (count, classes, verification, summed region area as a fraction of the image, where overlaps count once per region) and a page of its regions. `picture: true` also returns the image with every region outlined and numbered (the number of r12 is 12), so a person can say which one they mean; no marks are drawn. To let the person confirm, reject or reshape regions, open the canvas with present_visual (imageId): the set is under \"Region sets\" below the image. With imageId instead: the sets saved for that image. Areas are fractions of the image, not real units.",
       inputSchema: z.object({
         regionSetId: RegionSetId.optional(),
         imageId: ImageIdSchema.optional(),
@@ -2903,7 +2916,7 @@ function makeServer() {
     "edit_region_set",
     {
       title: "Change a region set",
-      description: "Change a saved region set: add, update (outline, holes, class; class null clears it), delete, merge (give the merged outline yourself) or split (give the parts). The operations apply together or not at all, and need the set's current revision from get_region_set. Merged and split regions get new ids that name their parents; a changed region is unverified again. `undo` (alone) takes back the latest change not yet undone. Nothing is drawn on the canvas.",
+      description: "Change a saved region set: add, update (outline, holes, class; class null clears it), delete, merge (give the merged outline yourself) or split (give the parts). The operations apply together or not at all, and need the set's current revision from get_region_set. Merged and split regions get new ids that name their parents; a changed region is unverified again. `undo` (alone) takes back the latest change not yet undone. No marks are drawn.",
       inputSchema: z.object({
         regionSetId: RegionSetId, expectedRevision: z.number().int().min(1),
         commandId: z.string().min(1).max(64).describe("New for each change; repeat the same one only to retry it"),
@@ -2954,13 +2967,15 @@ function makeServer() {
         at: z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }).optional().describe("Select the region at this point"),
         regionId: z.string().max(12).optional(),
         next: z.boolean().optional().describe("Select the next unverified region after regionId"),
+        summaryOnly: z.boolean().optional().describe("Only list the sets with their counts, without a picture"),
       }),
       _meta: { ui: { visibility: ["app"] } },
     },
-    async ({ imageId, regionSetId, at, regionId, next }) => {
+    async ({ imageId, regionSetId, at, regionId, next, summaryOnly }) => {
       try {
         // A server without region storage simply has no sets to show.
         const sets = moduleHost.regions ? await moduleHost.regions.list({ imageId }) : [];
+        if (summaryOnly) return { content: [{ type: "text", text: sets.length + " region set(s)." }], structuredContent: { kind: "estampes.region-view", imageId, sets } };
         const id = regionSetId ?? sets.at(-1)?.id;
         if (!id) return { content: [{ type: "text", text: "No region sets." }], structuredContent: { kind: "estampes.region-view", imageId, sets } };
         const record = await regionStore().read(id);
@@ -2974,7 +2989,7 @@ function makeServer() {
         return {
           content: [{ type: "image", data: drawn.data, mimeType: drawn.mimeType }],
           structuredContent: { kind: "estampes.region-view", imageId, sets, regionSetId: id, ...summarizeRegionSet(record),
-            selected: selected ? { id: selected.id, verification: selected.verification, ...(selected.class ? { class: selected.class } : {}) } : null },
+            selected: selected ? { id: selected.id, verification: selected.verification, outline: selected.outline, ...(selected.class ? { class: selected.class } : {}) } : null },
         };
       } catch (error) { return fail(error); }
     }
@@ -2996,6 +3011,27 @@ function makeServer() {
       try {
         const { status, record } = await regionStore().review({ id: args.regionSetId, expectedRevision: args.expectedRevision, commandId: args.commandId, verdicts: args.verdicts });
         return { content: [{ type: "text", text: "Recorded." }], structuredContent: { kind: "estampes.region-review", regionSetId: record.id, status, revision: record.revision } };
+      } catch (error) { return fail(error); }
+    }
+  );
+
+  registerAppTool(
+    server,
+    "reshape_region",
+    {
+      title: "Move a region's outline",
+      description: "Save the outline the person dragged in the widget. The region becomes unverified, like any changed region.",
+      inputSchema: z.object({
+        regionSetId: RegionSetId, expectedRevision: z.number().int().min(1), commandId: z.string().min(1).max(64), regionId: z.string().max(12),
+        outline: z.array(z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) })).min(3).max(REGION_LIMITS.outlinePoints),
+      }),
+      _meta: { ui: { visibility: ["app"] } },
+    },
+    async (args) => {
+      try {
+        const { status, record } = await regionStore().edit({ id: args.regionSetId, expectedRevision: args.expectedRevision, commandId: args.commandId,
+          operations: [{ op: "update", id: args.regionId, outline: args.outline }], by: "user" });
+        return { content: [{ type: "text", text: "Saved." }], structuredContent: { kind: "estampes.region-shape", regionSetId: record.id, status, revision: record.revision } };
       } catch (error) { return fail(error); }
     }
   );
@@ -3111,9 +3147,10 @@ function makeServer() {
         region: RegionSchema.optional(),
         sampling: SamplingSchema.optional(),
         params: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).default({}).describe("Engine parameters, see the engine list"),
+        seeds: SeedsSchema.optional(),
       }),
     },
-    async ({ imageId, engine, derivedViewId, region, sampling, params }) => {
+    async ({ imageId, engine, derivedViewId, region, sampling, params, seeds }) => {
       try {
         if (!engine) {
           const engines = await listEngines();
@@ -3121,7 +3158,7 @@ function makeServer() {
             structuredContent: { kind: "estampes.engines", engines } };
         }
         if (!imageId) throw new Error("imageId is required with engine");
-        const res = await runEngine(await ensureImage(imageId), engine, { region, sampling, params, derivedViewId });
+        const res = await runEngine(await ensureImage(imageId), engine, { region, sampling, params, derivedViewId, seeds });
         const n = res.detections.length;
         const text = engine + " " + res.status + (res.reasons?.length ? " (" + res.reasons.join("; ") + ")" : "") + ": " + n + " detection" + (n === 1 ? "" : "s") +
           (derivedViewId ? " on processed view " + derivedViewId : " on source pixels") +
@@ -3202,6 +3239,14 @@ function makeServer() {
 // What the canvas widget needs to show one image's canvas (the same shape
 // present_visual returns), for tools that change a canvas without drawing
 // marks themselves, such as execute_module.
+// Said when a canvas opens: without it the assistant does not know the person can already review saved regions there.
+async function regionSetNote(imageId) {
+  const sets = moduleHost?.regions && /^img:/.test(imageId) ? await moduleHost.regions.list({ imageId }) : [];
+  if (!sets.length) return "";
+  const open = sets.reduce((sum, set) => sum + (set.verification.unverified ?? 0), 0);
+  return " This image has " + sets.length + " saved region set(s), " + open + " region(s) unverified. The person can already see them here: the \"Region sets\" section under the image, where they tap a region to confirm, reject or reshape it. Do not copy the regions onto marks or ask the person to report verdicts in chat.";
+}
+
 async function canvasPayload(entry) {
   const shown = await shownBase(entry, INLINE_IMAGE_CHARS), marks = publicMarks(entry), exports = exportLinks(entry.imageId);
   return {

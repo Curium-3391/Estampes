@@ -10,7 +10,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import sharp from "sharp";
 import { join } from "node:path";
-import { createRegionStore, summarize, largestSimpleLoop, regionsFromDetections, REGION_LIMITS } from "../src/regions/store.js";
+import { createRegionStore, withoutRejected, summarize, largestSimpleLoop, regionsFromDetections, REGION_LIMITS } from "../src/regions/store.js";
 import { startCanvasStoreServer } from "./helpers/canvas-store-server.js";
 
 const square = (x, y, s) => [{ x, y }, { x: x + s, y }, { x: x + s, y: y + s }, { x, y: y + s }];
@@ -277,4 +277,32 @@ test("a bundle carries the region sets of its images; importing checks them agai
   assert.deepEqual([empty.existed, empty.record.regions, empty.record.nextRegion], [false, [], 4]);
   await assert.rejects(there.restore({ source: first.record.source, provenance: {}, regions: [{ id: "r1", outline: square(0.9, 0.9, 0.5) }] }), /outside the image/);
   await assert.rejects(there.restore({ source: first.record.source, provenance: {}, regions: [{ id: "x", outline: square(0.1, 0.1, 0.1) }] }), /region id/);
+});
+
+test("what a person rejected is remembered, through edits, and does not come back from a rerun", async () => {
+  const store = createRegionStore({ records: fakeRecords() });
+  const made = await make(store, { regions: [{ outline: square(0.1, 0.1, 0.2) }, { outline: square(0.5, 0.5, 0.2) }] });
+  await store.review({ id: made.id, expectedRevision: 1, commandId: "v1", verdicts: [{ id: "r1", verdict: "rejected" }] });
+  // as the engine gives outlines: [x, y] pairs
+  const again = [square(0.105, 0.1, 0.2), square(0.5, 0.5, 0.2), square(0.1, 0.1, 0.1)].map((o) => ({ outline: o.map((p) => [p.x, p.y]) }));
+  const rerun = async () => withoutRejected(again, await store.rejectedOutlines(source.imageId));
+  assert.deepEqual([(await rerun()).dropped, (await rerun()).kept.length], [1, 2], "nearly the same outline is the same one; a much smaller one is not");
+  await store.edit({ id: made.id, expectedRevision: 2, commandId: "e1", operations: [{ op: "delete", ids: ["r1"] }] });
+  assert.equal((await rerun()).dropped, 1, "deleting it does not forget it");
+  const [carried] = await store.exportSets([source.imageId]);
+  const there = createRegionStore({ records: fakeRecords() });
+  await there.restore(carried);
+  assert.equal((await there.rejectedOutlines(source.imageId)).length, 1);
+  await make(there, { regions: [{ outline: square(0.1, 0.1, 0.2) }] }).then((m) => there.review({ id: m.id, expectedRevision: 1, commandId: "v2", verdicts: [{ id: "r1", verdict: "confirmed" }] }));
+  assert.equal((await there.rejectedOutlines(source.imageId)).length, 0, "a later confirmation of the shape wins");
+});
+
+test("undoing the change that drew a rejected region does not forget the rejection", async () => {
+  const store = createRegionStore({ records: fakeRecords() });
+  const made = await make(store, { regions: [{ outline: square(0.1, 0.1, 0.2) }] });
+  await store.edit({ id: made.id, expectedRevision: 1, commandId: "e1", operations: [{ op: "add", region: { outline: square(0.5, 0.5, 0.2) } }] });
+  await store.review({ id: made.id, expectedRevision: 2, commandId: "v1", verdicts: [{ id: "r2", verdict: "rejected" }] });
+  await store.undo({ id: made.id, expectedRevision: 3, commandId: "u1" });
+  assert.equal((await store.read(made.id)).regions.length, 1);
+  assert.equal((await store.rejectedOutlines(source.imageId)).length, 1);
 });

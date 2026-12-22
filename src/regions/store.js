@@ -17,6 +17,8 @@ export class RegionError extends Error {
 
 const HISTORY_EDITS = 20;
 const IMPORTS_KEPT = 20;
+const REJECTED_KEPT = 500; // outlines a person rejected that are no longer regions of the set
+const SAME_SHAPE = 0.8; // overlap (IoU) at which a new detection is the rejected one again
 // The same content gives the same text whatever order its keys are in.
 const canonical = (value) => JSON.stringify(value, (_k, v) => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, v[k]])) : v));
 const VERDICTS = ["confirmed", "rejected", "unverified"];
@@ -163,7 +165,7 @@ function checkRegions(regions) {
 }
 
 // Applies the operations in order to a copy of the regions. New ids continue from `next`, so an id is never used twice.
-function applyOperations(regions, next, operations) {
+function applyOperations(regions, next, operations, by = "assistant") {
   const items = new Map(regions.map((r) => [r.id, r]));
   const touched = new Set();
   const take = (id) => {
@@ -205,7 +207,7 @@ function applyOperations(regions, next, operations) {
       else if (op.class !== undefined) item.class = checkClass(op.class, op.id);
       // Whatever a person confirmed, this is no longer it.
       item.verification = "unverified";
-      item.editedBy = "assistant";
+      item.editedBy = by;
       items.set(op.id, item);
       touched.add(op.id);
     } else throw new RegionError("unknown operation " + op.op, "input");
@@ -232,6 +234,8 @@ function fitHistory(record) {
   let kept = rest.slice(-HISTORY_EDITS);
   const size = () => bytes({ ...record, history: [created, ...kept] });
   while (kept.length > 1 && size() > REGION_LIMITS.recordBytes) kept = kept.slice(1);
+  // The oldest memory of a rejection goes before a change is refused.
+  while (record.rejected?.length && size() > REGION_LIMITS.recordBytes) record.rejected = record.rejected.slice(Math.ceil(record.rejected.length / 10));
   if (size() > REGION_LIMITS.recordBytes) throw new RegionError("the set with this change is larger than " + REGION_LIMITS.recordBytes + " bytes; change fewer or simpler regions at once", "limit");
   record.history = [created, ...kept];
 }
@@ -250,6 +254,39 @@ export function summarize(record) {
     // A sum over regions: where regions overlap, the shared part counts once per region.
     summedAreaFraction: round(covered), createdAt: record.createdAt, updatedAt: record.updatedAt,
   };
+}
+
+const bbox = (ringPoints) => ringPoints.reduce(([x0, y0, x1, y1], [x, y]) => [Math.min(x0, x), Math.min(y0, y), Math.max(x1, x), Math.max(y1, y)], [1, 1, 0, 0]);
+const boxOverlap = (a, b) => {
+  const shared = Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
+  return shared / ((a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - shared || 1);
+};
+// Intersection over union of two outlines, sampled on a grid over both.
+function outlineOverlap(a, b, A = bbox(a), B = bbox(b)) {
+  const x0 = Math.min(A[0], B[0]), y0 = Math.min(A[1], B[1]), w = Math.max(A[2], B[2]) - x0, h = Math.max(A[3], B[3]) - y0, steps = 48;
+  let both = 0, either = 0;
+  for (let i = 0; i < steps; i++) for (let j = 0; j < steps; j++) {
+    const p = [x0 + ((i + 0.5) / steps) * w, y0 + ((j + 0.5) / steps) * h], inA = inside(p, a), inB = inside(p, b);
+    if (inA && inB) both++;
+    if (inA || inB) either++;
+  }
+  return either ? both / either : 0;
+}
+// A rejected region that a change (or its undo) removes or reshapes is still remembered as rejected.
+function keepTurnedDown(record, next) {
+  const after = new Map(next.regions.map((r) => [r.id, r]));
+  const gone = record.regions.filter((r) => r.verification === "rejected" && after.get(r.id)?.verification !== "rejected").map((r) => r.outline);
+  if (gone.length) next.rejected = [...(record.rejected ?? []), ...gone].slice(-REJECTED_KEPT);
+}
+
+// Which of these regions are outlines a person has already rejected.
+export function withoutRejected(items, rejected) {
+  const boxed = rejected.map((outline) => [outline, bbox(outline)]);
+  const kept = items.filter(({ outline }) => {
+    const box = bbox(outline);
+    return !boxed.some(([other, otherBox]) => boxOverlap(box, otherBox) >= 0.5 && outlineOverlap(outline, other, box, otherBox) >= SAME_SHAPE);
+  });
+  return { kept, dropped: items.length - kept.length };
 }
 
 // records: the record store. now: a clock for display times only.
@@ -305,10 +342,11 @@ export function createRegionStore({ records, total = REGION_LIMITS.total, now = 
           return { status: "already-applied", record, added: applied.added };
         }
         if (record.revision !== expectedRevision) throw new RegionError("the set is at revision " + record.revision + ", not " + expectedRevision + "; read it again and retry", "conflict");
-        const done = applyOperations(record.regions, record.nextRegion ?? record.regions.length + 1, operations);
+        const done = applyOperations(record.regions, record.nextRegion ?? record.regions.length + 1, operations, by === "user" ? "user" : "assistant");
         const at = now(), revision = record.revision + 1;
         const next = { ...record, revision, updatedAt: at, nextRegion: done.next, regions: done.regions,
           history: [...record.history, { revision, commandId, by, at, kind: "edit", sig, before: done.before, added: done.added }] };
+        keepTurnedDown(record, next);
         fitHistory(next);
         await records.write("regionset", id, next, { line: { kind: "edit", commandId, revision } });
         return { status: "applied", record: clone(next), added: done.added };
@@ -332,6 +370,7 @@ export function createRegionStore({ records, total = REGION_LIMITS.total, now = 
         const at = now(), revision = record.revision + 1;
         const next = { ...record, revision, updatedAt: at, regions: revert(record.regions, target),
           history: [...record.history, { revision, commandId, by, at, kind: "undo", of: target.commandId }] };
+        keepTurnedDown(record, next);
         fitHistory(next);
         await records.write("regionset", id, next, { line: { kind: "undo", commandId, of: target.commandId, revision } });
         return { status: "applied", record: clone(next), undid: target.commandId };
@@ -366,17 +405,34 @@ export function createRegionStore({ records, total = REGION_LIMITS.total, now = 
       });
     },
 
+    // The set a create command made, if it did: a retry is answered with it before anything is detected again.
+    async madeBy(commandId) {
+      const found = (await all()).find((r) => r.history[0]?.commandId === commandId);
+      return found ? clone(found) : null;
+    },
+
+    // Outlines a person rejected on this image, less any that now stand confirmed.
+    async rejectedOutlines(imageId) {
+      const sets = (await all()).filter((r) => r.source.imageId === imageId);
+      const regions = sets.flatMap((r) => r.regions);
+      const confirmed = regions.filter((r) => r.verification === "confirmed").map((r) => r.outline);
+      const rejected = [...regions.filter((r) => r.verification === "rejected").map((r) => r.outline), ...sets.flatMap((r) => r.rejected ?? [])];
+      return withoutRejected(rejected.map((outline) => ({ outline })), confirmed).kept.map((r) => r.outline);
+    },
+
     // The sets of these images, for a bundle: what a set is, without its change history.
     async exportSets(imageIds) {
       const wanted = new Set(imageIds);
       return (await all()).filter((r) => wanted.has(r.source.imageId)).sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
-        .map((r) => ({ id: r.id, source: r.source, frame: r.frame, provenance: r.provenance, regions: r.regions, nextRegion: r.nextRegion }));
+        .map((r) => ({ id: r.id, source: r.source, frame: r.frame, provenance: r.provenance, regions: r.regions, nextRegion: r.nextRegion, ...(r.rejected?.length ? { rejected: r.rejected } : {}) }));
     },
 
     // A set read from a bundle. It is data from a file: every region is checked again. Ids and verdicts are kept, as the marks' are;
     // a set already here that is the same in every
     // carried respect (ids, outlines, values, verdicts, next id, provenance) is not made twice. A set may be empty (all regions deleted).
-    async restore({ source, regions, provenance, nextRegion, retry = false }) {
+    async restore({ source, regions, provenance, nextRegion, rejected = [], retry = false }) {
+      if (!Array.isArray(rejected) || rejected.length > REJECTED_KEPT) throw new RegionError("bad list of rejected outlines", "input");
+      const remembered = rejected.map((outline, i) => checkRegion({ outline }, "rejected " + (i + 1)).outline);
       if (!Array.isArray(regions)) throw new RegionError("a region set needs its regions", "input");
       if (regions.length > REGION_LIMITS.regions) throw new RegionError(regions.length + " regions; a set holds at most " + REGION_LIMITS.regions, "limit");
       const seen = new Set();
@@ -388,12 +444,12 @@ export function createRegionStore({ records, total = REGION_LIMITS.total, now = 
         highest = Math.max(highest, Number(id.slice(1)));
         const parents = Array.isArray(r.parents) ? r.parents.filter((p) => /^r\d{1,10}$/.test(p)).slice(0, 100) : [];
         return { id, ...checkRegion(r, id), verification: VERDICTS.includes(r.verification) ? r.verification : "unverified",
-          origin: ["engine", "user", "assistant"].includes(r.origin) ? r.origin : "assistant", ...(r.editedBy === "assistant" ? { editedBy: r.editedBy } : {}), ...(parents.length ? { parents } : {}) };
+          origin: ["engine", "user", "assistant"].includes(r.origin) ? r.origin : "assistant", ...(["assistant", "user"].includes(r.editedBy) ? { editedBy: r.editedBy } : {}), ...(parents.length ? { parents } : {}) };
       });
       checkSetSize(items);
       const next = Math.max(highest + 1, Number.isSafeInteger(nextRegion) ? nextRegion : 0);
       // `importedFrom` says where a copy came from, not what it is.
-      const what = (list, after, from, src) => { const { importedFrom: _i, ...kept } = from ?? {}; return canonical({ regions: list, next: after, provenance: kept, source: [src.sourceAssetSha256 ?? null, src.derivedViewId ?? null, src.recipeHash ?? null] }); };
+      const what = (list, after, from, src, turnedDown) => { const { importedFrom: _i, ...kept } = from ?? {}; return canonical({ rejected: turnedDown, regions: list, next: after, provenance: kept, source: [src.sourceAssetSha256 ?? null, src.derivedViewId ?? null, src.recipeHash ?? null] }); };
       return withLocks(["create"], async () => {
         const have = await all();
         // Which bundles this set has answered for, whether it made the set or was found equal to it.
@@ -401,7 +457,7 @@ export function createRegionStore({ records, total = REGION_LIMITS.total, now = 
         const answers = (r) => r.provenance?.importedFrom?.bundleId + "/" + r.provenance?.importedFrom?.regionSetId === key || (r.imports ?? []).includes(key);
         // On a retry, such a set counts however it has been edited since.
         const made = retry && key && have.find((r) => r.source.imageId === source.imageId && answers(r));
-        const same = made || have.find((r) => r.source.imageId === source.imageId && what(r.regions, r.nextRegion ?? r.regions.length + 1, r.provenance, r.source) === what(items, next, provenance, source));
+        const same = made || have.find((r) => r.source.imageId === source.imageId && what(r.regions, r.nextRegion ?? r.regions.length + 1, r.provenance, r.source, r.rejected ?? []) === what(items, next, provenance, source, remembered));
         if (same) {
           // Remembered beside the content: no new revision.
           if (!key || answers(same)) return { record: clone(same), existed: true };
@@ -416,7 +472,7 @@ export function createRegionStore({ records, total = REGION_LIMITS.total, now = 
         if (have.length >= total) throw new RegionError("the store holds the most region sets it allows (" + total + ")", "limit");
         const id = await fresh(), at = now();
         const record = { schema: REGIONSET_SCHEMA, id, revision: 1, createdAt: at, updatedAt: at, source: clone(source), frame: REGION_FRAME,
-          provenance: clone(provenance), regions: items, nextRegion: next, rejected: [],
+          provenance: clone(provenance), regions: items, nextRegion: next, rejected: remembered,
           history: [{ revision: 1, commandId: null, by: "import", at, kind: "create", sig: sigOf({ source, regions: items }) }] };
         if (bytes(record) > REGION_LIMITS.recordBytes) throw new RegionError("the set is larger than " + REGION_LIMITS.recordBytes + " bytes", "limit");
         await records.write("regionset", id, record, { line: { kind: "create", commandId: null } });
