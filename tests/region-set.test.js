@@ -75,7 +75,8 @@ test("edits apply together under the expected revision, keep ids unique and can 
   assert.deepEqual(merged.record.regions.map((r) => [r.id, r.class, r.parents]), [["r3", undefined, undefined], ["r4", "a", ["r1", "r2"]]]);
   const split = await edit(2, "e2", [{ op: "split", id: "r4", regions: [{ outline: square(0.1, 0.1, 0.1) }, { outline: square(0.3, 0.1, 0.1) }] }, { op: "update", id: "r3", class: "b", outline: square(0.6, 0.6, 0.1) }]);
   assert.deepEqual(split.added, ["r5", "r6"]);
-  assert.equal((await edit(2, "e2", [{ op: "split", id: "r4", regions: [{ outline: square(0.1, 0.1, 0.1) }, { outline: square(0.3, 0.1, 0.1) }] }, { op: "update", id: "r3", class: "b", outline: square(0.6, 0.6, 0.1) }])).status, "already-applied");
+  const replay = await edit(2, "e2", [{ op: "split", id: "r4", regions: [{ outline: square(0.1, 0.1, 0.1) }, { outline: square(0.3, 0.1, 0.1) }] }, { op: "update", id: "r3", class: "b", outline: square(0.6, 0.6, 0.1) }]);
+  assert.deepEqual([replay.status, replay.added], ["already-applied", ["r5", "r6"]]);
   await assert.rejects(edit(2, "e3", [{ op: "delete", ids: ["r5"] }]), /revision 3/);
   // all or none: the second operation fails, so the first does not happen
   await assert.rejects(edit(3, "e4", [{ op: "delete", ids: ["r5"] }, { op: "delete", ids: ["r99"] }]), /no region r99/);

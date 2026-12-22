@@ -247,7 +247,7 @@ export function createRegionStore({ records, total = REGION_LIMITS.total, now = 
         const applied = record.history.find((h) => h.commandId === commandId);
         if (applied) {
           if (applied.sig !== sig) throw new RegionError("the command id " + commandId + " was used for a different change", "duplicate-command");
-          return { status: "already-applied", record };
+          return { status: "already-applied", record, added: applied.added };
         }
         if (record.revision !== expectedRevision) throw new RegionError("the set is at revision " + record.revision + ", not " + expectedRevision + "; read it again and retry", "conflict");
         const done = applyOperations(record.regions, record.nextRegion ?? record.regions.length + 1, operations);
