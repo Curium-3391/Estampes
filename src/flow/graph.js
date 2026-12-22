@@ -80,7 +80,6 @@ export function validateFlow(flow, registry) {
     info.set(n.id, d);
     if (d.target === "none" && n.canvas !== undefined) errors.push(err(p + ".canvas", "unsupported-target", n.capability + " does not work on a document; leave canvas out"));
     if (d.target !== "none" && !d.target.endsWith("-or-new") && n.canvas === undefined) errors.push(err(p + ".canvas", "missing-canvas", n.capability + " works on an existing document; name it in canvas"));
-    if (d.async) errors.push(err(p, "unsupported-async", n.capability + " runs as a background job; a flow runs capabilities that answer at once"));
     for (const [k, v] of Object.entries(n.params ?? {})) {
       const prop = d.inputSchema.properties?.[k];
       if (!prop) { errors.push(err(p + ".params." + k, "unknown-input", n.capability + " has no input " + k)); continue; }

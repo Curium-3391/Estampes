@@ -21,7 +21,8 @@ export function createJobs({ dir = "" } = {}) {
     saving = saving.then(async () => { await mkdir(dir, { recursive: true }); const tmp = file + "." + process.pid + ".tmp"; await writeFile(tmp, body); await rename(tmp, file); }).catch(() => {});
     return saving;
   };
-  const prune = () => { while (jobs.size > KEEP) jobs.delete(jobs.keys().next().value); };
+  // Only finished jobs are forgotten: a working one still has someone to report to, and whoever started it must not take it for gone and start it again.
+  const prune = () => { for (const [id, j] of jobs) { if (jobs.size <= KEEP) break; if (j.status !== "running") jobs.delete(id); } };
   const waiters = new Map();
   return {
     async load() {
