@@ -73,7 +73,7 @@
     },
     {
       "path": "src/builtin-modules/graph/index.js",
-      "sha256": "5e727dc6603c9ae42ff5b6697f4b883a525d57e188920ac042da04e4616f18eb"
+      "sha256": "bb6d3b7c02cd4e677febeeb050e2115d835fe826c3b1bb3002f8845fef4d6f28"
     },
     {
       "path": "src/bundle.js",
@@ -1118,6 +1118,15 @@
         "src/scene/scene-ops.js"
       ],
       "previousSha256": "44b8b1e651c233405f9a57fb28afc1cd48905370e6383173c108f5577ac5df4e"
+    },
+    {
+      "date": "2026-12-22",
+      "authorizedBy": "user 「不要硬編碼」「全部繼續」, in the flow-chaining thread",
+      "reason": "PR #357 review: plot_function accepts the quad its axes already have, so a drawing step can run again.",
+      "files": [
+        "src/builtin-modules/graph/index.js"
+      ],
+      "previousSha256": "5e727dc6603c9ae42ff5b6697f4b883a525d57e188920ac042da04e4616f18eb"
     }
   ]
 }

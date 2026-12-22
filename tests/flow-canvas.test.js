@@ -69,3 +69,13 @@ test("a step that does not draw takes no canvas", { skip }, async () => {
   flow.nodes[0].canvas = "img:0123456789abcdef";
   assert.deepEqual(validateFlow(flow, h.registry).errors.map((e) => e.code), ["unsupported-target"]);
 });
+
+test("a plot placed on a tilted screen runs again on the axes it made", { skip }, async () => {
+  const quad = [[0.1, 0.1], [0.9, 0.15], [0.88, 0.8], [0.12, 0.85]];
+  const placed = (body) => { const flow = flowOf(body); flow.nodes[1].params = { quad }; return flow; };
+  const a = await run(placed("x^2"));
+  assert.equal(a.ok, true, JSON.stringify(a.state));
+  const b = await run(placed("x^3"), a.state);
+  assert.equal(b.ok, true, JSON.stringify(b.state));
+  assert.equal((await plots(b.state.nodes.plot.canvas)).length, 1);
+});

@@ -9,7 +9,7 @@
 export const PLOT_CONTEXT_VERSION = 1;
 
 const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o[k] !== undefined).map((k) => [k, o[k]]));
-const AXES_KEYS = ["xRange", "yRange", "xTicks", "grid", "title", "xLabel", "yLabel"];
+const AXES_KEYS = ["xRange", "yRange", "xTicks", "grid", "title", "xLabel", "yLabel", "quad"];
 const PLOT_KEYS = ["expression", "frame", "domain", "label", "labelMode", "style"];
 
 // objects: the module's view of the canvas objects ({id, type, props, ...}).
