@@ -4,17 +4,18 @@
 // change, add a step (from the capabilities a flow can run), set each input of a step to a value or to another step's output, remove a step.
 // The assistant builds flows with edit_flow; the person sees and edits the same graph. Every action is one of the view's own capabilities through execute_module, so every check
 // there applies. Nothing the person is doing (the selected node, a half-typed value) is stored.
-const fv=new Map();// panelId -> { flows, id, data, busy, msg, kind, sel, last, loaded }
-const fvState=id=>{let s=fv.get(id);if(!s){s={flows:[],id:null,data:null,busy:false,msg:"",kind:"",sel:null,last:null,loaded:false,steps:null,adding:false,pick:"",showArchived:false};fv.set(id,s);}return s;};
+const fv=new Map();// panelId -> { flows, id, seen, data, busy, msg, kind, sel, last, loaded }
+const fvState=id=>{let s=fv.get(id);if(!s){s={flows:[],id:null,seen:"",data:null,busy:false,msg:"",kind:"",sel:null,last:null,loaded:false,steps:null,adding:false,pick:"",showArchived:false};fv.set(id,s);}return s;};
 const fvCmd=()=>"ui_"+Math.random().toString(16).slice(2,14);
 async function fvCall(p,def,key,params){
  const r=await wbCall("execute_module",{module:p.module,capability:def.renderer.payload.actions[key],params},{read:key==="list"||key==="get"||key==="steps"});
  return r.data;
 }
-// Which flow a panel shows is remembered per viewer (a convenience: without storage the newest flow is shown).
+// Which flow a panel shows is remembered per viewer (a convenience: without storage the newest flow is shown), with the newest change the
+// view has seen: a flow made, edited or run since then, by anyone, is the one it shows next.
 const fvKey=p=>"estampes.flowview."+p.panelId;
-const fvRemember=(p,id)=>{try{id?localStorage.setItem(fvKey(p),id):localStorage.removeItem(fvKey(p));}catch{}};
-const fvRemembered=p=>{try{return localStorage.getItem(fvKey(p));}catch{return null;}};
+const fvRemember=(p,id,seen)=>{try{localStorage.setItem(fvKey(p),JSON.stringify({id,seen}));}catch{}};
+const fvRemembered=p=>{try{const v=localStorage.getItem(fvKey(p));return v?.startsWith("{")?JSON.parse(v):{id:v,seen:""};}catch{return{id:null,seen:""};}};
 const fvStepOf=(s,n)=>s.steps?.find(x=>x.module===n.module&&x.capability===n.capability)??null;
 const fvDefault={number:0,integer:0,string:"",boolean:false};
 // A step id from its capability: lowercase words, unique in the flow (node ids are at most 24 characters).
@@ -39,14 +40,22 @@ async function fvLoad(p){
  if(!def||def.unavailable||p.moduleState!=="enabled")return;
  try{
   const list=(await fvCall(p,def,"list",s.showArchived?{includeArchived:true}:{})).flows;
-  if(!s.loaded&&!s.id)s.id=fvRemembered(p);
-  const id=s.id&&list.some(f=>f.id===s.id)?s.id:list.slice().sort((a,b)=>String(b.updatedAt).localeCompare(String(a.updatedAt)))[0]?.id??null;
+  if(!s.loaded&&!s.id){const r=fvRemembered(p);s.id=r.id;s.seen=r.seen;}
+  // A run changes only the results, so it counts too.
+  const at=f=>[String(f.updatedAt??""),String(f.resultsAt??"")].sort()[1];
+  const newest=list.slice().sort((a,b)=>at(b).localeCompare(at(a)));
+  const changedSince=s.seen?newest.find(f=>!f.archived&&at(f)>s.seen):null;
+  const id=changedSince?.id??(s.id&&list.some(f=>f.id===s.id)?s.id:newest[0]?.id??null);
   const data=id?await fvCall(p,def,"get",{id}):null;
   const changed=JSON.stringify([s.flows,s.data])!==JSON.stringify([list,data])||!s.loaded;
   // Not while the person is typing in this view: the next refresh brings it.
   const el=wb.els.get(p.panelId),a=document.activeElement;
   if(changed&&s.loaded&&!s.forceDraw&&el?.contains(a)&&["INPUT","SELECT"].includes(a.tagName)&&a.type!=="checkbox")return;
+  if(id!==s.id){s.sel=null;s.last=null;s.adding=false;}
   s.flows=list;s.id=id;s.data=data;
+  // Only what is on screen counts as seen: a refresh dropped above (the person is typing) is looked at again.
+  if(newest[0]&&at(newest[0])>(s.seen??""))s.seen=at(newest[0]);
+  if(id)fvRemember(p,id,s.seen??"");
   if(s.sel&&!s.data?.flow.nodes.some(n=>n.id===s.sel))s.sel=null;
   s.loaded=true;
   if(s.kind==="error")s.msg="";
@@ -138,9 +147,9 @@ function fvDraw(p){
  if(p.moduleState!=="enabled")return note(t("wb.view.moduleOff"));
  const d=s.data,off=s.busy,ro=off||!!d?.archived;
  const bar=h("div",{class:"mv-bar fv-bar"},
-  h("select",{"aria-label":t("wb.flow.pick"),disabled:off||!s.flows.length,onchange:async e=>{s.id=e.target.value;fvRemember(p,s.id);s.sel=null;s.last=null;s.data=null;await fvLoad(p);}},
+  h("select",{"aria-label":t("wb.flow.pick"),disabled:off||!s.flows.length,onchange:async e=>{s.id=e.target.value;fvRemember(p,s.id,s.seen??"");s.sel=null;s.last=null;s.data=null;await fvLoad(p);}},
    s.flows.map(f=>h("option",{value:f.id,selected:f.id===s.id},f.name+(f.archived?" ("+t("wb.flow.archivedTag")+")":"")))),
-  h("button",{class:"wb-mini mv-btn",type:"button",disabled:off,onclick:()=>fvDo(p,def,async()=>{const r=await fvCall(p,def,"create",{name:t("wb.flow.newName",{n:s.flows.length+1}),commandId:fvCmd()});s.id=r.id;fvRemember(p,r.id);s.sel=null;s.last=null;return r;})},t("wb.flow.new")),
+  h("button",{class:"wb-mini mv-btn",type:"button",disabled:off,onclick:()=>fvDo(p,def,async()=>{const r=await fvCall(p,def,"create",{name:t("wb.flow.newName",{n:s.flows.length+1}),commandId:fvCmd()});s.id=r.id;s.sel=null;s.last=null;return r;})},t("wb.flow.new")),
   def.renderer.payload.actions.steps?h("button",{class:"wb-mini mv-btn fv-add-toggle",type:"button","aria-expanded":String(s.adding),disabled:ro||!d,onclick:async()=>{s.adding=!s.adding;if(s.adding)await fvLoadSteps(p,def);fvDraw(p);}},"+ "+t("wb.flow.addStep")):null,
   def.renderer.payload.actions.archive&&d?h("button",{class:"wb-mini mv-btn fv-archive",type:"button",disabled:s.busy||p.moduleState!=="enabled",onclick:()=>fvDo(p,def,async()=>{const r=await fvCall(p,def,"archive",{id:s.id,archived:!d.archived});s.sel=null;s.last=null;return r;})},d.archived?t("wb.flow.restore"):t("wb.flow.archive")):null,
   h("button",{class:"wb-mini mv-btn fv-run",type:"button",disabled:off||!d||!d.valid||d.archived,onclick:()=>fvDo(p,def,()=>fvCall(p,def,"run",{id:s.id}),r=>t("wb.flow.ran",{ran:r.ran.length,reused:r.reused.length,failed:r.failed.length,blocked:r.blocked.length})+(r.resultsKept?"":" "+t("wb.flow.notKept")))},"▶ "+t("wb.flow.run")),
