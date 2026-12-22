@@ -4,6 +4,8 @@ The version in `package.json` is the single source of truth. Earlier milestone d
 
 ## Unreleased
 
+- Cut-off widgets in Claude: the module store (and the evidence viewer and number line) never told the host its height, so Claude kept the default 150px frame. They now send `ui/notifications/size-changed`, and their `ui://` addresses changed so hosts do not reuse the old template. Tested with the scripted host in Chromium; not run on a real host.
+
 - Saving detected regions (#116, third step): `create_region_set` takes `detect`, which runs the `regions` engine and saves up to 1000 regions without passing outlines through the conversation, and says what was trimmed or left out. Outer outlines only. Tried on synthetic images and public grain micrographs; not on a live host.
 
 - Editing region sets (#116, second step): `edit_region_set` adds, updates, merges, splits and deletes regions, all or nothing against the set's revision, with stepwise undo. Changed regions are unverified again; confirm / reject and drawing are not there yet. Tested on synthetic data only.
