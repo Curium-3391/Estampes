@@ -103,6 +103,24 @@ import { casClient, notebookStore } from "./src/builtin-modules/cas/index.js";
 import { widgetObjects, renderedObjects, compactObject } from "./src/scene/scene-ops.js";
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
+
+// #116 A2d: region sets travel in a bundle with the images they are about.
+async function bundleRegionSets(imageIds) {
+  return moduleHost.regions ? moduleHost.regions.exportSets(imageIds) : [];
+}
+async function installRegionSets(sets, bundleId, retry = false) {
+  const out = { restored: 0, existing: 0, notes: [] };
+  if (!sets?.length) return out;
+  if (!moduleHost.regions) { out.notes.push(sets.length + " region set(s) in the bundle were left out: this server has no durable region storage."); return out; }
+  for (const set of sets) {
+    try {
+      const done = await moduleHost.regions.restore({ retry, source: { imageId: set.imageId, sourceAssetSha256: set.sourceAssetSha256, ...set.view }, regions: set.regions, nextRegion: set.nextRegion,
+        provenance: { ...(set.provenance && typeof set.provenance === "object" && JSON.stringify(set.provenance).length < 4096 ? set.provenance : { engine: "unknown" }), importedFrom: { bundleId, regionSetId: set.id } } });
+      out[done.existed ? "existing" : "restored"]++;
+    } catch (error) { out.notes.push("Region set " + set.id + " was not imported: " + String(error?.message || error)); }
+  }
+  return out;
+}
 // package.json is the single source of truth for the release version.
 // Widget HTML uses __ESTAMPES_VERSION__ and versioned ui:// URIs derive from
 // it, so a release bump only touches package.json.
@@ -1677,7 +1695,7 @@ function makeServer() {
         let extras = await collectBundleExtras({ surfaceStore, notebooks: notebookStore(), keys: [workspace, ref, first?.set?.split("#")[0]] });
         const carriedModels = await collectModels({ store: moduleHost.models, surface: extras?.surface });
         if (carriedModels.length) extras = { ...(extras ?? { surface: null, notebooks: [] }), models: carriedModels };
-        const built = await exportBundle(ref, { version: VERSION, fileNames, extras });
+        const built = await exportBundle(ref, { version: VERSION, fileNames, extras, regionSets: bundleRegionSets });
         bundleCache.set(ref.slice(3), built);
         const link = publicUrl() + "/export/ws/" + ref.slice(3) + "/workspace.estampes" + (ACCESS_KEY ? "?sig=" + exportSignature(ACCESS_KEY, ref.slice(3), "workspace.estampes") : "");
         return {
@@ -1710,13 +1728,15 @@ function makeServer() {
         const r = await importBundle(bytes, { name, collision, allowPartial });
         const installed = r.repeated ? null : await installBundleExtras({ surfaceStore, notebooks: notebookStore(), workspaceId: r.workspace?.id, extras: r.extras });
         if (installed?.notes.length) r.warnings = [...(r.warnings ?? []), ...installed.notes];
+        const regionsInstalled = await installRegionSets(r.extras?.regionSets, r.manifest?.bundleId, !!r.repeated);
+        if (regionsInstalled?.notes.length) r.warnings = [...(r.warnings ?? []), ...regionsInstalled.notes];
         const modelsInstalled = r.repeated ? null : await installModels({ store: moduleHost.models, registry: moduleHost.registry, items: r.extras?.models });
         if (modelsInstalled?.notes.length) r.warnings = [...(r.warnings ?? []), ...modelsInstalled.notes];
         return {
           content: [{ type: "text", text: (r.repeated ? "Already imported: " : "Imported ") + (r.workspace?.id ?? "") + " (" + (r.check?.totals?.items ?? "?") + " image(s), " + (r.check?.totals?.marks ?? "?") + " mark(s))." +
             (r.verified === false ? " Verification differs from the bundle: " + JSON.stringify({ mismatch: r.mismatch, unsupported: r.unsupported }) : "") +
             (r.warnings?.length ? "\nNotes: " + r.warnings.join(" ") : "") }],
-          structuredContent: { ...wsStructured(r), kind: "estampes.workspace_import", summary: r.summary, warnings: r.warnings, verified: r.verified, repeated: !!r.repeated, ...(installed ? { surface: installed.surface, notebooks: installed.notebooks } : {}), ...(modelsInstalled && (modelsInstalled.restored || modelsInstalled.existing || modelsInstalled.skipped) ? { models: { restored: modelsInstalled.restored, existing: modelsInstalled.existing, skipped: modelsInstalled.skipped } } : {}) },
+          structuredContent: { ...wsStructured(r), kind: "estampes.workspace_import", summary: r.summary, warnings: r.warnings, verified: r.verified, repeated: !!r.repeated, ...(installed ? { surface: installed.surface, notebooks: installed.notebooks } : {}), ...(regionsInstalled && (regionsInstalled.restored || regionsInstalled.existing) ? { regionSets: { restored: regionsInstalled.restored, existing: regionsInstalled.existing } } : {}), ...(modelsInstalled && (modelsInstalled.restored || modelsInstalled.existing || modelsInstalled.skipped) ? { models: { restored: modelsInstalled.restored, existing: modelsInstalled.existing, skipped: modelsInstalled.skipped } } : {}) },
         };
       } catch (error) { return { isError: true, content: [{ type: "text", text: String(error?.message || error) }] }; }
     }
@@ -3404,7 +3424,7 @@ const httpServer = createHttpServer((req, res) => {
     // The file the tool described; after a restart it is built again from the stored workspace.
     const cached = bundleCache.get(bundleMatch[1]);
     if (cached) { send(cached); return; }
-    exportBundle("ws:" + bundleMatch[1], { version: VERSION }).then(send, (error) => {
+    exportBundle("ws:" + bundleMatch[1], { version: VERSION, regionSets: bundleRegionSets }).then(send, (error) => {
       res.writeHead(404, { "content-type": "text/plain; charset=utf-8" });
       res.end("Workspace not found on this server: " + String(error?.message || error));
     });
