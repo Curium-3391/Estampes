@@ -4,6 +4,8 @@ The version in `package.json` is the single source of truth. Earlier milestone d
 
 ## Unreleased
 
+- Editing region sets (#116, second step): `edit_region_set` adds, updates, merges, splits and deletes regions, all or nothing against the set's revision, with stepwise undo. Changed regions are unverified again; confirm / reject and drawing are not there yet. Tested on synthetic data only.
+
 - Region sets (#116, first step): new tools `create_region_set` and `get_region_set` store closed regions of an image as a record of their own (stable ids, classes, unverified until a person confirms; limits 128 sets, 1000 regions each). Nothing is drawn, editing and copy/bundle support are not there yet, and it needs durable storage. The previous build was run against the new storage and left sets untouched (docs/rfc/region-set.md). Tested on synthetic data only.
 
 - Traced lines as data (#80): `trace_to_data` maps a polyline through a data frame and can fit a line, polynomial or sine with residuals. Synthetic data only.

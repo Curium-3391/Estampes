@@ -2777,7 +2777,7 @@ function makeServer() {
     "create_region_set",
     {
       title: "Save regions of an image as a set",
-      description: "Save closed regions (grains, cells, particles, pads, areas) of an image as a region set: a stored object of its own with stable region ids, not marks on the canvas, so it can hold many regions. Every region starts unverified; only a person can confirm one. Nothing is drawn. Read it back with get_region_set. Coordinates are 0..1 of the image (or of derivedViewId, mapped back). Editing a set is not available yet.",
+      description: "Save closed regions (grains, cells, particles, pads, areas) of an image as a region set: a stored object of its own with stable region ids, not marks on the canvas, so it can hold many regions. Every region starts unverified; only a person can confirm one. Nothing is drawn. Read it back with get_region_set. Coordinates are 0..1 of the image (or of derivedViewId, mapped back). Change a set with edit_region_set.",
       inputSchema: z.object({
         imageId: ImageIdSchema, ...SpaceArgs,
         regions: z.array(z.object({
@@ -2836,6 +2836,56 @@ function makeServer() {
         return {
           content: [{ type: "text", text: "Region set " + record.id + " (revision " + record.revision + "): " + summary.regions + " region(s), " + page.length + " from offset " + offset + (nextOffset === null ? "" : "; next offset " + nextOffset) + "." }],
           structuredContent: { kind: "estampes.region-set", regionSetId: record.id, ...summary, source: record.source, frame: record.frame, provenance: record.provenance, offset, nextOffset, items: page },
+        };
+      } catch (error) { return fail(error); }
+    }
+  );
+
+  const RegionPoints = z.array(FramePoint).min(3).max(REGION_LIMITS.outlinePoints);
+  const RegionShape = z.object({
+    outline: RegionPoints.describe("Closed outline in `units`; do not repeat the first point"),
+    holes: z.array(RegionPoints).max(REGION_LIMITS.holes).optional(),
+    class: z.string().max(REGION_LIMITS.classChars).optional(),
+    confidence: z.number().min(0).max(1).optional(),
+  }).strict();
+  server.registerTool(
+    "edit_region_set",
+    {
+      title: "Change a region set",
+      description: "Change a saved region set: add, update (outline, holes, class; class null clears it), delete, merge (give the merged outline yourself) or split (give the parts). The operations apply together or not at all, and need the set's current revision from get_region_set. Merged and split regions get new ids that name their parents; a changed region is unverified again. `undo` (alone) takes back the latest change not yet undone. Nothing is drawn on the canvas.",
+      inputSchema: z.object({
+        regionSetId: RegionSetId, expectedRevision: z.number().int().min(1),
+        commandId: z.string().min(1).max(64).describe("New for each change; repeat the same one only to retry it"),
+        operations: z.array(z.discriminatedUnion("op", [
+          z.object({ op: z.literal("add"), region: RegionShape }).strict(),
+          z.object({ op: z.literal("update"), id: z.string().max(12), outline: RegionPoints.optional(), holes: z.array(RegionPoints).max(REGION_LIMITS.holes).optional(), class: z.string().max(REGION_LIMITS.classChars).nullable().optional() }).strict(),
+          z.object({ op: z.literal("delete"), ids: z.array(z.string().max(12)).min(1).max(REGION_LIMITS.regions) }).strict(),
+          z.object({ op: z.literal("merge"), ids: z.array(z.string().max(12)).min(2).max(100), region: RegionShape }).strict(),
+          z.object({ op: z.literal("split"), id: z.string().max(12), regions: z.array(RegionShape).min(2).max(100) }).strict(),
+          z.object({ op: z.literal("undo") }).strict(),
+        ])).min(1).max(100),
+        derivedViewId: SpaceArgs.derivedViewId, units: SpaceArgs.units,
+      }),
+    },
+    async ({ regionSetId, expectedRevision, commandId, operations, derivedViewId, units }) => {
+      try {
+        const store = regionStore();
+        const undo = operations.some((o) => o.op === "undo");
+        if (undo && operations.length > 1) throw new Error("undo goes alone, in its own change");
+        let result;
+        if (undo) result = await store.undo({ id: regionSetId, expectedRevision, commandId });
+        else {
+          const { source } = await store.read(regionSetId);
+          const entry = await ensureImage(source.imageId), space = spaceOf(entry, derivedViewId);
+          const map = (points) => sourceNormalized(entry, space, points, units);
+          const shape = (r) => ({ ...r, ...(r.outline ? { outline: map(r.outline) } : {}), ...(r.holes ? { holes: r.holes.map(map) } : {}) });
+          result = await store.edit({ id: regionSetId, expectedRevision, commandId,
+            operations: operations.map((o) => (o.op === "update" ? shape(o) : o.region ? { ...o, region: shape(o.region) } : o.regions ? { ...o, regions: o.regions.map(shape) } : o)) });
+        }
+        const summary = summarizeRegionSet(result.record);
+        return {
+          content: [{ type: "text", text: "Region set " + regionSetId + " " + (result.status === "applied" ? (undo ? "undone" : "changed") : "already had this change") + ": revision " + summary.revision + ", " + summary.regions + " region(s)" + (result.added?.length ? ", new " + result.added.slice(0, 20).join(", ") : "") + "." }],
+          structuredContent: { kind: "estampes.region-set", regionSetId, status: result.status, ...summary, ...(result.added ? { added: result.added } : {}) },
         };
       } catch (error) { return fail(error); }
     }
@@ -3223,7 +3273,7 @@ const httpServer = createHttpServer((req, res) => {
       visualInputFormat: "mcp-image-content-png",
       visualModelVisibility: "host-dependent-unverified",
       accessKeyRequired: Boolean(ACCESS_KEY),
-      imageTools: ["load_image", "process_image", "overlay_grid", "inspect_image", "get_derived_view", "register_images", "compare_images", "assess_image", "calibrate_scale", "measure_image", "calibrate_frame", "map_frame_points", "trace_to_data", "create_region_set", "get_region_set", "render_pdf_page", "detect_features"],
+      imageTools: ["load_image", "process_image", "overlay_grid", "inspect_image", "get_derived_view", "register_images", "compare_images", "assess_image", "calibrate_scale", "measure_image", "calibrate_frame", "map_frame_points", "trace_to_data", "create_region_set", "get_region_set", "edit_region_set", "render_pdf_page", "detect_features"],
       imageApi: VIEW_API,
       imageInput: ["openai-file-param", "https-url"],
       visualProtocol: VISUAL_PROTOCOL,

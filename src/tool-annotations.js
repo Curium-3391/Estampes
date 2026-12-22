@@ -62,6 +62,7 @@ export const TOOL_ANNOTATIONS = {
   trace_to_data: R("reads a stroke and fits it, stores nothing"),
   create_region_set: W(false, false, false, "stores a new region set unless the same commandId is repeated"),
   get_region_set: R("reads stored region sets"),
+  edit_region_set: W(true, true, false, "changes and deletes regions of a stored set; the same commandId applies once"),
   render_pdf_page: W(false, true, true, "stores the rendered page as an image (content-addressed); pdfUrl fetches a URL"),
   detect_features: R("returns detections"),
   overlay_grid: R("returns a grid picture and cell centres"),
