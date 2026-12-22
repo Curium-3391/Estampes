@@ -74,7 +74,7 @@ import { createRecordStore } from "./src/uva/record-store.js";
 import { createModelStore } from "./src/models/store.js";
 import { createFlowStore } from "./src/flow/store.js";
 import { regionSetPicture, regionAt, LABEL_REGIONS } from "./src/regions/picture.js";
-import { createRegionStore, summarize as summarizeRegionSet, regionsFromDetections, REGION_LIMITS } from "./src/regions/store.js";
+import { createRegionStore, summarize as summarizeRegionSet, regionsFromDetections, withoutRejected, REGION_LIMITS } from "./src/regions/store.js";
 import { createFlowService } from "./src/flow/service.js";
 import { createModuleHost } from "./src/modules/index.js";
 import { resolveAdminKey } from "./src/modules/admin.js";
@@ -114,7 +114,7 @@ async function installRegionSets(sets, bundleId, retry = false) {
   if (!moduleHost.regions) { out.notes.push(sets.length + " region set(s) in the bundle were left out: this server has no durable region storage."); return out; }
   for (const set of sets) {
     try {
-      const done = await moduleHost.regions.restore({ retry, source: { imageId: set.imageId, sourceAssetSha256: set.sourceAssetSha256, ...set.view }, regions: set.regions, nextRegion: set.nextRegion,
+      const done = await moduleHost.regions.restore({ retry, source: { imageId: set.imageId, sourceAssetSha256: set.sourceAssetSha256, ...set.view }, regions: set.regions, nextRegion: set.nextRegion, rejected: set.rejected,
         provenance: { ...(set.provenance && typeof set.provenance === "object" && JSON.stringify(set.provenance).length < 4096 ? set.provenance : { engine: "unknown" }), importedFrom: { bundleId, regionSetId: set.id } } });
       out[done.existed ? "existing" : "restored"]++;
     } catch (error) { out.notes.push("Region set " + set.id + " was not imported: " + String(error?.message || error)); }
@@ -2819,6 +2819,7 @@ function makeServer() {
           region: RegionSchema.optional(),
           sampling: SamplingSchema.optional(),
           seeds: SeedsSchema.optional(),
+          keepRejected: z.boolean().optional().describe("true: also save detections that match an outline a person rejected on this image (left out by default)"),
         }).strict().optional().describe("Instead of `regions`. With derivedViewId it reads that view's pixels (no region or sampling then)"),
         commandId: z.string().min(1).max(64).optional().describe("Repeat the same id to retry without making a second set"),
       }),
@@ -2832,11 +2833,12 @@ function makeServer() {
         if (detect) {
           const res = await runEngine(entry, "regions", { derivedViewId, seeds: detect.seeds, region: detect.region, sampling: detect.sampling, params: { ...detect.params, contours: true }, maxRegions: REGION_LIMITS.regions });
           if (res.status !== "ok") throw new Error("The regions engine " + res.status + (res.reasons?.length ? ": " + res.reasons.join("; ") : ""));
-          const { regions: found, skipped, trimmed, trimmedAreaShare } = regionsFromDetections(res.detections);
+          const traced = regionsFromDetections(res.detections), { skipped, trimmed, trimmedAreaShare } = traced;
+          const { kept: found, dropped } = detect.keepRejected ? { kept: traced.regions, dropped: 0 } : withoutRejected(traced.regions, await store.rejectedOutlines(imageId, { except: commandId }));
           const overLimit = (res.quality?.regions ?? res.detections.length) - res.detections.length;
-          if (!found.length) throw new Error("The engine found no region that can be saved (" + res.detections.length + " detections)");
+          if (!found.length) throw new Error("The engine found no region that can be saved (" + res.detections.length + " detections" + (dropped ? ", " + dropped + " of them rejected by a person before; keepRejected: true saves them" : "") + ")");
           items = found;
-          detection = { saved: found.length, skipped, trimmed, trimmedAreaShare, overLimit, warnings: res.warnings };
+          detection = { saved: found.length, rejectedBefore: dropped, skipped, trimmed, trimmedAreaShare, overLimit, warnings: res.warnings };
           provenance = { engine: "regions", engineVersion: res.engineVersion, params: detect.params, ...(detect.seeds ? { seeds: detect.seeds.length } : {}), ...(detect.region ? { region: detect.region } : {}), ...(detect.sampling ? { sampling: detect.sampling } : {}), createdAt };
         } else {
           const space = spaceOf(entry, derivedViewId), map = (points) => sourceNormalized(entry, space, points, units);
@@ -2846,7 +2848,7 @@ function makeServer() {
         // A retry compares the regions, not the provenance, whose time differs.
         const record = await store.create({ source, regions: items, provenance, origin: detect ? "engine" : "assistant", commandId });
         const summary = summarizeRegionSet(record);
-        const left = detection && [detection.skipped ? detection.skipped + " outline(s) could not be kept" : "", detection.overLimit ? detection.overLimit + " smaller region(s) are over the limit" : "",
+        const left = detection && [detection.rejectedBefore ? detection.rejectedBefore + " detection(s) a person had rejected before were left out" : "", detection.skipped ? detection.skipped + " outline(s) could not be kept" : "", detection.overLimit ? detection.overLimit + " smaller region(s) are over the limit" : "",
           detection.trimmed ? detection.trimmed + " pinched outline(s) were cut to their main loop" : "", "outer outlines only: holes are not traced"].filter(Boolean).join("; ");
         return {
           content: [{ type: "text", text: "Saved region set " + record.id + " with " + summary.regions + " region(s) on " + imageId + ", all unverified. Nothing is drawn on the canvas." + (left ? " " + left + "." : "") }],
