@@ -14,6 +14,7 @@ The version in `package.json` is the single source of truth. Earlier milestone d
 - Seeing a region set (#116): `get_region_set` takes `picture: true` and returns the image with every region outlined and numbered. Nothing is drawn on the canvas.
 - Security: `cross-spawn` (brought in by `@modelcontextprotocol/client`) 7.0.6 → 7.1.2, fixing GHSA-ghv9-86vm-4v8m, GHSA-w3gc-668g-rf8f and GHSA-m6qr-m48x-3xhh. All three affect Windows only.
 
+- Registration (#68): an `affine` or `similarity` fit of two views that differ in perspective is now reported with low confidence and says to use `homography`. Before, it could be "high" while off by dozens of pixels (measured on synthetic board images).
 - Seeing a region set (#116): `get_region_set` takes `picture: true` and returns the image with every region outlined and numbered. Nothing is drawn on the canvas. Confirm / reject are not there yet.
 - Fewer empty cards in chat: `compute_module` runs a module capability like `execute_module` but opens no card (for calculations and intermediate steps). Cards that still have nothing to show (a result with no canvas, a `present: false` run) are now one line. Refresh the connector's tools after updating. Not yet checked in a live host.
 

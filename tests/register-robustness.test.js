@@ -155,3 +155,23 @@ test("landmarks: four points always fit, and that is not reported as verified al
   assert.match(off.confidenceReasons.join(" "), /1 landmark does not fit/);
   assert.equal(off.landmarkResiduals.filter((l) => !l.inlier).length, 1);
 });
+
+test("an affine fit of a tilted view is not reported as trustworthy; of a flat turn it is", { timeout: 180000 }, async () => {
+  const A = await board(1);
+  const flat = await register(A, await photo(A, truth(40, 1, 0), {}), { method: "auto", model: "affine" });
+  assert.equal(flat.alignmentConfidence, "high", JSON.stringify([flat.reasons, flat.confidenceReasons]));
+  for (const tilt of [0.12, 0.25]) {
+    clearImages();
+    const Ht = truth(40, 1, tilt), B = await photo(A, Ht, {});
+    const reg = await register(A, B, { method: "auto", model: "affine" });
+    if (reg.status !== "ok") continue;
+    assert.equal(reg.alignmentConfidence, "low", "tilt " + tilt + ": " + JSON.stringify([worstError(reg, Ht), reg.confidenceReasons]));
+    assert.match(reg.confidenceReasons.join(" "), /model homography/);
+  }
+  clearImages();
+  const Ht = truth(25, 1, 0.2), B = await photo(A, Ht, {});
+  const spread = [[0.1, 0.1], [0.5, 0.08], [0.9, 0.1], [0.12, 0.5], [0.5, 0.5], [0.88, 0.5], [0.1, 0.9], [0.5, 0.92], [0.9, 0.9]];
+  const marks = spread.map(([x, y]) => { const q = apply(Ht, x * W, y * H); return { a: { x, y }, b: { x: q.x / W, y: q.y / H } }; });
+  const pinned = await register(A, B, { method: "landmarks", model: "affine", landmarks: marks });
+  if (pinned.status === "ok") assert.match(pinned.confidenceReasons.join(" "), /model homography/);
+});
