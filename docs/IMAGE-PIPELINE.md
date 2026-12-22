@@ -116,7 +116,7 @@ A rectangle read off a rotated or warped view is not a rectangle on the image an
 
 ## More operators
 
-`gamma`, `levels` (percentile or fixed points), `white_balance` (gray world or white patch), `channel` (red, green, blue, hue, saturation, value, Lab L/a/b as grey), `flat_field` (uneven illumination), `morphology` (erode, dilate, open, close; radius in analysis pixels) and `canny` (thin edges with hysteresis; thresholds are fractions of the strongest gradient in the crop). The older ten are unchanged except that one-channel inputs now stay one channel through sharp (before, the adaptive threshold's local mean was read from a three-channel copy); their operator versions changed, so new recipe ids differ from 0.9.0 for those ops.
+`gamma`, `levels` (percentile or fixed points), `white_balance` (gray world or white patch), `channel` (red, green, blue, hue, saturation, value, Lab L/a/b as grey), `flat_field` (uneven illumination), `morphology` (erode, dilate, open, close; radius in analysis pixels) `canny` (thin edges with hysteresis; thresholds are fractions of the strongest gradient in the crop), `optical_density` (-log10 of each channel, 0 white to 255 black) and `distance_transform` (run after `threshold`; each foreground pixel becomes its Euclidean distance to the background in analysis pixels, clipped at 255; the crop's frame is not an edge). The older ten are unchanged except that one-channel inputs now stay one channel through sharp (before, the adaptive threshold's local mean was read from a three-channel copy); their operator versions changed, so new recipe ids differ from 0.9.0 for those ops.
 
 ## Registration and comparison
 
