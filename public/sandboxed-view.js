@@ -158,7 +158,7 @@ const svEsc=(txt,tag)=>txt.replace(new RegExp("</("+tag+")","gi"),"<\\/$1");
 function svB64(bytes){let s="";for(let i=0;i<bytes.length;i+=8192)s+=String.fromCharCode.apply(null,bytes.subarray(i,i+8192));return btoa(s);}
 // Removes the top-level data: @font-face rules from a stylesheet and collects them. Comments and strings are skipped, so braces inside them do not count.
 function svTakeDataFonts(css,out){
- const skip=/\/\*[\s\S]*?(?:\*\/|$)|"(?:\\[\s\S]|[^"\\\n])*"?|'(?:\\[\s\S]|[^'\\\n])*'?|\\[\s\S]|@font-face\s*\{[^{}]*\}|[{}]/gi;
+ const skip=/\/\*[\s\S]*?(?:\*\/|$)|"(?:\\[\s\S]|[^"\\\n])*"?|'(?:\\[\s\S]|[^'\\\n])*'?|\\[\s\S]|@font-face\s*\{(?:\/\*[\s\S]*?\*\/|"(?:\\[\s\S]|[^"\\\n])*"|'(?:\\[\s\S]|[^'\\\n])*'|\\[\s\S]|\/(?!\*)|[^{}"'\/\\])*\}|[{}]/gi;
  let depth=0;
  return css.replace(skip,m=>{
   if(m==="{")depth++;else if(m==="}")depth=Math.max(0,depth-1);
