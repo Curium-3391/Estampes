@@ -1109,7 +1109,7 @@ function makeServer() {
             text: (preview ? "DRY RUN: nothing was saved and the canvas is unchanged. This call would " +
               (preview.changed.length || preview.imported.length || remove.length || reset ? "change: " + JSON.stringify({ marks: preview.changed, removed: remove, reset, restoredFromFile: preview.imported }) : "change nothing") +
               " and no rule refused it. " : "") +
-              (quiet ? "Drew on " + imageId + " (" + entry.width + "x" + entry.height + " px). No card was opened: a card already open on this canvas updates by itself; if the user has none, call present_visual with imageId " + imageId + " once, when the drawing is finished. Canvas now has "
+              (quiet ? "Drew on " + imageId + " (" + entry.width + "x" + entry.height + " px). No card was opened: a card already open on this canvas updates by itself (a paired side-by-side card does not; show that again with present_visual and pairImageId); if the user has none, call present_visual with imageId " + imageId + " once, when the drawing is finished. Canvas now has "
                 : "Showing " + imageId + " (" + entry.width + "x" + entry.height + " px) to the user (original by default" +
               (rendered.length ? "; extra tabs: " + rendered.map(v => v.label).join(", ") : "") + "). Canvas now has ") +
               ""
@@ -1210,7 +1210,7 @@ function makeServer() {
     title: "Draw on a canvas without opening a card",
     description: "Add, change or remove marks on a canvas exactly like present_visual (same mark types, ids, layers and checks), but open NO card in the chat. " +
       "Use it for every step of a drawing and for every fix after looking at a result: split a large drawing into several calls (at most " + MAX_MODEL_MARKS + " marks each), then show it once with present_visual({imageId}). " +
-      "If the user already has a card open on this canvas, it updates by itself within a few seconds; do not open another. Start a new blank canvas with `blank: {}`, or give `imageId`.",
+      "If the user already has a card open on this canvas, it updates by itself within a few seconds; do not open another. The exception is a paired (side by side) card, which does not update: there, keep using present_visual with pairImageId. Start a new blank canvas with `blank: {}`, or give `imageId`.",
     inputSchema: z.object(Object.fromEntries(DRAW_FIELDS.map((k) => [k, presentShape[k]]))).strict(),
   }, async (args) => {
     if (!args.imageId && !args.blank) return { isError: true, content: [{ type: "text", text: "draw_on_canvas needs imageId or blank" }] };
