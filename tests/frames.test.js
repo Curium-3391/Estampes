@@ -156,6 +156,10 @@ test("MCP: calibrate a frame, map both ways, keep it across a restart, map from 
     await call(client, "execute_module", { module: "org.estampes.graph", capability: "plot_function", canvas: imageId, params: { expression: "x" } });
     const state = await call(client, "get_visual_state", { imageId });
     assert.ok(JSON.stringify(state).includes('"quad"'), "the canvas keeps the tilted axes");
+    const traced = await call(client, "trace_to_data", { imageId, frame: "graph", fit: "linear", points: [1, 2, 3, 4, 5].map((x) => toImage({ x, y: 2 * x - 1 })) });
+    assert.ok(Math.abs(traced.fit.parameters.coefficients[1] - 2) < 0.01, traced.fit.expression);
+    const noFrame = await call(client, "trace_to_data", { imageId, points: [want, toImage({ x: 1, y: 1 })] });
+    assert.equal(noFrame.calibrated, false);
     const back = await call(client, "map_frame_points", { imageId, points: [want] });
     assert.ok(Math.hypot(back.points[0].to.x - d.x, back.points[0].to.y - d.y) < 1e-3);
     assert.deepEqual(back.dataUnits, { x: "ns", y: "mV" });

@@ -4,6 +4,8 @@ The version in `package.json` is the single source of truth. Earlier milestone d
 
 ## Unreleased
 
+- Traced lines as data (#80): `trace_to_data` maps a polyline through a data frame and can fit a line, polynomial or sine with residuals. Synthetic data only.
+
 - Graph axes on a tilted picture (#78): `set_axes` and `plot_function` take `quad`, the four image corners of the plot area, and `calibrate_frame` returns a ready `axes` value. Grid, ticks, plots and frame shapes are drawn in perspective. Older builds draw such axes upright and keep the placement (docs/rfc/axes-placement.md). Tested on synthetic data only.
 
 - Data frames (#79, first step): new tools `calibrate_frame` and `map_frame_points` fit a perspective (or affine) map between matched image points and data coordinates and convert points both ways, with a leave-one-out error, a confidence and an extrapolation flag. Stored with the image; Graph drawing, marks and `.estampes` bundles are unchanged. Tested on synthetic data only; not run on a real photo or host.
