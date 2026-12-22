@@ -1,3 +1,4 @@
+import { autoLabel } from "../src/scene/objects.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { frameOf, renderObject, validateProps } from "../src/scene/objects.js";
@@ -73,4 +74,10 @@ test("stored axes keep quad beside props, so an older build keeps the axes", () 
   // a damaged placement costs the tilt, not the axes
   const upright = restoreObjects({}, [{ ...stored, placement: { quad: [[0, 0], [1, 1], [1, 0], [0, 1]] } }]).objects.get("o1");
   assert.equal(upright.props.quad, undefined);
+});
+
+test("a long fitted formula gets a short label, a short one is kept", () => {
+  assert.equal(autoLabel("x^2"), "y = x^2");
+  const long = autoLabel("0.0135176+1.64647*sin(0.0123858*(x+492))+0.3656*cos(0.0123858*(x+492))");
+  assert.ok(long.length <= 32 && long.startsWith("y ≈ 0.0135+1.65*sin(0.0124*") && long.endsWith("…"), long);
 });
