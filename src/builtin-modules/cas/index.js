@@ -163,6 +163,30 @@ function reply(nb, cell, replayed) {
 }
 const p0 = (cell) => cell.operation;
 
+// One operation with typed, flat results, for a Flow: nothing is kept, and every field can be connected to another step's input by the schema the
+// manifest declares for it (outputSchema). `text` is only given when the parser reads it back, so a step never receives an expression it cannot take.
+async function compute1(p) {
+  needBackend();
+  const outcome = await compute({ definitions: {}, assumptions: {}, angle: "rad", precision: 15 }, p);
+  if (!outcome.result) throw new Error(outcome.error.message);
+  const r = outcome.result;
+  const solutions = p.operation === "solve" && Array.isArray(r.items) ? r.items.map((x) => x.plain) : null;
+  const plain = solutions ? (solutions.length === 1 ? solutions[0] : null) : r.exact?.plain;
+  const readable = async (text) => {
+    if (typeof text !== "string" || !text || text.length > 4096) return false;
+    try { await deps.client.parse({ text }); return true; } catch { return false; }
+  };
+  const real = solutions ? solutions.length === 1 : true;
+  const number = real ? Number(r.approx?.plain ?? plain) : NaN;
+  const latex = r.exact?.latex;
+  const data = { status: r.status,
+    ...(await readable(plain) ? { text: plain } : {}),
+    ...(typeof latex === "string" && latex.length <= 4096 ? { latex } : {}),
+    ...(plain && Number.isFinite(number) ? { value: number } : {}),
+    ...(solutions && solutions.length <= 64 && solutions.every((x) => x.length <= 4096) ? { solutions } : {}) };
+  return { data, summary: (p.operation + ": " + (r.display?.plain ?? r.exact?.plain)).slice(0, 300) };
+}
+
 async function define(p) {
   needBackend();
   const { notebooks, client } = deps;
@@ -314,6 +338,7 @@ async function setOptions(p) {
 
 export async function run(capability, params, ctx) {
   if (capability === "calculate") return calculate(params);
+  if (capability === "compute") return compute1(params);
   if (capability === "define") return define(params);
   if (capability === "get_notebook") return getNotebook(params);
   if (capability === "recompute") return recompute(params);

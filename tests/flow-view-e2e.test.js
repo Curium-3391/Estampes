@@ -187,3 +187,29 @@ test("a flow can be archived (it leaves the list) and restored from the archived
     assert.deepEqual(ui.errors, []);
   } finally { await s.close(); }
 });
+
+test("a panel moves to a flow made since it last looked, and otherwise keeps the one picked", { skip: noBrowser, timeout: 120000 }, async () => {
+  const flows = [{ id: FID, name: "Old", updatedAt: "2026-11-25T00:00:00Z" }];
+  const NEW = "fl:ba9876543210", empty = { schema: "estampes.flow/1", nodes: [], edges: [] };
+  const base = script();
+  const sc = { intercept: async (params, call) => {
+    if (params.name !== "execute_module" || params.arguments.module !== MOD) return base.intercept(params, call);
+    const { capability, params: p } = params.arguments;
+    if (capability === "flow_list") return ok({ flows: flows.map((f) => ({ ...f, revision: 1, nodes: 0, edges: 0 })) });
+    if (capability === "flow_get") return ok({ ...flows.find((f) => f.id === p.id), revision: 1, flow: empty, valid: true, order: [], plan: {}, results: {}, running: false });
+    if (capability === "flow_steps") return ok({ steps: [], truncated: false });
+    return undefined;
+  } };
+  const { s, ui } = await open(sc);
+  try {
+    const picker = ui.frame.locator(".fv-bar select");
+    assert.equal(await picker.inputValue(), FID);
+    flows.push({ id: NEW, name: "New", updatedAt: "2026-11-26T00:00:00Z" });
+    await ui.frame.locator(".mv-refresh").click();
+    await ui.frame.locator(".fv-bar select option[value='" + NEW + "']:checked").waitFor({ state: "attached" });
+    await picker.selectOption(FID);
+    await ui.frame.locator(".mv-refresh").click();
+    await ui.page.waitForTimeout(500);
+    assert.equal(await picker.inputValue(), FID, "the person's choice stays while nothing changes");
+  } finally { await ui.close(); await s.close(); }
+});

@@ -2,6 +2,8 @@
 
 `org.estampes.cas` is a built-in module. It computes with [SymPy](https://www.sympy.org) in a separate container (`cas-service/`), keeps results in notebooks and can draw them in Graph. GPT chooses the operation; **the result is only what SymPy returned**. An explanation written by the model is not a verified result.
 
+A second capability, `compute`, is for the steps of a [Flow](FLOW.md): it runs one operation and returns typed fields that the next step can take, and keeps no notebook.
+
 ## What it can do
 
 | Group | Operations |
