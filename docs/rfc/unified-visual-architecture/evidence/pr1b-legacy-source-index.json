@@ -66,7 +66,7 @@
     },
     {
       "path": "src/builtin-modules/cas/index.js",
-      "sha256": "f5cf5f48622f400d608a26b1a0517b785b2aa648cd73791672babc4f424a0fbb"
+      "sha256": "63590f453dc818a5d66f01e24793773cf9e3eacd7c70c948dbfc2e97e6c8983a"
     },
     {
       "path": "src/builtin-modules/graph/index.js",
@@ -1025,6 +1025,15 @@
         "src/builtin-modules/graph/index.js"
       ],
       "previousSha256": "5e727dc6603c9ae42ff5b6697f4b883a525d57e188920ac042da04e4616f18eb"
+    },
+    {
+      "date": "2026-12-22",
+      "authorizedBy": "user 「不要硬編碼」「全部繼續」, in the flow-chaining thread",
+      "reason": "#86: calculator steps with a declared outputSchema (compute, compute_number) so flow steps can pass results on",
+      "files": [
+        "src/builtin-modules/cas/index.js"
+      ],
+      "previousSha256": "f5cf5f48622f400d608a26b1a0517b785b2aa648cd73791672babc4f424a0fbb"
     }
   ]
 }
