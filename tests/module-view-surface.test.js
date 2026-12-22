@@ -13,6 +13,7 @@ import { createModelStore } from "../src/models/store.js";
 import { createSurfaceStore } from "../src/surface/store.js";
 import { createSurfaceService } from "../src/surface/service.js";
 import { moduleViewsOf } from "../src/surface/module-views.js";
+import { registerSurfaceTools } from "../src/surface/mcp-tools.js";
 import { hashJson } from "../src/documents/validation.js";
 
 const MOD = "org.example.logic";
@@ -120,4 +121,29 @@ test("two modules that declare the same view id get distinct panel instances (#3
   assert.deepEqual(views.map((x) => x.module).sort(), [MOD, MOD2].sort());
   const out = await moduleViewsOf({ view: st, registry: s.h.registry, models: s.h.models });
   for (const v of views) assert.equal(out[v.panelId].module, v.module);
+});
+
+test("a panel can be named by its module or panel alone when only one fits, and otherwise the choices are listed", async (t) => {
+  const s = await setup(t);
+  const want = { module: MOD, panel: "view-adder-view" };
+  assert.deepEqual(s.service.resolvePanel(MOD), want);
+  assert.deepEqual(s.service.resolvePanel(undefined, "view-adder-view"), want);
+  assert.deepEqual(s.service.resolvePanel(MOD, "view-adder-view"), want);
+  assert.throws(() => s.service.resolvePanel(), /open needs module and panel; available: .*module org\.example\.logic panel view-adder-view \(/);
+  assert.throws(() => s.service.resolvePanel(MOD, "nope"), /no panel fits org\.example\.logic\/nope; available: /);
+});
+
+test("manage_surface_panels says which stored instance the opened view shows", async (t) => {
+  const s = await setup(t);
+  await s.enable();
+  const tools = {};
+  registerSurfaceTools({ registerTool: (name, _config, handler) => { tools[name] = handler; }, registerResource() {} },
+    { service: s.service, host: s.h, ensureImage, notebooks: () => null });
+  const imageId = (await createBlankCanvas({})).imageId;
+  const open = () => tools.manage_surface_panels({ imageId, action: "open", module: MOD });
+  assert.match((await open()).content[0].text, /has no adder stored yet/);
+  const made = await s.make({ a: true, sum: 1 });
+  const out = await open();
+  assert.match(out.content[0].text, new RegExp("shows adder " + made.id + "\\..*read_module_data"));
+  assert.equal(out.structuredContent.views[0].bound.adder, made.id);
 });

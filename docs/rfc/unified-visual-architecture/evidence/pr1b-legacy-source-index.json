@@ -45,7 +45,10 @@
     "src/modules/permissions.js",
     "src/mark-render.js",
     "src/image-store.js",
-    "src/builtin-modules/graph/index.js"
+    "src/builtin-modules/graph/index.js",
+    "src/builtin-modules/cas/index.js",
+    "src/surface/mcp-tools.js",
+    "src/surface/service.js"
   ],
   "files": [
     {
@@ -1025,6 +1028,33 @@
         "src/builtin-modules/graph/index.js"
       ],
       "previousSha256": "5e727dc6603c9ae42ff5b6697f4b883a525d57e188920ac042da04e4616f18eb"
+    },
+    {
+      "date": "2026-12-22",
+      "authorizedBy": "User chose the decision card option \"\u52a0\u4f8b\u5916\u4e26\u5408\u4f75\" (2026-12-22, thread \u6539\u5584 AI \u8a66\u7528\u56de\u994b\u7684\u5361\u9ede)",
+      "reason": "plot_result ignored the label it was given and wrote long formulas as custom labels that are never shortened; other legacy source fingerprints stay intact",
+      "files": [
+        "src/builtin-modules/cas/index.js"
+      ],
+      "previousSha256": "f5cf5f48622f400d608a26b1a0517b785b2aa648cd73791672babc4f424a0fbb"
+    },
+    {
+      "date": "2026-12-22",
+      "authorizedBy": "User chose the decision card option \"\u52a0\u4f8b\u5916\u4e26\u5408\u4f75\" (2026-12-22, thread \u6539\u5584 AI \u8a66\u7528\u56de\u994b\u7684\u5361\u9ede)",
+      "reason": "manage_surface_panels did not list the panels when refused, nor say which stored instance an opened module view shows; other legacy source fingerprints stay intact",
+      "files": [
+        "src/surface/mcp-tools.js"
+      ],
+      "previousSha256": "8482723d6c2f8a981b6b2ed369489f881c98eb856de84f6557c3a2b6c3db957a"
+    },
+    {
+      "date": "2026-12-22",
+      "authorizedBy": "User chose the decision card option \"\u52a0\u4f8b\u5916\u4e26\u5408\u4f75\" (2026-12-22, thread \u6539\u5584 AI \u8a66\u7528\u56de\u994b\u7684\u5361\u9ede)",
+      "reason": "one place resolves the panel a caller means by a module id or panel id alone; other legacy source fingerprints stay intact",
+      "files": [
+        "src/surface/service.js"
+      ],
+      "previousSha256": "c7a2c9ca9820a124cd007c455763014ab6f36e3ec86a3a70177e39391b2fbf10"
     }
   ]
 }
