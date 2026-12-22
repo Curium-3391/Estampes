@@ -81,6 +81,7 @@ export const TOOL_ANNOTATIONS = {
   search_capabilities: R("searches the catalog"),
   get_module_capabilities: R("reads capability schemas"),
   execute_module: W(true, false, true, "runs a module capability that can overwrite or remove its own objects; a module with an approved network grant can reach hosts it allows"),
+  read_module_data: R("reads a module's stored model instances; shows no card"),
   get_module_job: R("reads a job's status"),
   prepare_module_change: R("records a plan for the user to approve; changes no module state"),
   get_derived_bindings: R("lists derived objects"),
