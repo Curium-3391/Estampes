@@ -375,7 +375,7 @@ export function createRegionStore({ records, total = REGION_LIMITS.total, now = 
     // A set read from a bundle. It is data from a file: every region is checked again. Ids and verdicts are kept, as the marks' are;
     // a set already here that is the same in every
     // carried respect (ids, outlines, values, verdicts, next id, provenance) is not made twice. A set may be empty (all regions deleted).
-    async restore({ source, regions, provenance, nextRegion }) {
+    async restore({ source, regions, provenance, nextRegion, retry = false }) {
       if (!Array.isArray(regions)) throw new RegionError("a region set needs its regions", "input");
       if (regions.length > REGION_LIMITS.regions) throw new RegionError(regions.length + " regions; a set holds at most " + REGION_LIMITS.regions, "limit");
       const seen = new Set();
@@ -395,7 +395,9 @@ export function createRegionStore({ records, total = REGION_LIMITS.total, now = 
       const what = (list, after, from, src) => { const { importedFrom: _i, ...kept } = from ?? {}; return canonical({ regions: list, next: after, provenance: kept, view: [src.derivedViewId ?? null, src.recipeHash ?? null] }); };
       return withLocks(["create"], async () => {
         const have = await all();
-        const same = have.find((r) => r.source.imageId === source.imageId && what(r.regions, r.nextRegion ?? r.regions.length + 1, r.provenance, r.source) === what(items, next, provenance, source));
+        // On a retry, a set this bundle already made counts, however it has been edited since.
+        const made = retry && have.find((r) => r.source.imageId === source.imageId && r.provenance?.importedFrom?.bundleId === provenance.importedFrom?.bundleId && r.provenance?.importedFrom?.regionSetId === provenance.importedFrom?.regionSetId);
+        const same = made || have.find((r) => r.source.imageId === source.imageId && what(r.regions, r.nextRegion ?? r.regions.length + 1, r.provenance, r.source) === what(items, next, provenance, source));
         if (same) return { record: clone(same), existed: true };
         if (have.length >= total) throw new RegionError("the store holds the most region sets it allows (" + total + ")", "limit");
         const id = await fresh(), at = now();

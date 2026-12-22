@@ -287,6 +287,35 @@ async function importBundleOnce(buffer, { name, collision = "reuse", allowPartia
   // Graphs made here stay in memory until just before the workspace is
   // adopted; any failure on the way drops them, so a refused bundle stores none.
   try {
+  for (const a of Array.isArray(manifest.assets) ? manifest.assets : []) {
+    if (a?.kind === "graph") continue;
+    const bytes = files.get(a?.file);
+    if (!bytes || !/^img:[0-9a-f]{16}$/.test(a.id)) throw new Error("Bundle asset " + JSON.stringify(a?.id) + " is malformed");
+    const entry = await intakeImage(bytes, { source: "bundle", fileName: typeof a.fileName === "string" ? a.fileName.slice(0, 120) : null });
+    if (a.width && (entry.width !== a.width || entry.height !== a.height)) warnings.push("Image " + a.id + " decodes to " + entry.width + "x" + entry.height + " here but was " + a.width + "x" + a.height + " there; normalized marks still line up if the shape is the same.");
+    if (a.sourceAssetId && !entry.sourceAssetId) entry.sourceAssetId = a.sourceAssetId;
+    if (a.page && !entry.page) entry.page = a.page;
+    idMap.set(a.id, entry.imageId); entries.set(a.id, entry);
+    if (!a.sourceIncluded) warnings.push("Image " + a.id + " came as a working copy, not the original file; it now has the id " + entry.imageId + ".");
+  }
+  // Region sets of the bundle, keyed to the images as they are known here.
+  const regionSetsOf = () => {
+    const out = [], listed = manifest.extras?.regionSets;
+    for (const item of (Array.isArray(listed) ? listed : []).slice(0, MAX_REGION_SETS)) {
+      if (typeof item?.file !== "string" || !files.has(item.file)) continue;
+      try {
+        const set = parse(item.file), imageId = idMap.get(set?.source?.imageId);
+        if (!imageId) { warnings.push("A region set in the bundle belongs to no image in it; it was left out."); continue; }
+        // The file it was traced on stays on record, also when only a working copy travelled.
+        // Where it was traced or detected (a processed view and its recipe) is part of what it is.
+        const view = Object.fromEntries(["derivedViewId", "recipeHash"].filter((k) => typeof set.source[k] === "string" && set.source[k].length <= 128).map((k) => [k, set.source[k]]));
+        out.push({ id: String(set.id).slice(0, 32), imageId, view, sourceAssetSha256: String(set.source.sourceAssetSha256 || entries.get(set.source.imageId)?.sourceAssetId || "").replace(/^sha256:/, ""), regions: set.regions, nextRegion: set.nextRegion, provenance: set.provenance });
+      } catch { warnings.push("A region set in the bundle could not be read; it was left out."); }
+    }
+    return out;
+  };
+  // A repeated import creates nothing, but sets that failed to be stored the first time get another try.
+  const repeated = (adopted) => ({ ...adopted, repeated: true, warnings, summary: adopted.summary ?? [], extras: { regionSets: regionSetsOf() }, manifest: { bundleId: manifest.bundleId } });
   const graphAssets = (Array.isArray(manifest.assets) ? manifest.assets : []).filter((a) => a?.kind === "graph");
   if (graphAssets.length) {
     // Only the Graphs the workspace shows are made, each once: a Graph asset
@@ -302,7 +331,7 @@ async function importBundleOnce(buffer, { name, collision = "reuse", allowPartia
     // before any Graph is made (an image's id comes from its bytes and needs no such check).
     if (await bundleWorkspace(manifest.bundleId)) {
       const again = await adoptWorkspace({ name, items: [], provenance: { bundleId: manifest.bundleId } });
-      return { ...again, repeated: true, warnings, summary: [], manifest: { bundleId: manifest.bundleId } };
+      return repeated(again);
     }
     // Every size and colour is checked before any Graph is made.
     const specs = graphAssets.filter((a) => shown.has(a.id)).map((a) => {
@@ -314,17 +343,6 @@ async function importBundleOnce(buffer, { name, collision = "reuse", allowPartia
       const entry = draftGraphCanvas(spec);
       idMap.set(id, entry.imageId); entries.set(id, entry); madeGraphs.add(entry.imageId);
     }
-  }
-  for (const a of Array.isArray(manifest.assets) ? manifest.assets : []) {
-    if (a?.kind === "graph") continue;
-    const bytes = files.get(a?.file);
-    if (!bytes || !/^img:[0-9a-f]{16}$/.test(a.id)) throw new Error("Bundle asset " + JSON.stringify(a?.id) + " is malformed");
-    const entry = await intakeImage(bytes, { source: "bundle", fileName: typeof a.fileName === "string" ? a.fileName.slice(0, 120) : null });
-    if (a.width && (entry.width !== a.width || entry.height !== a.height)) warnings.push("Image " + a.id + " decodes to " + entry.width + "x" + entry.height + " here but was " + a.width + "x" + a.height + " there; normalized marks still line up if the shape is the same.");
-    if (a.sourceAssetId && !entry.sourceAssetId) entry.sourceAssetId = a.sourceAssetId;
-    if (a.page && !entry.page) entry.page = a.page;
-    idMap.set(a.id, entry.imageId); entries.set(a.id, entry);
-    if (!a.sourceIncluded) warnings.push("Image " + a.id + " came as a working copy, not the original file; it now has the id " + entry.imageId + ".");
   }
   // Sets: restore an image's own canvas when it is empty here, reuse it when
   // identical, otherwise make an independent copy. Copies stay copies.
@@ -392,7 +410,7 @@ async function importBundleOnce(buffer, { name, collision = "reuse", allowPartia
   const sets = touched.filter((t) => t.how !== "reused" || false).map((t) => t.target);
   for (const id of madeGraphs) await persistGraphCanvas(await ensureImage(id));
   const adopted = await adoptWorkspace({ name: name || { name: text(ws.name, 60), ...cleanNameFields(ws) }, items, layout: ws.layout, provenance: { bundleId: manifest.bundleId, importedAt: new Date().toISOString(), format: manifest.format, generator: text(manifest.generator, 60) }, sets });
-  if (adopted.repeated !== undefined || adopted.created === undefined) return { ...adopted, repeated: true, warnings, summary, manifest: { bundleId: manifest.bundleId } };
+  if (adopted.repeated !== undefined || adopted.created === undefined) return repeated({ ...adopted, summary });
   for (const t of touched) if (t.how === "restored") await saveCanvas(t.target, { tool: "import_workspace_bundle", changed: [], note: "restored from bundle " + manifest.bundleId });
   const expected = manifest.workspace ?? {};
   const t = adopted.check.totals;
@@ -412,16 +430,7 @@ async function importBundleOnce(buffer, { name, collision = "reuse", allowPartia
     if (typeof ex.models?.file === "string" && files.has(ex.models.file)) {
       try { const m = parse(ex.models.file); extras.models = Array.isArray(m) ? m.slice(0, MAX_MODELS) : []; } catch { warnings.push("The model instances in the bundle could not be read; they were left out."); }
     }
-    for (const item of (Array.isArray(ex.regionSets) ? ex.regionSets : []).slice(0, MAX_REGION_SETS)) {
-      if (typeof item?.file !== "string" || !files.has(item.file)) continue;
-      try {
-        const set = parse(item.file), imageId = idMap.get(set?.source?.imageId);
-        if (!imageId) { warnings.push("A region set in the bundle belongs to no image in it; it was left out."); continue; }
-        // Where a set was traced or detected (a processed view and its recipe) is part of what it is.
-        const view = Object.fromEntries(["derivedViewId", "recipeHash"].filter((k) => typeof set.source[k] === "string" && set.source[k].length <= 128).map((k) => [k, set.source[k]]));
-        extras.regionSets.push({ id: String(set.id).slice(0, 32), imageId, view, sourceAssetSha256: String(entries.get(set.source.imageId)?.sourceAssetId ?? set.source.sourceAssetSha256 ?? "").replace(/^sha256:/, ""), regions: set.regions, nextRegion: set.nextRegion, provenance: set.provenance });
-      } catch { warnings.push("A region set in the bundle could not be read; it was left out."); }
-    }
+    extras.regionSets = regionSetsOf();
     for (const n of (Array.isArray(ex.notebooks) ? ex.notebooks : []).slice(0, MAX_NOTEBOOKS)) {
       if (typeof n?.file !== "string" || !files.has(n.file)) continue;
       try { extras.notebooks.push({ id: String(n.id), raw: parse(n.file) }); } catch { warnings.push("A calculator notebook in the bundle could not be read; it was left out."); }

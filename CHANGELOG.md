@@ -5,6 +5,8 @@ The version in `package.json` is the single source of truth. Earlier milestone d
 ## Unreleased
 
 - Region sets travel in `.estampes` bundles (#116): export includes the sets of the bundled images, import restores them with their verdicts. Older versions import the bundle but leave the sets out without saying so.
+- Cut-off widgets in Claude: the module store (and the evidence viewer and number line) never told the host its height, so Claude kept the default 150px frame. They now send `ui/notifications/size-changed`, and their `ui://` addresses changed so hosts do not reuse the old template. Tested with the scripted host in Chromium; not run on a real host.
+
 - Reviewing regions (#116): the widget has a "Region sets" section under an image. Tap a region on the picture, then confirm or reject it. Tested in a simulated host only. Refresh the connector's tools after updating.
 - Seeing a region set (#116): `get_region_set` takes `picture: true` and returns the image with every region outlined and numbered. Nothing is drawn on the canvas.
 - Security: `cross-spawn` (brought in by `@modelcontextprotocol/client`) 7.0.6 → 7.1.2, fixing GHSA-ghv9-86vm-4v8m, GHSA-w3gc-668g-rf8f and GHSA-m6qr-m48x-3xhh. All three affect Windows only.

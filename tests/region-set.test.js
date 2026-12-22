@@ -241,6 +241,8 @@ test("a bundle carries the region sets of its images; importing checks them agai
   const [set] = got.extras.regionSets;
   assert.equal(set.imageId, entry.imageId);
   assert.deepEqual(set.view, { derivedViewId: "dv:0123456789abcdef" });
+  const again = await importBundle(built.buffer);
+  assert.deepEqual([again.repeated, again.extras.regionSets], [true, got.extras.regionSets], "a repeated import can still store sets that failed the first time");
   const there = createRegionStore({ records: fakeRecords() });
   const restore = () => there.restore({ source: { imageId: set.imageId, sourceAssetSha256: set.sourceAssetSha256 }, regions: set.regions, nextRegion: set.nextRegion, provenance: set.provenance });
   const first = await restore();
@@ -250,6 +252,10 @@ test("a bundle carries the region sets of its images; importing checks them agai
   // the same outlines with another id, value or next id are another set
   const variant = (change) => there.restore({ source: { imageId: set.imageId, sourceAssetSha256: set.sourceAssetSha256 }, provenance: set.provenance, nextRegion: set.nextRegion, regions: set.regions, ...change });
   for (const change of [{ regions: [{ ...set.regions[0], id: "r7" }] }, { regions: [{ ...set.regions[0], confidence: 0.9 }] }, { nextRegion: 9 }]) assert.equal((await variant(change)).existed, false, JSON.stringify(change));
+  // a retry of the same bundle finds its own set again, even after an edit
+  const from = { ...set.provenance, importedFrom: { bundleId: "b1", regionSetId: "s1" } };
+  const made1 = await variant({ provenance: from, nextRegion: 20 });
+  assert.equal((await variant({ provenance: from, nextRegion: 21, retry: true })).record.id, made1.record.id);
   // every region deleted: still a set, and it travels
   const empty = await variant({ regions: [], nextRegion: 4 });
   assert.deepEqual([empty.existed, empty.record.regions, empty.record.nextRegion], [false, [], 4]);
