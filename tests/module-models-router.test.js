@@ -211,3 +211,26 @@ test("the export reads records only: a module need not be loaded, enabled or eve
   assert.equal(one.count, 1);
   assert.equal((await s.h.models.index()).find((r) => r.module === "org.example.removed").id, one.instances[0].id);
 });
+
+// ---- #322: a plain read of module data shows no widget ----
+test("read_module_data lists and reads instances without a UI resource, with the same checks as execute_module", async (t) => {
+  const { registerModuleTools } = await import("../src/modules/mcp-tools.js");
+  const s = await setup(t, (c) => (c === "save" ? create(1, 0) : {}));
+  const made = (await s.call("save")).models.created[0].id;
+  const tools = new Map();
+  const server = { registerTool: (name, spec, handler) => tools.set(name, { spec, handler }), registerResource() {} };
+  registerModuleTools(server, { host: s.h, storeUri: "ui://s", storeHtml: "", visualUri: "ui://v", logSizes: (_n, r) => r, canvasPayload: async () => ({}), ensureImage: async () => null, saveCanvas: async () => {}, canvasLayers: () => [] });
+  const tool = tools.get("read_module_data");
+  assert.equal(tool.spec._meta?.ui, undefined, "no widget is bound to a read");
+  const listed = await tool.handler({ module: MOD });
+  assert.equal(listed.structuredContent.kind, "estampes.module_data");
+  assert.equal(listed.structuredContent.data.instances[0].id, made);
+  const one = await tool.handler({ module: MOD, model: "adder", id: made });
+  assert.deepEqual(one.structuredContent.data.instance.value, { a: 1, b: 0 });
+  const again = await tool.handler({ module: MOD, model: "adder", id: made });
+  assert.equal(again.structuredContent.data.instance.revision, one.structuredContent.data.instance.revision, "a read changes nothing");
+  assert.equal((await tool.handler({ module: MOD, id: made })).isError, true, "id without model is refused");
+  assert.equal((await tool.handler({ module: MOD, model: "adder", id: "md:000000000000" })).isError, true, "structured error, not a card");
+  const plan = await s.h.lifecycle.prepare("disable", MOD); await s.h.lifecycle.commit(plan.planId, { consent: plan.consent });
+  assert.equal((await tool.handler({ module: MOD, model: "adder", id: made })).isError, true, "a disabled module is not read");
+});
