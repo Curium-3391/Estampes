@@ -263,6 +263,15 @@ test("a bundle carries the region sets of its images; importing checks them agai
   await there.edit({ id: reused.record.id, expectedRevision: reused.record.revision, commandId: "c-reused", operations: [{ op: "update", id: "r1", class: "void" }] });
   assert.equal((await variant({ provenance: other, retry: true })).record.id, reused.record.id);
   assert.equal((await there.restore({ source: { imageId: set.imageId, sourceAssetSha256: "b".repeat(64), ...set.view }, provenance: set.provenance, nextRegion: set.nextRegion, regions: [{ ...set.regions[0], confidence: 0.5 }] })).existed, false);
+  // an edit that lands while an import is noting the set is not written over
+  const before = await there.read(reused.record.id);
+  const [, noted] = await Promise.all([
+    there.edit({ id: before.id, expectedRevision: before.revision, commandId: "c-meanwhile", operations: [{ op: "update", id: "r1", class: "crack" }] }),
+    variant({ provenance: { ...set.provenance, importedFrom: { bundleId: "b3", regionSetId: "s1" } }, regions: before.regions, nextRegion: before.nextRegion }),
+  ]);
+  assert.equal(noted.existed, true);
+  const after = await there.read(before.id);
+  assert.deepEqual([after.revision, after.regions[0].class, after.imports.length], [before.revision + 1, "crack", 2]);
   // every region deleted: still a set, and it travels
   const empty = await variant({ regions: [], nextRegion: 4 });
   assert.deepEqual([empty.existed, empty.record.regions, empty.record.nextRegion], [false, [], 4]);

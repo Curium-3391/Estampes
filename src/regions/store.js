@@ -404,11 +404,14 @@ export function createRegionStore({ records, total = REGION_LIMITS.total, now = 
         const same = made || have.find((r) => r.source.imageId === source.imageId && what(r.regions, r.nextRegion ?? r.regions.length + 1, r.provenance, r.source) === what(items, next, provenance, source));
         if (same) {
           // Remembered beside the content: no new revision.
-          if (key && !answers(same)) {
-            same.imports = [...(same.imports ?? []), key].slice(-IMPORTS_KEPT);
-            await records.write("regionset", same.id, same, { line: { kind: "import", commandId: null } });
-          }
-          return { record: clone(same), existed: true };
+          if (!key || answers(same)) return { record: clone(same), existed: true };
+          // Under the set's own lock and from a fresh read: an edit or a verdict may have landed since.
+          return withLocks([same.id], async () => {
+            const current = await this.read(same.id);
+            current.imports = [...(current.imports ?? []), key].slice(-IMPORTS_KEPT);
+            await records.write("regionset", current.id, current, { line: { kind: "import", commandId: null } });
+            return { record: clone(current), existed: true };
+          });
         }
         if (have.length >= total) throw new RegionError("the store holds the most region sets it allows (" + total + ")", "limit");
         const id = await fresh(), at = now();
