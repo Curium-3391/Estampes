@@ -13,6 +13,7 @@
 // Memory stays the working copy; disk is what lets an image come back after
 // the cache evicts it or the container restarts. Without a storage dir every
 // function here is a no-op and Estampes behaves as before.
+import { correctionIsReadable } from "./visual/frames.js";
 import { canvasBackground, isSolid } from "./visual/background.js";
 import { syncWorldAnchors } from "./visual/world-anchors.js";
 import { isGraphId, newGraphId, graphSpec, graphEntry, rememberGraph, cachedGraph, GRAPH_COLOR } from "./visual/graph-docs.js";
@@ -516,7 +517,7 @@ function restoreDerived(entry, data) {
     entry.calibrations = new Map(Object.entries(data.calibrations).filter(([, c]) => c && Number.isFinite(c.unitsPerPixel)));
   }
   const usable = (f) => Array.isArray(f?.imageToData) && f.imageToData.length === 9 && Array.isArray(f.dataToImage) && Array.isArray(f.hulls?.image);
-  const bent = (f) => f?.correction?.kind === "smooth-1" && [f.correction.x, f.correction.y].every((c) => Array.isArray(c) && c.length === 8 && c.every(Number.isFinite)) && Boolean(f.correction.bounds);
+  const bent = (f) => correctionIsReadable(f?.correction);
   const frames = [...Object.entries(data?.frames ?? {}).filter(([, f]) => usable(f) && !f.correction), ...Object.entries(data?.curvedFrames ?? {}).filter(([, f]) => usable(f) && bent(f))];
   if (frames.length) entry.frames = new Map(frames);
   if (!Array.isArray(data?.views)) return;

@@ -4,6 +4,8 @@ The version in `package.json` is the single source of truth. Earlier milestone d
 
 ## Unreleased
 
+- Calibration (#79): from 20 points a thin-plate spline is also tried for uneven bending. A frame keeps the points given with each one's residual, and `trace_to_data` returns a fitted curve as picture points on a corrected frame.
+- Calibrations travel in `.estampes` bundles (#79): an import restores them and keeps a same-named one this server already has. Older versions import the bundle and leave them out without saying so.
 - Calibration on curved pictures (#79): with 12 or more points, `calibrate_frame` corrects a curved screen or lens distortion when that predicts held-out points clearly better. Such a frame is not visible to older versions, which ask for calibration again.
 - `trace_to_data` takes up to 1000 points (was 128), enough for a densely sampled waveform.
 - Flow steps that draw (a function plot): a node may name a `canvas`, or makes one on its first run and keeps it; a rerun replaces what the step drew, except what the person edited. String lengths on a connected input are now checked when the value arrives, and an optional output may feed a required input (the step fails if the value is absent). Tested in-process with real SymPy; not run on a real host.
