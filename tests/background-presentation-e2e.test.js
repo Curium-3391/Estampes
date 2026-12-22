@@ -32,6 +32,16 @@ test("execute_module present:false runs Graph in the background; the default sti
     const loud = await s.call("execute_module", { module: "org.estampes.graph", capability: "update_plot", canvas, params: { object: "o2", expression: "sin(2x)" } });
     assert.ok(!loud.isError, JSON.stringify(loud.content));
     assert.equal(loud._meta["estampes/presentation"], undefined);
+    // compute_module is the same run with no card: nothing for a widget, the preview for the AI.
+    const computed = await s.call("compute_module", { module: "org.estampes.graph", capability: "update_plot", canvas, params: { object: "o2", expression: "cos(x)" } });
+    assert.ok(!computed.isError, JSON.stringify(computed.content));
+    assert.equal(computed._meta?.["estampes/image"], undefined);
+    assert.equal(computed.structuredContent.imageId, canvas);
+    assert.ok(computed.content.some((c) => c.type === "image"));
+    assert.match(computed.content.at(-1).text, /No card was opened.*present_visual/);
+    const tools = await s.client.listTools().then((r) => r.tools);
+    assert.equal(tools.find((x) => x.name === "compute_module")._meta?.ui, undefined);
+    assert.ok(tools.find((x) => x.name === "execute_module")._meta?.ui?.resourceUri);
     // A stale revision is still a clear error, in the background too.
     const stale = await s.call("execute_module", { module: "org.estampes.graph", capability: "update_plot", canvas, expectedRevision: 0, params: { object: "o2", expression: "x" }, present: false });
     assert.equal(stale.isError, true);

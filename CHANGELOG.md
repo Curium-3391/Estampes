@@ -6,6 +6,13 @@ The version in `package.json` is the single source of truth. Earlier milestone d
 
 - Cut-off widgets in Claude: the module store (and the evidence viewer and number line) never told the host its height, so Claude kept the default 150px frame. They now send `ui/notifications/size-changed`, and their `ui://` addresses changed so hosts do not reuse the old template. Tested with the scripted host in Chromium; not run on a real host.
 
+- Seeing a region set (#116): `get_region_set` takes `picture: true` and returns the image with every region outlined and numbered. Nothing is drawn on the canvas. Confirm / reject are not there yet.
+- Fewer empty cards in chat: `compute_module` runs a module capability like `execute_module` but opens no card (for calculations and intermediate steps). Cards that still have nothing to show (a result with no canvas, a `present: false` run) are now one line. Refresh the connector's tools after updating. Not yet checked in a live host.
+
+- Function plot labels no longer lie on a curve or on each other where there is a clear place along their own curve.
+
+- Function plot labels (#80): a long auto label (a fitted formula) is shortened on the picture, with rounded numbers, "≈" and "…", so it no longer lies across the curve. The stored expression and custom labels are unchanged.
+
 - Saving detected regions (#116, third step): `create_region_set` takes `detect`, which runs the `regions` engine and saves up to 1000 regions without passing outlines through the conversation, and says what was trimmed or left out. Outer outlines only. Tried on synthetic images and public grain micrographs; not on a live host.
 
 - Editing region sets (#116, second step): `edit_region_set` adds, updates, merges, splits and deletes regions, all or nothing against the set's revision, with stepwise undo. Changed regions are unverified again; confirm / reject and drawing are not there yet. Tested on synthetic data only.

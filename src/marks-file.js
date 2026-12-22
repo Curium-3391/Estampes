@@ -5,7 +5,7 @@
 import { cleanNameFields } from "./i18n/names.js";
 import { markSvg } from "./mark-render.js";
 import { READABLE_PROTOCOLS, marksFromDocument } from "./protocol.js";
-import { renderedObjects } from "./scene/scene-ops.js";
+import { placedObjects } from "./scene/scene-ops.js";
 import { primitivesSvg } from "./scene/objects.js";
 import { t } from "./i18n/index.js";
 
@@ -22,7 +22,8 @@ export function exportMarksSvg(entry, marks, layers = []) {
   const map = (nx, ny) => [Math.round(nx * W * 10) / 10, Math.round(ny * H * 10) / 10];
   // Public scene objects (function plots, axes, shapes) are drawn in their
   // layer under the marks, as plain vector paths and text.
-  const objects = renderedObjects(entry).filter((r) => r.object.visibility === "public");
+  const off = new Set((entry.layers ?? []).filter((l) => l.visible === false || l.scratch).map((l) => l.id));
+  const objects = placedObjects(entry, (r) => r.object.visibility === "public", (r) => !off.has(r.object.layer));
   const objectSvg = (layerId) => objects.filter((r) => (r.object.layer ?? null) === layerId)
     .map((r) => `<g id="object-${xml(r.object.id)}">${primitivesSvg(r.primitives, W, H)}</g>`).join("");
   const layer = (id, name, list, opacity, layerId = undefined, visible = true) => !list.length && !(layerId && objectSvg(layerId)) ? "" :

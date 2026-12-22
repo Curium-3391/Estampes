@@ -133,6 +133,16 @@ const DEFAULT_REGION = { x: 0.08, y: 0.07, x2: 0.96, y2: 0.9 };
 const UNIT_CORNERS = [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }];
 const UNIT_REGION = Object.freeze({ x: 0, y: 0, x2: 1, y2: 1 });
 // The map from the unit square (the flat plot area) onto the axes' quad.
+// The label written at the end of a curve. A long formula (a fitted one, say) would lie across the picture it was fitted to, so its
+// numbers are shortened and the rest cut; "≈" says so. The expression itself is kept whole in the object.
+const LABEL_CHARS = 32;
+export function autoLabel(source) {
+  const whole = "y = " + source;
+  if (whole.length <= LABEL_CHARS) return whole;
+  const short = "y ≈ " + source.replace(/\d+\.\d+/g, (n) => String(Number(Number(n).toPrecision(3))));
+  return short.length <= LABEL_CHARS ? short : short.slice(0, LABEL_CHARS - 1) + "…";
+}
+
 function quadMap(quad) {
   const to = fitTransform(UNIT_CORNERS, quad.map(([x, y]) => ({ x, y })), "homography");
   const back = to && invert(to);
@@ -366,7 +376,7 @@ function renderFunction(obj, axes) {
   const { segments, evaluations } = sampleFunction(fn, frame, [lo, hi]);
   const stroke = styled(p.style, COLOR_NAMES.blue, 3);
   const prims = segments.map((s) => ({ k: "path", pts: s.map(pt), ...stroke }));
-  const label = p.labelMode === "auto" ? "y = " + fn.source : p.label ?? (p.labelMode === "custom" ? "" : "y = " + fn.source);
+  const label = p.labelMode === "auto" ? autoLabel(fn.source) : p.label ?? (p.labelMode === "custom" ? "" : autoLabel(fn.source));
   const last = segments.at(-1)?.at(-1);
   if (last && label) prims.push({ k: "text", x: r5(Math.min(last[0], frame.region.x2 - 0.01)), y: r5(Math.max(frame.region.y + 0.02, last[1] - 0.025)),
     text: label.slice(0, 80), size: 14, anchor: "end", baseline: "auto", fill: stroke.stroke, weight: 700 });

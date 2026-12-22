@@ -9,7 +9,7 @@ import { inkUnits } from "./visual/ink.js";
 import { canvasLayers } from "./canvas-state.js";
 import { buildRenderPlan, renderItem } from "./visual/render-plan.js";
 import { itemSvg, planSvg } from "./visual/render-svg.js";
-import { renderedObjects } from "./scene/scene-ops.js";
+import { placedObjects } from "./scene/scene-ops.js";
 import { primitivesSvg } from "./scene/objects.js";
 
 const PANEL_LONG_SIDE = 900;
@@ -68,7 +68,7 @@ export async function renderVerification(entry, marks, focusIds = []) {
   // is not drawn, as in the widget.
   const layers = canvasLayers(entry), known = new Set(layers.map((l) => l.id));
   const hidden = new Set(layers.filter((l) => l.visible === false).map((l) => l.id));
-  const objects = renderedObjects(entry).filter((r) => r.object.visibility === "public" && !hidden.has(r.object.layer));
+  const objects = placedObjects(entry, (r) => r.object.visibility === "public" && !hidden.has(r.object.layer));
   const base = entry.baseAsObject
     ? sharp({ create: { width: entry.width, height: entry.height, channels: 3, background: "#ffffff" } })
     : entrySharp(entry);

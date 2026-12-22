@@ -178,35 +178,24 @@ export function registerModuleTools(server, deps) {
     } catch (error) { return fail(error); }
   });
 
-  registerAppTool(server, "execute_module", {
-    title: "Run an Estampes module",
-    description: "Run one capability of an ENABLED module (see list_modules / get_module_capabilities) and show the result on the shared canvas. " +
-      "Modules add editable objects, not pictures: Graph's plot_function keeps the formula, so a later update_plot with the same object id re-computes the curve, and the user can edit it in the canvas. " +
-      "`canvas` = an imageId to draw on (a photo or an earlier canvas); leave it out to start a new blank canvas when the capability allows (target canvas-or-new). " +
-      "Results list object ids and the canvas's scene revision; pass expectedRevision to refuse the change if the canvas changed meanwhile. " +
-      "visibility 'scratch' keeps objects as your own working notes, drawn only in the preview image you get, not in the user's canvas; publish them later with the module or leave them. " +
-      "The result includes a PREVIEW image of the canvas with all objects: check it before telling the user it is done. " +
-      "present false (for iterative tuning: several runs before you show anything) keeps the chat quiet: the canvas is not reopened for the user, only a one-line note with a 顯示畫布 button; you still get the preview. Show the final result with present_visual({imageId}).", // model-facing (T3) text naming a zh-TW UI label; Phase 2. i18n-ignore
-    inputSchema: z.object({
-      module: ModuleIdSchema,
-      capability: z.string().min(1).max(48),
-      params: z.record(z.string(), z.unknown()).default({}).describe("Input for the capability, matching its inputSchema"),
-      canvas: ImageIdSchema.optional().describe("imageId of the canvas to work on"),
-      newCanvas: z.object({
-        width: z.number().int().min(200).max(4096).optional(), height: z.number().int().min(200).max(4096).optional(),
-        background: z.enum(Object.keys(BACKGROUNDS)).optional(), title: z.string().max(80).optional(),
-        kind: z.enum(["image", "graph"]).optional().describe("graph: a Graph document (gph:) drawn on a plain colour, with no image behind it"),
-        color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional().describe("Background colour of a graph (#rrggbb, default white)"),
-      }).strict().refine((o) => o.kind === "graph" ? o.background === undefined : o.color === undefined, "background is for an image canvas, color for a graph")
-        .optional().describe("Options for a new blank canvas, 1600x1000 by default. Without kind it is a Graph document (gph:) on servers with the canvas store; kind image (or a background preset) gives a blank image"),
-      expectedRevision: z.number().int().min(0).optional(),
-      visibility: z.enum(["public", "scratch"]).default("public"),
-      layer: z.string().trim().min(1).max(40).optional().describe("Layer name for new objects; default the module's name"),
-      preview: z.boolean().default(true),
-      present: z.boolean().default(true).describe("false: run in the background without reopening the user's canvas (#81); call present_visual when done"),
-    }),
-    _meta: { ui: { resourceUri: visualUri } },
-  }, async ({ module, capability, params, canvas, newCanvas, expectedRevision, visibility, layer, preview, present = true }) => {
+  const runFields = {
+    module: ModuleIdSchema,
+    capability: z.string().min(1).max(48),
+    params: z.record(z.string(), z.unknown()).default({}).describe("Input for the capability, matching its inputSchema"),
+    canvas: ImageIdSchema.optional().describe("imageId of the canvas to work on"),
+    newCanvas: z.object({
+      width: z.number().int().min(200).max(4096).optional(), height: z.number().int().min(200).max(4096).optional(),
+      background: z.enum(Object.keys(BACKGROUNDS)).optional(), title: z.string().max(80).optional(),
+      kind: z.enum(["image", "graph"]).optional().describe("graph: a Graph document (gph:) drawn on a plain colour, with no image behind it"),
+      color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional().describe("Background colour of a graph (#rrggbb, default white)"),
+    }).strict().refine((o) => o.kind === "graph" ? o.background === undefined : o.color === undefined, "background is for an image canvas, color for a graph")
+      .optional().describe("Options for a new blank canvas, 1600x1000 by default. Without kind it is a Graph document (gph:) on servers with the canvas store; kind image (or a background preset) gives a blank image"),
+    expectedRevision: z.number().int().min(0).optional(),
+    visibility: z.enum(["public", "scratch"]).default("public"),
+    layer: z.string().trim().min(1).max(40).optional().describe("Layer name for new objects; default the module's name"),
+    preview: z.boolean().default(true),
+  };
+  const runModule = async ({ module, capability, params, canvas, newCanvas, expectedRevision, visibility, layer, preview, present = true }) => {
     const shown = (result) => (present ? result : inBackground(result));
     try {
       const run = await host.router.execute({ module, capability, params, canvas, newCanvas, expectedRevision, visibility, layer });
@@ -246,6 +235,39 @@ export function registerModuleTools(server, deps) {
         _meta: payload._meta,
       }));
     } catch (error) { return fail(error); }
+  };
+
+  registerAppTool(server, "execute_module", {
+    title: "Run an Estampes module",
+    description: "Run one capability of an ENABLED module (see list_modules / get_module_capabilities) and show the result on the shared canvas. " +
+      "Modules add editable objects, not pictures: Graph's plot_function keeps the formula, so a later update_plot with the same object id re-computes the curve, and the user can edit it in the canvas. " +
+      "`canvas` = an imageId to draw on (a photo or an earlier canvas); leave it out to start a new blank canvas when the capability allows (target canvas-or-new). " +
+      "Results list object ids and the canvas's scene revision; pass expectedRevision to refuse the change if the canvas changed meanwhile. " +
+      "visibility 'scratch' keeps objects as your own working notes, drawn only in the preview image you get, not in the user's canvas; publish them later with the module or leave them. " +
+      "The result includes a PREVIEW image of the canvas with all objects: check it before telling the user it is done. " +
+      "present false (for iterative tuning: several runs before you show anything) keeps the chat quiet: the canvas is not reopened for the user, only a one-line note with a 顯示畫布 button; you still get the preview. Show the final result with present_visual({imageId}).", // model-facing (T3) text naming a zh-TW UI label; Phase 2. i18n-ignore
+    inputSchema: z.object({
+      ...runFields,
+      present: z.boolean().default(true).describe("false: run in the background without reopening the user's canvas (#81); call present_visual when done. This still opens a card: to run without one, use compute_module"),
+    }),
+    _meta: { ui: { resourceUri: visualUri } },
+  }, runModule);
+
+  // execute_module carries the canvas widget, so a host opens a card for every call, even one with nothing to draw.
+  // This is the same run (same handler and checks) without a UI resource.
+  server.registerTool("compute_module", {
+    title: "Run a module without showing a card",
+    description: "Run one capability of an ENABLED module exactly like execute_module, but show the user nothing: no card opens in the chat. " +
+      "Use it for calculations (results with no canvas) and for intermediate drawing or tuning steps; you get the result, object ids and a preview image. " +
+      "The user has not seen it: tell them the result, and when a canvas should be shown call present_visual with its imageId. " +
+      "Use execute_module instead when the user should see the canvas as the result of this run.",
+    inputSchema: z.object(runFields),
+  }, async (args) => {
+    const result = await runModule({ ...args, present: true });
+    if (result.isError) return result;
+    const { _meta, ...out } = result;
+    const imageId = out.structuredContent?.imageId;
+    return imageId ? { ...out, content: [...out.content, { type: "text", text: "(No card was opened for the user. To show them this canvas, call present_visual with imageId " + imageId + ".)" }] } : out;
   });
 
   // Derived objects (UVA 5B-2b-2): the objects a module made from a source that can change, and what to do when it does.
