@@ -45,8 +45,18 @@ export function labelPoints(regions, aspect, half) {
   });
 }
 
+// The region a person pointed at: the smallest one that contains the point (holes excluded), so an inner region wins over the one around it.
+export function regionAt(regions, [x, y]) {
+  const odd = (ring) => ring.reduce((inside, a, i) => {
+    const b = ring[(i + 1) % ring.length];
+    return a[1] > y !== b[1] > y && x < a[0] + ((y - a[1]) / (b[1] - a[1])) * (b[0] - a[0]) ? !inside : inside;
+  }, false);
+  const size = (ring) => Math.abs(ring.reduce((s, a, i) => { const b = ring[(i + 1) % ring.length]; return s + a[0] * b[1] - b[0] * a[1]; }, 0));
+  return regions.filter((r) => odd(r.outline) && !(r.holes ?? []).some(odd)).sort((a, b) => size(a.outline) - size(b.outline))[0] ?? null;
+}
+
 // maxChars: the longest base64 the caller can carry; the picture is made smaller until it fits.
-export async function regionSetPicture(entry, record, { maxChars = 100_000 } = {}) {
+export async function regionSetPicture(entry, record, { maxChars = 100_000, selected } = {}) {
   let out;
   for (const side of SIDES) {
     const base = await entrySharp(entry).resize({ width: side, height: side, fit: "inside", withoutEnlargement: false }).toBuffer({ resolveWithObject: true });
@@ -57,6 +67,7 @@ export async function regionSetPicture(entry, record, { maxChars = 100_000 } = {
     for (const r of record.regions) {
       const d = [r.outline, ...(r.holes ?? [])].map(path).join("");
       outlines.push(`<path d="${d}" stroke="${COLOURS[r.verification] ?? COLOURS.unverified}"/>`);
+      if (r.id === selected) outlines.push(`<path d="${d}" stroke="#ffffff" stroke-width="${stroke * 4}"/><path d="${d}" stroke="#1558d6" stroke-width="${stroke * 2}"/>`);
     }
     if (record.regions.length <= LABEL_REGIONS) {
       const px = Math.max(1, Math.round(side / 900));

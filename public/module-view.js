@@ -113,7 +113,7 @@ setInterval(()=>{
  if(open.some(p=>{const d=wb.moduleViews?.[p.panelId];return d&&!d.unavailable&&p.moduleState==="enabled"&&d.reads.some(m=>!d.bound?.[m]);}))return void wbLoad();
  for(const p of open){
   if(wb.moduleViews?.[p.panelId]?.renderer?.type==="flow-graph"){if(!fvState(p.panelId).busy)fvLoad(p);continue;}
-  if(wb.moduleViews?.[p.panelId]?.renderer?.type==="sandboxed-web"){svSync(p.panelId);continue;}
+  if(wb.moduleViews?.[p.panelId]?.renderer?.type==="sandboxed-web"){svSync(p.panelId,true);continue;}
   if(!mvState(p.panelId).busy)mvLoad(p);
  }
 },5000);

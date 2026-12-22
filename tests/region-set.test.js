@@ -200,3 +200,21 @@ test("a region's number sits inside that region, not on another number", () => {
   const [a, b] = labelPoints([{ outline: square(0.1, 0.9) }, { outline: square(0.1, 0.9) }], 1, () => [0.02, 0.02]);
   assert.ok(Math.abs(a[0] - b[0]) >= 0.04 || Math.abs(a[1] - b[1]) >= 0.04, String([a, b]));
 });
+
+test("a person's verdicts need the current revision, apply once and survive an undo of another change", async () => {
+  const store = createRegionStore({ records: fakeRecords() });
+  const made = await make(store, { regions: [{ outline: square(0.1, 0.1, 0.1) }, { outline: square(0.3, 0.1, 0.1) }] });
+  await store.edit({ id: made.id, expectedRevision: 1, commandId: "e1", operations: [{ op: "update", id: "r1", class: "a" }] });
+  const review = (rev, commandId, verdicts) => store.review({ id: made.id, expectedRevision: rev, commandId, verdicts });
+  await assert.rejects(review(1, "v0", [{ id: "r2", verdict: "confirmed" }]), /revision 2/);
+  await assert.rejects(review(2, "v0", [{ id: "r9", verdict: "confirmed" }]), /no region r9/);
+  const done = await review(2, "v1", [{ id: "r2", verdict: "confirmed" }]);
+  assert.deepEqual([done.record.revision, done.record.regions.map((r) => r.verification)], [3, ["unverified", "confirmed"]]);
+  assert.equal((await review(2, "v1", [{ id: "r2", verdict: "confirmed" }])).status, "already-applied");
+  await assert.rejects(review(3, "v1", [{ id: "r2", verdict: "rejected" }]), /different change/);
+  const undone = await store.undo({ id: made.id, expectedRevision: 3, commandId: "u1" });
+  assert.equal(undone.undid, "e1");
+  assert.equal(undone.record.regions[1].verification, "confirmed");
+  const changed = await store.edit({ id: made.id, expectedRevision: 4, commandId: "e2", operations: [{ op: "update", id: "r2", class: "b" }] });
+  assert.equal(changed.record.regions[1].verification, "unverified");
+});

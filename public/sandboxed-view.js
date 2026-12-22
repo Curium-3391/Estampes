@@ -233,14 +233,17 @@ async function svRead(p,def){
  const i=r.data?.instance;return i?{id:i.id,revision:i.revision,value:i.value}:null;
 }
 // Reads the bound instance and tells the frame when it changed (own: the change came from this frame's own action or report).
-async function svSync(id){
+// tick: the timer, which skips its turn while a read is running. Anyone else (after a write, a retry) waits for that read and then
+// reads again, because the running one may have started before the write.
+async function svSync(id,tick){
  const s=sv.get(id),p=svPanel(id),def=wb.moduleViews?.[id];
  if(!s||!s.ready||!p||!def||def.unavailable||p.moduleState!=="enabled")return;
- if(s.syncing)return;// a read being retried is not joined by the next timer tick
- const gen=s.gen;let inst;s.syncing=true;
+ while(s.syncing){if(tick)return;await s.syncing;}
+ if(!s.ready)return;
+ const gen=s.gen;let inst,done;s.syncing=new Promise(r=>{done=r;});
  try{inst=await svRead(p,def);}
  catch(err){if(s.gen===gen&&err.code!=="stale"){if(err.transient)svFail(id,"read",err,()=>svSync(id));else svError(id,err);}return;}
- finally{if(s.gen===gen)s.syncing=false;}
+ finally{if(s.gen===gen)s.syncing=null;done();}
  if(s.gen!==gen)return;
  svClearFail(id,"read");
  if((inst?.revision??null)===(s.inst?.revision??null)&&(inst?.id??null)===(s.inst?.id??null))return;
