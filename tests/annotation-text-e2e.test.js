@@ -296,7 +296,7 @@ for(const kind of CANVAS_KINDS)for(const touch of [false,true])test("#82: the us
     assert.equal(b.label,undefined);assert.equal(b.finding?.note,undefined);
     assert.deepEqual(b.geometry,before.find(m=>m.id==="t82-B").geometry,"a tap to select never nudges the mark");
     // The AI is told what the user rewrote, and the edit survives a reload.
-    const next=await s.call("present_visual",{imageId});
+    const next=await s.quietPresent({imageId});
     assert.match(next.content.map(c=>c.text).join("\n"),/rewrote the text of YOUR mark t82-A: label "A" -> "甲 晶片 Ω🙂"/);
     await ui.reload();await ui.frame.locator("#unified-layers text").filter({hasText:"甲 晶片 Ω🙂"}).waitFor();
     assert.deepEqual(ui.errors,[]);

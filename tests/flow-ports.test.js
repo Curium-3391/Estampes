@@ -55,3 +55,11 @@ test("an edge into one list item does not excuse the others", () => {
   assert.deepEqual(codes(f), ["bad-literal"]);
   assert.deepEqual(codes(flow({ template: "g h", subs: [{ name: "g" }, { name: "h", value: "2" }] })), []);
 });
+
+test("nothing is connected into a value limited to fixed wholes", () => {
+  const config = { ...obj({ kind: text, value: text }, ["kind", "value"]), enum: [{ kind: "safe", value: "x" }] };
+  const m = { id: "org.example.fixed", version: "1.0.0", capabilities: [manifest.capabilities[0], { id: "set", target: "none", inputSchema: obj({ config }, ["config"]) }], v2: { outputs: { split: manifest.v2.outputs.split } } };
+  const f = { schema: FLOW_SCHEMA, edges: [{ from: { node: "a", port: "parts.0" }, to: { node: "b", port: "config.value" } }],
+    nodes: [{ id: "a", module: m.id, capability: "split", params: { text: "x y" } }, { id: "b", module: m.id, capability: "set", params: { config: { kind: "other" } } }] };
+  assert.deepEqual(validateFlow(f, { get: () => ({ manifest: m }) }).errors.map((e) => e.code), ["bad-literal"]);
+});

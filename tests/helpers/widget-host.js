@@ -54,8 +54,11 @@ export async function startStack({ cas = true, env = {} } = {}) {
   await client.connect(new StreamableHTTPClientTransport(new URL("http://127.0.0.1:" + port + "/mcp")));
   let browser = null;
   const call = (name, args) => client.callTool({ name, arguments: args });
+  // A present_visual from a test that only reads or changes what an open card shows.
+  // Unmarked, it counts as a newer card and folds that one when the next poll lands.
+  const quietPresent = (args) => client.callTool({ name: "present_visual", arguments: args, _meta: { "estampes/widget": true } });
   return {
-    client, call, dir, port,
+    client, call, quietPresent, dir, port,
     async enable(ids) {
       for (const id of ids) {
         const prep = await call("prepare_module_change", { action: "enable", module: id });

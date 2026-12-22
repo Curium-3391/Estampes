@@ -36,6 +36,8 @@ export function valueAt(value, path) {
 function checkAround(schema, value, fed, at) {
   if (!fed.length) return void validateValue(schema, value, at);
   const fail = (m) => { throw new Error(at + ": " + m); };
+  // Whether the assembled whole is one of a fixed set cannot be told before it is assembled: not proven means refused.
+  if (schema.enum || schema.const !== undefined) fail("is limited to fixed values, so nothing can be connected into it");
   const here = new Set(fed.filter((p) => p.length === 1).map((p) => p[0]));
   const below = (seg) => fed.filter((p) => p.length > 1 && p[0] === seg).map((p) => p.slice(1));
   if (schema.type === "array") {

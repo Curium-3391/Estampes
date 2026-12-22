@@ -21,6 +21,7 @@ export const SERVER_INSTRUCTIONS = [
   "If these tools are listed, they are connected. Never tell the user a tool is unavailable, unauthorised or not bound unless a call you made returned an error saying so; quote that error.",
   "Typical follow-ups:",
   "- The user uploaded or picked an image on the canvas (the conversation names its imageId): look with inspect_image({imageId}), then draw with present_visual({imageId, annotations}) on that same canvas. Do not ask for a re-upload.",
+  "- To draw something, or to fix your marks: every present_visual call opens another card. Make the strokes with draw_on_canvas (no card; several calls are fine; `blank: {}` starts a canvas), then show the result once with present_visual({imageId}). If a card for that canvas is already open it updates by itself (not a paired side-by-side card: update that with present_visual and pairImageId).",
   "- The user asks for a blank / empty canvas or drawing board (no picture): present_visual({blank:{}}); you can add annotations in the same call. Do not use upload:true for that: it only opens the page where the user picks or photographs an image.",
   "- A module job is running (execute_module returned a job id): call get_module_job({job, waitSeconds}) before answering whether it is done.",
   "- To read data a module stored (a simulator report, a model instance) without showing anything: read_module_data, not execute_module (that one opens a canvas card).",
