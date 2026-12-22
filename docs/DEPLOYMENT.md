@@ -210,7 +210,7 @@ Invalid values fall back to the default and are reported in the log at startup.
 
 ## Releasing a new version
 
-`package.json` `version` is the single source of truth. `/version`, the MCP server version, the version shown in the widgets and the versioned `ui://estampes/visual-surface-vXYZ.html` / `visual-evidence-vXYZ.html` URIs are all derived from it. To release, bump `version` (and run `npm install` to update the lockfile), then add the previous tag to `LEGACY_VISUAL_URIS` / `LEGACY_EVIDENCE_URIS` in `server.js` so saved conversations keep resolving. Pushing a `vX.Y.Z` tag publishes the matching multi-arch image. The full order, the pre-release check (`npm run release:check`), failure handling and rollback are in [Releasing](RELEASE.md).
+`package.json` `version` is the single source of truth. `/version`, the MCP server version, the version shown in the widgets and the versioned `ui://estampes/visual-surface-vXYZ.html` / `visual-evidence-vXYZ.html` URIs are all derived from it. Tool results point at these URIs (and the module store's) with a hash of the served HTML appended, so hosts that cache templates pick up a widget fix without a version bump; the plain versioned URIs stay registered. To release, bump `version` (and run `npm install` to update the lockfile), then add the previous tag to `LEGACY_VISUAL_URIS` / `LEGACY_EVIDENCE_URIS` in `server.js` so saved conversations keep resolving. Pushing a `vX.Y.Z` tag publishes the matching multi-arch image. The full order, the pre-release check (`npm run release:check`), failure handling and rollback are in [Releasing](RELEASE.md).
 
 ## Caveats
 
