@@ -17,7 +17,9 @@ export class RegionError extends Error {
 const round = (v) => Math.round(v * 1e6) / 1e6;
 const idOk = (id) => typeof id === "string" && /^rs:[0-9a-f]{16}$/.test(id);
 
-const side = (a, b, c) => Math.sign((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]));
+// Coordinates have six decimals, so in millionths these are exact integers and collinear points give exactly 0.
+const micro = (v) => Math.round(v * 1e6);
+const side = (a, b, c) => Math.sign((micro(b[0]) - micro(a[0])) * (micro(c[1]) - micro(a[1])) - (micro(b[1]) - micro(a[1])) * (micro(c[0]) - micro(a[0])));
 const within = (a, b, p) => p[0] >= Math.min(a[0], b[0]) && p[0] <= Math.max(a[0], b[0]) && p[1] >= Math.min(a[1], b[1]) && p[1] <= Math.max(a[1], b[1]);
 // Segments ab and cd: "cross" when they pass through each other, "touch" when they only meet or run along each other, else null.
 function meet(a, b, c, d) {
@@ -31,6 +33,16 @@ function inside(point, ringPoints) {
   let odd = false;
   for (const [a, b] of edges(ringPoints)) if ((a[1] > point[1]) !== (b[1] > point[1]) && point[0] < a[0] + ((point[1] - a[1]) / (b[1] - a[1])) * (b[0] - a[0])) odd = !odd;
   return odd;
+}
+// A ring is simple: edges that are not neighbours never meet, and neighbours share only their common point (no doubling back).
+function selfMeets(ringPoints) {
+  const sides = edges(ringPoints), n = sides.length;
+  return sides.some(([a, b], i) => sides.some(([c, d], j) => {
+    if (j <= i) return false;
+    if (j === i + 1) return !side(a, b, d) && (within(a, b, d) || within(c, d, a));
+    if (i === 0 && j === n - 1) return !side(a, b, c) && (within(a, b, c) || within(c, d, b));
+    return meet(a, b, c, d) !== null;
+  }));
 }
 // Holes lie strictly inside the outline and apart from each other, so a region's area is its outline less its holes.
 function checkHoles(outline, holes, name) {
@@ -53,9 +65,8 @@ function ring(points, what, count) {
   });
   let area = 0;
   for (let i = 0; i < out.length; i++) { const a = out[i], b = out[(i + 1) % out.length]; area += a[0] * b[1] - b[0] * a[1]; }
-  const sides = edges(out);
-  if (sides.some(([a, b], i) => sides.some(([c, d], j) => j > i && meet(a, b, c, d) === "cross"))) throw new RegionError(what + " crosses itself", "input");
   if (Math.abs(area) < 1e-9) throw new RegionError(what + " encloses no area", "input");
+  if (selfMeets(out)) throw new RegionError(what + " crosses or touches itself (do not repeat a point, the first included)", "input");
   count.points += out.length;
   return out;
 }
@@ -87,15 +98,16 @@ function checkRegions(regions) {
 const area = (points) => Math.abs(points.reduce((s, a, i) => { const b = points[(i + 1) % points.length]; return s + a[0] * b[1] - b[0] * a[1]; }, 0)) / 2;
 
 export function summarize(record) {
-  const classes = {}, verification = {};
+  // Maps, not plain objects: a class may be named "constructor" or "__proto__".
+  const classes = new Map(), verification = new Map(), count = (map, key) => map.set(key, (map.get(key) ?? 0) + 1);
   let covered = 0;
   for (const r of record.regions) {
-    if (r.class) classes[r.class] = (classes[r.class] ?? 0) + 1;
-    verification[r.verification] = (verification[r.verification] ?? 0) + 1;
+    if (r.class) count(classes, r.class);
+    count(verification, r.verification);
     covered += area(r.outline) - (r.holes ?? []).reduce((s, h) => s + area(h), 0);
   }
   return {
-    id: record.id, revision: record.revision, imageId: record.source.imageId, regions: record.regions.length, classes, verification,
+    id: record.id, revision: record.revision, imageId: record.source.imageId, regions: record.regions.length, classes: Object.fromEntries(classes), verification: Object.fromEntries(verification),
     // A sum over regions: where regions overlap, the shared part counts once per region.
     summedAreaFraction: round(covered), createdAt: record.createdAt, updatedAt: record.updatedAt,
   };

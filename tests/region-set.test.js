@@ -35,7 +35,11 @@ test("bad regions and limits are refused, never clamped", async () => {
   await refused([{ outline: [{ x: 0, y: 0 }, { x: 0.5, y: 0.5 }] }], /at least 3/);
   await refused([{ outline: [{ x: 0, y: 0 }, { x: 0.5, y: 0.5 }, { x: 1, y: 1 }] }], /no area/);
   await refused([{ outline: square(0, 0, 0.5), confidence: 2 }], /confidence/);
-  await refused([{ outline: [{ x: 0, y: 0 }, { x: 0.6, y: 0.4 }, { x: 0.6, y: 0 }, { x: 0, y: 0.2 }] }], /crosses itself/);
+  await refused([{ outline: [{ x: 0, y: 0 }, { x: 0.6, y: 0.4 }, { x: 0.6, y: 0 }, { x: 0, y: 0.2 }] }], /itself/);
+  const pts = (list) => list.map(([x, y]) => ({ x, y }));
+  await refused([{ outline: pts([[0, 0], [1, 1], [0, 1], [0.5, 0.5], [1, 0.2]]) }], /itself/);
+  await refused([{ outline: pts([[0, 0], [0.5, 0], [0.2, 0], [0.2, 0.3]]) }], /itself/);
+  await refused([{ outline: pts([[0.1, 0.1], [0.4, 0.1], [0.4, 0.4], [0.1, 0.1]]) }], /itself/);
   const outer = square(0.1, 0.1, 0.5);
   await refused([{ outline: square(0, 0, 0.1), holes: [square(0.5, 0.5, 0.4)] }], /not inside/);
   await refused([{ outline: outer, holes: [square(0.4, 0.4, 0.4)] }], /not inside/);
@@ -46,6 +50,13 @@ test("bad regions and limits are refused, never clamped", async () => {
   assert.equal(records.map.size, 0);
   await make(store);
   await assert.rejects(make(store), /most region sets/);
+});
+
+test("any class name is counted, and collinear points are not a fault", async () => {
+  const store = createRegionStore({ records: fakeRecords() });
+  const names = ["constructor", "toString", "__proto__", "__proto__"];
+  const record = await make(store, { regions: names.map((name) => ({ class: name, outline: [{ x: 0.1, y: 0.1 }, { x: 0.2, y: 0.1 }, { x: 0.3, y: 0.1 }, { x: 0.3, y: 0.3 }, { x: 0.1, y: 0.3 }] })) });
+  assert.deepEqual(Object.entries(summarize(record).classes), [["constructor", 1], ["toString", 1], ["__proto__", 2]]);
 });
 
 test("a repeated commandId answers with the first set", async () => {
