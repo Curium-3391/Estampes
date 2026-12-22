@@ -69,7 +69,7 @@
     },
     {
       "path": "src/builtin-modules/cas/index.js",
-      "sha256": "2600102b689a9d5f70ae479f38f164319b1295729241ee14b51e51bf9e5a150c"
+      "sha256": "293dcfc44141c0b3527d571c65ee257777985ca01e6e0ef0aed3bc4b98553eca"
     },
     {
       "path": "src/builtin-modules/graph/index.js",
@@ -1091,6 +1091,15 @@
         "src/builtin-modules/cas/index.js"
       ],
       "previousSha256": "e516535f995c83437d855a9e3437cd912cd703e9e528f375aba38954dc7b7694"
+    },
+    {
+      "date": "2026-12-22",
+      "authorizedBy": "user 「不要硬編碼」「全部繼續」, in the flow-chaining thread",
+      "reason": "#86 review fix: no LaTeX output from compute, it does not round-trip",
+      "files": [
+        "src/builtin-modules/cas/index.js"
+      ],
+      "previousSha256": "2600102b689a9d5f70ae479f38f164319b1295729241ee14b51e51bf9e5a150c"
     }
   ]
 }

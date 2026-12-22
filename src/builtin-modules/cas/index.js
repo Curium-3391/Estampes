@@ -165,6 +165,7 @@ const p0 = (cell) => cell.operation;
 
 // One operation with typed, flat results, for a Flow: nothing is kept, and every field can be connected to another step's input by the schema the
 // manifest declares for it (outputSchema). `text` is only given when the parser reads it back, so a step never receives an expression it cannot take.
+// There is no LaTeX output: SymPy's LaTeX does not always read back as the same expression (x*y is written "x y", which reads as the symbol xy).
 async function compute1(p) {
   needBackend();
   const blank = { definitions: {}, assumptions: {}, angle: "rad", precision: 15 };
@@ -187,7 +188,6 @@ async function compute1(p) {
   const passed = await readable(plain);
   const data = { status: r.status,
     ...(passed ? { text: plain } : {}),
-    ...(passed && typeof one.latex === "string" && one.latex.length <= 4096 ? { latex: one.latex } : {}),
     ...(Number.isFinite(number) ? { value: number } : {}),
     ...(solutions && solutions.length <= 64 && solutions.every((x) => x.length <= 4096) ? { solutions } : {}) };
   return { data, summary: (p.operation + ": " + (r.display?.plain ?? r.exact?.plain)).slice(0, 300) };

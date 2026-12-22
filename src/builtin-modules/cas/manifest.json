@@ -443,11 +443,6 @@
             "maxLength": 4096,
             "description": "the result as an expression another step can take; absent when the result is not one expression"
           },
-          "latex": {
-            "type": "string",
-            "maxLength": 4096,
-            "description": "the same in LaTeX"
-          },
           "value": {
             "type": "number",
             "description": "the result when it is a single real number"

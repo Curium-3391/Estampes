@@ -4,7 +4,7 @@ The version in `package.json` is the single source of truth. Earlier milestone d
 
 ## Unreleased
 
-- Flow steps can pass calculator results on: new `org.estampes.cas` capability `compute` declares an `outputSchema` (`text`, `latex`, `value`, `solutions`, `status`) and `compute_number` promises a number (`value`), so a function can be written once, differentiated and solved by connected steps, and a value can feed another module's input. A step connected to a field its upstream result does not have now fails with that reason. The Flow panel switches to a flow made, edited or run since it last looked. Tested in-process with real SymPy and with the scripted host; not run on a real host.
+- Flow steps can pass calculator results on: new `org.estampes.cas` capability `compute` declares an `outputSchema` (`text`, `value`, `solutions`, `status`) and `compute_number` promises a number (`value`), so a function can be written once, differentiated and solved by connected steps, and a value can feed another module's input. A step connected to a field its upstream result does not have now fails with that reason. The Flow panel switches to a flow made, edited or run since it last looked. Tested in-process with real SymPy and with the scripted host; not run on a real host.
 
 - `plot_result` uses the `label` it is given (it was ignored). Without one the label now follows the formula and is shortened like any other long label, and redrawing a plot keeps a name that was chosen for it.
 - `manage_surface_panels` opens the panel when only its module or only its panel id is given and one panel fits, lists the choices when it cannot tell, and names the stored instance an opened module view shows.
