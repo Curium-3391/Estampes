@@ -1,6 +1,6 @@
 # RegionSet: editable regions of an image (#116)
 
-Status: **A2a implemented** (`create_region_set`, `get_region_set`); the rest is proposed. It fixes the direction agreed for #116 (a record of its own, not ordinary marks) and lists what must be true before it ships.
+Status: **A2a and A2b implemented** (`create_region_set`, `get_region_set`, `edit_region_set`), without `confirm` / `reject`; the rest is proposed. It fixes the direction agreed for #116 (a record of its own, not ordinary marks) and lists what must be true before it ships.
 
 ## Why not marks
 
@@ -40,6 +40,8 @@ Limits as of A2a (`REGION_LIMITS` in `src/regions/store.js`): 128 sets per serve
 
 The build before A2a was run against storage holding one committed set and one set still in `uva-pending/records` after a `SIGKILL`: the canvas and workspace opened and were edited, twice with restarts; the pending file was byte-identical afterwards; a history compaction with that build's own persistence code, a month ahead on a test clock, left the region set document unchanged and `verify` passed; the new build then returned both sets unchanged. The old build has no region tools and cannot read a set. A set is always written on its own, never in a multi-record intent with another kind, because an older build cannot apply such an intent. `scripts/uva-to-legacy.mjs` of the older build leaves region sets in the UVA store; the newer one writes them to `regionsets/`.
 
+As of A2b: `edit_region_set` applies `add`, `update`, `merge`, `split` and `delete` together or not at all. Merged outlines and split parts are given by the caller. Any change to a region makes it `unverified` again. Undo takes back one edit at a time, newest first, as a new revision; there is no redo. The record keeps up to 20 changes beside the regions, fewer when they would not fit its size limit, and a change too large to be kept is refused. `confirm` and `reject` (with `rejected[]`) are a person's acts and come with the widget in A2c.
+
 ## Downgrade and portability: must be proven, not assumed
 
 Builds before this one do not know the `regionset` kind. A2 must run the previous build against storage written by the new one, on the same pattern as [axes placement](axes-placement.md), and show that:
@@ -55,7 +57,7 @@ A set also has to survive: restart, workspace copy (an independent set, `derived
 ## Steps
 
 1. **A2a** record, schema validation, create/get, restart, downgrade test. Done.
-2. **A2b** edit operations, revision conflicts, undo.
+2. **A2b** edit operations, revision conflicts, undo. Done, except confirm / reject (moved to A2c).
 3. **A2c** drawing on the canvas and editing in the widget.
 4. **A2d** workspace copy and bundle round trip.
 5. **A3** `detect_features` can save its regions as a set.

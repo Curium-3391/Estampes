@@ -1,6 +1,7 @@
 // #116 A2a: editable region sets kept as UVA records (kind `regionset`, id `rs:<16 hex>`; docs/rfc/region-set.md). A set is a document of its own,
 // not marks on a canvas: nothing in a canvas, workspace or bundle refers to it, so builds that do not know the kind leave it untouched.
-// A2a creates and reads; edit operations and undo are A2b. Writes go one record at a time (never in a multi-record intent with another kind):
+// A2b edits (add, update, merge, split, delete) under an expected revision, with stepwise undo. Confirming and rejecting are a person's
+// acts and arrive with the widget (A2c). Writes go one record at a time (never in a multi-record intent with another kind):
 // an older build could not apply such an intent at all.
 import { randomBytes } from "node:crypto";
 import { bytes, clone, sigOf, claimStore, createLocks } from "../records/revisioned.js";
@@ -14,6 +15,7 @@ export class RegionError extends Error {
   constructor(message, code) { super(message); this.name = "RegionError"; this.code = code; }
 }
 
+const HISTORY_EDITS = 20;
 const round = (v) => Math.round(v * 1e6) / 1e6;
 const idOk = (id) => typeof id === "string" && /^rs:[0-9a-f]{16}$/.test(id);
 
@@ -55,7 +57,7 @@ function checkHoles(outline, holes, name) {
 }
 
 // A closed outline: at least 3 points of 0..1 (the space marks use) enclosing some area. Points outside the image are refused, never clamped.
-function ring(points, what, count) {
+function ring(points, what) {
   if (!Array.isArray(points) || points.length < 3) throw new RegionError(what + " needs at least 3 points", "input");
   if (points.length > REGION_LIMITS.outlinePoints) throw new RegionError(what + " has " + points.length + " points (at most " + REGION_LIMITS.outlinePoints + "; simplify it)", "limit");
   const out = points.map((p) => {
@@ -67,32 +69,114 @@ function ring(points, what, count) {
   for (let i = 0; i < out.length; i++) { const a = out[i], b = out[(i + 1) % out.length]; area += a[0] * b[1] - b[0] * a[1]; }
   if (Math.abs(area) < 1e-9) throw new RegionError(what + " encloses no area", "input");
   if (selfMeets(out)) throw new RegionError(what + " crosses or touches itself (do not repeat a point, the first included)", "input");
-  count.points += out.length;
   return out;
 }
 
+function checkClass(value, name) {
+  if (typeof value !== "string" || !value.trim() || value.length > REGION_LIMITS.classChars) throw new RegionError(name + ": class is 1 to " + REGION_LIMITS.classChars + " characters", "input");
+  return value.trim();
+}
+function checkShapeOf(outline, holes, name) {
+  if (!Array.isArray(holes) || holes.length > REGION_LIMITS.holes) throw new RegionError(name + " has too many holes (at most " + REGION_LIMITS.holes + ")", "limit");
+  const out = { outline: ring(outline, name) };
+  if (holes.length) { out.holes = holes.map((h) => ring(h, name + " hole")); checkHoles(out.outline, out.holes, name); }
+  return out;
+}
+function checkRegion(r, name) {
+  const item = checkShapeOf(r?.outline, r?.holes ?? [], name);
+  if (r.class !== undefined && r.class !== null) item.class = checkClass(r.class, name);
+  if (r.confidence !== undefined) {
+    if (!(typeof r.confidence === "number" && r.confidence >= 0 && r.confidence <= 1)) throw new RegionError(name + ": confidence is 0..1", "input");
+    item.confidence = r.confidence;
+  }
+  return item;
+}
+const pointCount = (regions) => regions.reduce((n, r) => n + r.outline.length + (r.holes ?? []).reduce((m, h) => m + h.length, 0), 0);
+function checkSetSize(regions) {
+  if (regions.length > REGION_LIMITS.regions) throw new RegionError(regions.length + " regions; a set holds at most " + REGION_LIMITS.regions, "limit");
+  const points = pointCount(regions);
+  if (points > REGION_LIMITS.setPoints) throw new RegionError(points + " points in all; a set holds at most " + REGION_LIMITS.setPoints, "limit");
+}
 function checkRegions(regions) {
   if (!Array.isArray(regions) || !regions.length) throw new RegionError("a region set needs at least one region", "input");
   if (regions.length > REGION_LIMITS.regions) throw new RegionError(regions.length + " regions; a set holds at most " + REGION_LIMITS.regions, "limit");
-  const count = { points: 0 };
-  const out = regions.map((r, i) => {
-    const name = "region " + (i + 1);
-    const holes = r?.holes ?? [];
-    if (!Array.isArray(holes) || holes.length > REGION_LIMITS.holes) throw new RegionError(name + " has too many holes (at most " + REGION_LIMITS.holes + ")", "limit");
-    const item = { id: "r" + (i + 1), outline: ring(r?.outline, name, count) };
-    if (holes.length) { item.holes = holes.map((h) => ring(h, name + " hole", count)); checkHoles(item.outline, item.holes, name); }
-    if (r.class !== undefined) {
-      if (typeof r.class !== "string" || !r.class.trim() || r.class.length > REGION_LIMITS.classChars) throw new RegionError(name + ": class is 1 to " + REGION_LIMITS.classChars + " characters", "input");
-      item.class = r.class.trim();
-    }
-    if (r.confidence !== undefined) {
-      if (!(typeof r.confidence === "number" && r.confidence >= 0 && r.confidence <= 1)) throw new RegionError(name + ": confidence is 0..1", "input");
-      item.confidence = r.confidence;
-    }
-    return item;
-  });
-  if (count.points > REGION_LIMITS.setPoints) throw new RegionError(count.points + " points in all; a set holds at most " + REGION_LIMITS.setPoints, "limit");
+  const out = regions.map((r, i) => ({ id: "r" + (i + 1), ...checkRegion(r, "region " + (i + 1)) }));
+  checkSetSize(out);
   return out;
+}
+
+// Applies the operations in order to a copy of the regions. New ids continue from `next`, so an id is never used twice.
+function applyOperations(regions, next, operations) {
+  const items = new Map(regions.map((r) => [r.id, r]));
+  const touched = new Set();
+  const take = (id) => {
+    const r = items.get(id);
+    if (!r) throw new RegionError("no region " + id + " in this set", "not-found");
+    return r;
+  };
+  const remove = (id) => { take(id); items.delete(id); touched.add(id); };
+  const add = (region, parents) => {
+    const id = "r" + next++;
+    items.set(id, { id, ...checkRegion(region, id), verification: "unverified", origin: "assistant", ...(parents ? { parents } : {}) });
+    touched.add(id);
+  };
+  for (const op of operations) {
+    if (op.op === "add") add(op.region);
+    else if (op.op === "delete") for (const id of new Set(op.ids)) remove(id);
+    else if (op.op === "merge") {
+      const ids = [...new Set(op.ids)];
+      if (ids.length < 2) throw new RegionError("a merge needs two or more different regions", "input");
+      const classes = new Set(ids.map((id) => take(id).class));
+      ids.forEach(remove);
+      // The merged outline is given by the caller; a class all parts share is kept.
+      add({ ...op.region, class: op.region?.class ?? (classes.size === 1 ? [...classes][0] : undefined) }, ids);
+    } else if (op.op === "split") {
+      if (!Array.isArray(op.regions) || op.regions.length < 2) throw new RegionError("a split needs two or more parts", "input");
+      const parent = take(op.id);
+      remove(op.id);
+      for (const part of op.regions) add({ ...part, class: part?.class ?? parent.class }, [op.id]);
+    } else if (op.op === "update") {
+      const old = take(op.id), item = { ...old };
+      if (op.outline === undefined && op.holes === undefined && op.class === undefined) throw new RegionError("update of " + op.id + " changes nothing", "input");
+      if (op.outline !== undefined || op.holes !== undefined) {
+        const shape = checkShapeOf(op.outline ?? old.outline, op.holes ?? old.holes ?? [], op.id);
+        delete item.holes;
+        Object.assign(item, shape);
+        delete item.confidence; // it was about the old outline
+      }
+      if (op.class === null) delete item.class;
+      else if (op.class !== undefined) item.class = checkClass(op.class, op.id);
+      // Whatever a person confirmed, this is no longer it.
+      item.verification = "unverified";
+      item.editedBy = "assistant";
+      items.set(op.id, item);
+      touched.add(op.id);
+    } else throw new RegionError("unknown operation " + op.op, "input");
+  }
+  const after = [...items.values()];
+  checkSetSize(after);
+  // What undo needs: the regions as they were (with their places), and the ids that did not exist before.
+  const before = regions.flatMap((r, i) => (touched.has(r.id) ? [{ at: i, region: r }] : []));
+  const had = new Set(regions.map((r) => r.id));
+  return { regions: after, next, before, added: after.filter((r) => !had.has(r.id)).map((r) => r.id) };
+}
+
+function revert(regions, { before, added }) {
+  const gone = new Set([...added, ...before.map((b) => b.region.id)]);
+  const out = regions.filter((r) => !gone.has(r.id));
+  for (const { at, region } of before) out.splice(at, 0, region);
+  return out;
+}
+
+// The history fits beside the regions: oldest changes are forgotten first, the creation (which answers a repeated create) is kept, and
+// the newest change must fit, so that a change that was made can always be undone.
+function fitHistory(record) {
+  const [created, ...rest] = record.history;
+  let kept = rest.slice(-HISTORY_EDITS);
+  const size = () => bytes({ ...record, history: [created, ...kept] });
+  while (kept.length > 1 && size() > REGION_LIMITS.recordBytes) kept = kept.slice(1);
+  if (size() > REGION_LIMITS.recordBytes) throw new RegionError("the set with this change is larger than " + REGION_LIMITS.recordBytes + " bytes; change fewer or simpler regions at once", "limit");
+  record.history = [created, ...kept];
 }
 
 const area = (points) => Math.abs(points.reduce((s, a, i) => { const b = points[(i + 1) % points.length]; return s + a[0] * b[1] - b[0] * a[1]; }, 0)) / 2;
@@ -145,10 +229,57 @@ export function createRegionStore({ records, total = REGION_LIMITS.total, now = 
         if (have.length >= total) throw new RegionError("the store holds the most region sets it allows (" + total + ")", "limit");
         const id = await fresh(), at = now();
         const record = { schema: REGIONSET_SCHEMA, id, revision: 1, createdAt: at, updatedAt: at, source: clone(source), frame: REGION_FRAME,
-          provenance: clone(provenance), regions: items, rejected: [], history: [{ revision: 1, commandId: commandId ?? null, by, at, kind: "create", sig }] };
+          provenance: clone(provenance), regions: items, nextRegion: items.length + 1, rejected: [], history: [{ revision: 1, commandId: commandId ?? null, by, at, kind: "create", sig }] };
         if (bytes(record) > REGION_LIMITS.recordBytes) throw new RegionError("the set is larger than " + REGION_LIMITS.recordBytes + " bytes; simplify the outlines or split it", "limit");
         await records.write("regionset", id, record, { line: { kind: "create", commandId: commandId ?? null } });
         return clone(record);
+      });
+    },
+
+    // One change of one set: every operation or none. `commandId` makes a retry safe; `expectedRevision` refuses a change made against
+    // a set that has moved on.
+    async edit({ id, expectedRevision, commandId, operations, by = "assistant" }) {
+      if (!commandId) throw new RegionError("a change needs a command id", "input");
+      if (!Array.isArray(operations) || !operations.length) throw new RegionError("nothing to change", "input");
+      const sig = sigOf(operations);
+      return withLocks([id], async () => {
+        const record = await this.read(id);
+        const applied = record.history.find((h) => h.commandId === commandId);
+        if (applied) {
+          if (applied.sig !== sig) throw new RegionError("the command id " + commandId + " was used for a different change", "duplicate-command");
+          return { status: "already-applied", record, added: applied.added };
+        }
+        if (record.revision !== expectedRevision) throw new RegionError("the set is at revision " + record.revision + ", not " + expectedRevision + "; read it again and retry", "conflict");
+        const done = applyOperations(record.regions, record.nextRegion ?? record.regions.length + 1, operations);
+        const at = now(), revision = record.revision + 1;
+        const next = { ...record, revision, updatedAt: at, nextRegion: done.next, regions: done.regions,
+          history: [...record.history, { revision, commandId, by, at, kind: "edit", sig, before: done.before, added: done.added }] };
+        fitHistory(next);
+        await records.write("regionset", id, next, { line: { kind: "edit", commandId, revision } });
+        return { status: "applied", record: clone(next), added: done.added };
+      });
+    },
+
+    // Takes back the latest edit that has not been taken back; repeating it steps further back. A new revision, not a rewind.
+    async undo({ id, expectedRevision, commandId, by = "assistant" }) {
+      if (!commandId) throw new RegionError("an undo needs a command id", "input");
+      return withLocks([id], async () => {
+        const record = await this.read(id);
+        const applied = record.history.find((h) => h.commandId === commandId);
+        if (applied) {
+          if (applied.kind !== "undo") throw new RegionError("the command id " + commandId + " was used for a different change", "duplicate-command");
+          return { status: "already-applied", record, undid: applied.of };
+        }
+        if (record.revision !== expectedRevision) throw new RegionError("the set is at revision " + record.revision + ", not " + expectedRevision + "; read it again and retry", "conflict");
+        const undone = new Set(record.history.filter((h) => h.kind === "undo").map((h) => h.of));
+        const target = record.history.findLast((h) => h.kind === "edit" && !undone.has(h.commandId));
+        if (!target) throw new RegionError("there is no change left to undo in this set's history", "not-found");
+        const at = now(), revision = record.revision + 1;
+        const next = { ...record, revision, updatedAt: at, regions: revert(record.regions, target),
+          history: [...record.history, { revision, commandId, by, at, kind: "undo", of: target.commandId }] };
+        fitHistory(next);
+        await records.write("regionset", id, next, { line: { kind: "undo", commandId, of: target.commandId, revision } });
+        return { status: "applied", record: clone(next), undid: target.commandId };
       });
     },
 

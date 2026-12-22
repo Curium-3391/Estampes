@@ -67,6 +67,48 @@ test("a repeated commandId answers with the first set", async () => {
   await assert.rejects(make(store, { commandId: "c1", regions: [{ outline: square(0, 0, 0.3) }] }), /different change/);
 });
 
+test("edits apply together under the expected revision, keep ids unique and can be undone step by step", async () => {
+  const records = fakeRecords(), store = createRegionStore({ records });
+  const made = await make(store, { regions: [{ outline: square(0.1, 0.1, 0.1), class: "a", confidence: 0.5 }, { outline: square(0.3, 0.1, 0.1), class: "a" }, { outline: square(0.5, 0.5, 0.2) }] });
+  const edit = (rev, commandId, operations) => store.edit({ id: made.id, expectedRevision: rev, commandId, operations });
+  const merged = await edit(1, "e1", [{ op: "merge", ids: ["r1", "r2"], region: { outline: square(0.1, 0.1, 0.3) } }]);
+  assert.deepEqual(merged.record.regions.map((r) => [r.id, r.class, r.parents]), [["r3", undefined, undefined], ["r4", "a", ["r1", "r2"]]]);
+  const split = await edit(2, "e2", [{ op: "split", id: "r4", regions: [{ outline: square(0.1, 0.1, 0.1) }, { outline: square(0.3, 0.1, 0.1) }] }, { op: "update", id: "r3", class: "b", outline: square(0.6, 0.6, 0.1) }]);
+  assert.deepEqual(split.added, ["r5", "r6"]);
+  const replay = await edit(2, "e2", [{ op: "split", id: "r4", regions: [{ outline: square(0.1, 0.1, 0.1) }, { outline: square(0.3, 0.1, 0.1) }] }, { op: "update", id: "r3", class: "b", outline: square(0.6, 0.6, 0.1) }]);
+  assert.deepEqual([replay.status, replay.added], ["already-applied", ["r5", "r6"]]);
+  await assert.rejects(edit(2, "e3", [{ op: "delete", ids: ["r5"] }]), /revision 3/);
+  // all or none: the second operation fails, so the first does not happen
+  await assert.rejects(edit(3, "e4", [{ op: "delete", ids: ["r5"] }, { op: "delete", ids: ["r99"] }]), /no region r99/);
+  await assert.rejects(edit(3, "e2", [{ op: "delete", ids: ["r5"] }]), /different change/);
+  assert.equal((await store.read(made.id)).revision, 3);
+  const u1 = await store.undo({ id: made.id, expectedRevision: 3, commandId: "u1" });
+  assert.equal(u1.undid, "e2");
+  assert.deepEqual(u1.record.regions, merged.record.regions);
+  const u2 = await store.undo({ id: made.id, expectedRevision: 4, commandId: "u2" });
+  assert.deepEqual(u2.record.regions, made.regions);
+  await assert.rejects(store.undo({ id: made.id, expectedRevision: 5, commandId: "u3" }), /no change left/);
+  const again = await edit(5, "e5", [{ op: "add", region: { outline: square(0.8, 0.8, 0.1) } }]);
+  assert.deepEqual(again.added, ["r7"], "an undone id is not given out again");
+  assert.equal((await make(store, { commandId: undefined })).revision, 1);
+});
+
+test("history never pushes a set past its size limit", async () => {
+  const records = fakeRecords(), store = createRegionStore({ records });
+  const big = (shift) => Array.from({ length: 1000 }, (_, i) => ({ outline: Array.from({ length: 16 }, (_, k) => ({ x: 0.5 + (0.3 + shift) * Math.cos(k / 16 * 2 * Math.PI) + i * 1e-6, y: 0.5 + (0.3 + shift) * Math.sin(k / 16 * 2 * Math.PI) })) }));
+  const made = await make(store, { regions: big(0), commandId: "c" });
+  let revision = 1;
+  for (let n = 1; n <= 3; n++) {
+    const operations = made.regions.slice(0, 100 * n).map((r, i) => ({ op: "update", id: r.id, outline: big(n / 100)[i].outline }));
+    ({ record: { revision } } = await store.edit({ id: made.id, expectedRevision: revision, commandId: "e" + n, operations }));
+    assert.ok(JSON.stringify(records.map.get(made.id)).length <= REGION_LIMITS.recordBytes);
+  }
+  const record = records.map.get(made.id);
+  assert.equal(record.history[0].kind, "create");
+  assert.equal(record.history.at(-1).commandId, "e3");
+  assert.equal((await make(store, { regions: big(0), commandId: "c" })).id, made.id);
+});
+
 test("MCP: save 1000 regions, page them, keep them across restarts", { timeout: 180000 }, async (t) => {
   const storage = await mkdtemp(join(tmpdir(), "region-legacy-")), beta = await mkdtemp(join(tmpdir(), "region-uva-"));
   t.after(() => Promise.all([rm(storage, { recursive: true, force: true }), rm(beta, { recursive: true, force: true })]));
@@ -78,6 +120,10 @@ test("MCP: save 1000 regions, page them, keep them across restarts", { timeout: 
   assert.equal(made.regions, 1000);
   const view = (await s.call("process_image", { imageId, geometry: [{ op: "rotate", degrees: 180 }], sampling: { mode: "native" } })).structuredContent;
   const turned = (await s.call("create_region_set", { imageId, derivedViewId: view.derivedViewId, regions: [{ outline: square(0.1, 0.1, 0.2) }] })).structuredContent;
+  const changed = (await s.call("edit_region_set", { regionSetId: turned.regionSetId, expectedRevision: 1, commandId: "m1", derivedViewId: view.derivedViewId, operations: [{ op: "add", region: { outline: square(0.5, 0.5, 0.1) } }] })).structuredContent;
+  assert.deepEqual([changed.revision, changed.added], [2, ["r2"]]);
+  const stale = await s.raw("edit_region_set", { regionSetId: turned.regionSetId, expectedRevision: 1, commandId: "m2", operations: [{ op: "delete", ids: ["r1"] }] });
+  assert.match(stale.content[0].text, /revision 2/);
   await s.stop();
 
   s = await startCanvasStoreServer(storage, beta, { idle: "1" });
@@ -89,6 +135,9 @@ test("MCP: save 1000 regions, page them, keep them across restarts", { timeout: 
   const mapped = (await s.call("get_region_set", { regionSetId: turned.regionSetId })).structuredContent;
   assert.ok(mapped.items[0].outline.every(([x, y]) => x > 0.69 && y > 0.69), "a region read off a turned view lands on the source image: " + JSON.stringify(mapped.items[0].outline));
   assert.equal(mapped.source.derivedViewId, view.derivedViewId);
+  assert.equal(mapped.items.length, 2);
+  const undone = (await s.call("edit_region_set", { regionSetId: turned.regionSetId, expectedRevision: 2, commandId: "m3", operations: [{ op: "undo" }] })).structuredContent;
+  assert.deepEqual([undone.revision, undone.regions], [3, 1]);
   assert.equal((await s.call("get_region_set", { imageId })).structuredContent.sets.length, 2);
   const missing = await s.raw("get_region_set", { regionSetId: "rs:0000000000000000" });
   assert.equal(missing.isError, true);
