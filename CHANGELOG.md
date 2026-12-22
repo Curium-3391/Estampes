@@ -4,6 +4,9 @@ The version in `package.json` is the single source of truth. Earlier milestone d
 
 ## Unreleased
 
+- `plot_result` uses the `label` it is given (it was ignored). Without one the label now follows the formula and is shortened like any other long label, and redrawing a plot keeps a name that was chosen for it.
+- `manage_surface_panels` opens the panel when only its module or only its panel id is given and one panel fits, lists the choices when it cannot tell, and names the stored instance an opened module view shows.
+- Docker: OCR can be included with `ESTAMPES_WITH_OCR=1`; it and `ESTAMPES_WITH_PDF=1` set in `.env` now survive `docker compose up -d --build`.
 - Cut-off widgets in Claude: the module store (and the evidence viewer and number line) never told the host its height, so Claude kept the default 150px frame. They now send `ui/notifications/size-changed`, and their `ui://` addresses changed so hosts do not reuse the old template. Tested with the scripted host in Chromium; not run on a real host.
 
 - Reviewing regions (#116): the widget has a "Region sets" section under an image. Tap a region on the picture, then confirm or reject it. Tested in a simulated host only. Refresh the connector's tools after updating.
