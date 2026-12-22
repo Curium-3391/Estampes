@@ -1,7 +1,7 @@
 // #116 A2a: editable region sets kept as UVA records (kind `regionset`, id `rs:<16 hex>`; docs/rfc/region-set.md). A set is a document of its own,
 // not marks on a canvas: nothing in a canvas, workspace or bundle refers to it, so builds that do not know the kind leave it untouched.
-// A2b edits (add, update, merge, split, delete) under an expected revision, with stepwise undo. Confirming and rejecting are a person's
-// acts and arrive with the widget (A2c). Writes go one record at a time (never in a multi-record intent with another kind):
+// A2b edits (add, update, merge, split, delete) under an expected revision, with stepwise undo. Confirming and rejecting (`review`) are a
+// person's acts, reached only from the widget. Writes go one record at a time (never in a multi-record intent with another kind):
 // an older build could not apply such an intent at all.
 import { randomBytes } from "node:crypto";
 import { bytes, clone, sigOf, claimStore, createLocks } from "../records/revisioned.js";
@@ -16,6 +16,7 @@ export class RegionError extends Error {
 }
 
 const HISTORY_EDITS = 20;
+const VERDICTS = ["confirmed", "rejected", "unverified"];
 const round = (v) => Math.round(v * 1e6) / 1e6;
 const idOk = (id) => typeof id === "string" && /^rs:[0-9a-f]{16}$/.test(id);
 
@@ -331,6 +332,34 @@ export function createRegionStore({ records, total = REGION_LIMITS.total, now = 
         fitHistory(next);
         await records.write("regionset", id, next, { line: { kind: "undo", commandId, of: target.commandId, revision } });
         return { status: "applied", record: clone(next), undid: target.commandId };
+      });
+    },
+
+    // A person's verdicts. Kept apart from the edit history: a verdict is taken back by giving another one, and verdicts must not push
+    // edits out of what can be undone.
+    async review({ id, expectedRevision, commandId, verdicts }) {
+      if (!commandId) throw new RegionError("a verdict needs a command id", "input");
+      if (!Array.isArray(verdicts) || !verdicts.length) throw new RegionError("nothing to change", "input");
+      const sig = sigOf(verdicts);
+      return withLocks([id], async () => {
+        const record = await this.read(id);
+        const applied = (record.reviews ?? []).find((r) => r.commandId === commandId);
+        if (applied) {
+          if (applied.sig !== sig) throw new RegionError("the command id " + commandId + " was used for a different change", "duplicate-command");
+          return { status: "already-applied", record };
+        }
+        if (record.revision !== expectedRevision) throw new RegionError("the set is at revision " + record.revision + ", not " + expectedRevision + "; read it again and retry", "conflict");
+        const wanted = new Map(verdicts.map((v) => [v.id, v.verdict]));
+        for (const [regionId, verdict] of wanted) {
+          if (!record.regions.some((r) => r.id === regionId)) throw new RegionError("no region " + regionId + " in this set", "not-found");
+          if (!VERDICTS.includes(verdict)) throw new RegionError("unknown verdict " + verdict, "input");
+        }
+        const at = now(), revision = record.revision + 1;
+        const next = { ...record, revision, updatedAt: at, regions: record.regions.map((r) => (wanted.has(r.id) ? { ...r, verification: wanted.get(r.id) } : r)),
+          reviews: [...(record.reviews ?? []), { revision, commandId, at, sig }].slice(-HISTORY_EDITS) };
+        fitHistory(next);
+        await records.write("regionset", id, next, { line: { kind: "review", commandId, revision } });
+        return { status: "applied", record: clone(next) };
       });
     },
 

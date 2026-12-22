@@ -73,7 +73,7 @@ import { registerUvaTools } from "./src/uva/mcp-tools.js";
 import { createRecordStore } from "./src/uva/record-store.js";
 import { createModelStore } from "./src/models/store.js";
 import { createFlowStore } from "./src/flow/store.js";
-import { regionSetPicture, LABEL_REGIONS } from "./src/regions/picture.js";
+import { regionSetPicture, regionAt, LABEL_REGIONS } from "./src/regions/picture.js";
 import { createRegionStore, summarize as summarizeRegionSet, regionsFromDetections, REGION_LIMITS } from "./src/regions/store.js";
 import { createFlowService } from "./src/flow/service.js";
 import { createModuleHost } from "./src/modules/index.js";
@@ -2916,6 +2916,64 @@ function makeServer() {
           content: [{ type: "text", text: "Region set " + regionSetId + " " + (result.status === "applied" ? (undo ? "undone" : "changed") : "already had this change") + ": revision " + summary.revision + ", " + summary.regions + " region(s)" + (result.added?.length ? ", new " + result.added.slice(0, 20).join(", ") : "") + "." }],
           structuredContent: { kind: "estampes.region-set", regionSetId, status: result.status, ...summary, ...(result.added ? { added: result.added } : {}) },
         };
+      } catch (error) { return fail(error); }
+    }
+  );
+
+  // The widget's side of region sets (A2c). App-only: a verdict is a person's act, so the host does not offer these to the model.
+  registerAppTool(
+    server,
+    "get_region_view",
+    {
+      title: "Show region sets to the person",
+      description: "The region sets of an image and one of them drawn on it, for the widget.",
+      inputSchema: z.object({
+        imageId: ImageIdSchema, regionSetId: RegionSetId.optional(),
+        at: z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }).optional().describe("Select the region at this point"),
+        regionId: z.string().max(12).optional(),
+        next: z.boolean().optional().describe("Select the next unverified region after regionId"),
+      }),
+      _meta: { ui: { visibility: ["app"] } },
+    },
+    async ({ imageId, regionSetId, at, regionId, next }) => {
+      try {
+        // A server without region storage simply has no sets to show.
+        const sets = moduleHost.regions ? await moduleHost.regions.list({ imageId }) : [];
+        const id = regionSetId ?? sets.at(-1)?.id;
+        if (!id) return { content: [{ type: "text", text: "No region sets." }], structuredContent: { kind: "estampes.region-view", imageId, sets } };
+        const record = await regionStore().read(id);
+        if (record.source.imageId !== imageId) throw new Error("that set belongs to another image");
+        let selected = at ? regionAt(record.regions, [at.x, at.y]) : record.regions.find((r) => r.id === regionId) ?? null;
+        if (next) {
+          const from = record.regions.findIndex((r) => r.id === regionId) + 1;
+          selected = [...record.regions.slice(from), ...record.regions.slice(0, from)].find((r) => r.verification === "unverified") ?? null;
+        }
+        const drawn = await regionSetPicture(await ensureImage(imageId), record, { selected: selected?.id });
+        return {
+          content: [{ type: "image", data: drawn.data, mimeType: drawn.mimeType }],
+          structuredContent: { kind: "estampes.region-view", imageId, sets, regionSetId: id, ...summarizeRegionSet(record),
+            selected: selected ? { id: selected.id, verification: selected.verification, ...(selected.class ? { class: selected.class } : {}) } : null },
+        };
+      } catch (error) { return fail(error); }
+    }
+  );
+
+  registerAppTool(
+    server,
+    "review_region_set",
+    {
+      title: "Confirm or reject regions",
+      description: "Record the person's verdict on regions of a set, from the widget.",
+      inputSchema: z.object({
+        regionSetId: RegionSetId, expectedRevision: z.number().int().min(1), commandId: z.string().min(1).max(64),
+        verdicts: z.array(z.object({ id: z.string().max(12), verdict: z.enum(["confirmed", "rejected", "unverified"]) })).min(1).max(100),
+      }),
+      _meta: { ui: { visibility: ["app"] } },
+    },
+    async (args) => {
+      try {
+        const { status, record } = await regionStore().review({ id: args.regionSetId, expectedRevision: args.expectedRevision, commandId: args.commandId, verdicts: args.verdicts });
+        return { content: [{ type: "text", text: "Recorded." }], structuredContent: { kind: "estampes.region-review", regionSetId: record.id, status, revision: record.revision } };
       } catch (error) { return fail(error); }
     }
   );
