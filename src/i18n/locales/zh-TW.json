@@ -389,6 +389,8 @@
   "vs.ack.resending": "沒有收到確認，正在用同一個編號重送…",
   "vs.ack.unknown": "不確定這個修改有沒有存到伺服器：{message}",
   "vs.background.note": "AI 正在背景處理畫布，你的畫布沒有重開。",
+  "vs.superseded.note": "這張畫布已有較新的卡片。",
+  "vs.superseded.show": "展開",
   "vs.background.show": "顯示畫布",
   "vs.caption.annotated": "標註與編輯 · AI 金色／使用者藍色",
   "vs.caption.check": "AI 驗收圖",

@@ -335,7 +335,7 @@ function errText(err){const m=String(err?.message||err);const c=typeof err?.code
 // subscribe to events (tool-input, tool-result, globals) and send requests
 // through it; nothing in a viewer touches window.parent directly.
 function createHost(){
- const subs={"tool-input":new Set(),"tool-result":new Set(),globals:new Set(),failed:new Set(),settled:new Set()};
+ const subs={"tool-input":new Set(),"tool-result":new Set(),globals:new Set(),failed:new Set(),settled:new Set(),card:new Set()};
  const pending=new Map(),waiters=[];let rpcId=0,ready=false,hostName="";
  const on=(type,fn)=>{subs[type].add(fn);return()=>subs[type].delete(fn)};
  const emit=(type,arg)=>{for(const fn of [...subs[type]]){try{fn(arg)}catch(err){console.error(err)}}};
@@ -343,6 +343,7 @@ function createHost(){
  const notify=(method,params)=>window.parent.postMessage({jsonrpc:"2.0",method,params},"*");
  // A finished tool call (a save, an edit) is the moment to ask the server what changed. The poll itself is excluded, and so is ui.get: it only reads a file of a view, in many parts.
  const rawRequest=(method,params)=>new Promise((resolve,reject)=>{const id=++rpcId;pending.set(id,{resolve,reject,settles:method==="tools/call"&&params?.name!=="documents_get_changes"&&!(params?.name==="execute_module"&&params.arguments?.capability==="ui.get")});
+  if(method==="tools/call")params={...params,_meta:{...params?._meta,"estampes/widget":true}};
   window.parent.postMessage({jsonrpc:"2.0",id,method,params},"*");
   setTimeout(()=>{if(pending.has(id)){pending.delete(id);reject(Error("Host timeout: "+method))}},12000);
  });
@@ -351,7 +352,7 @@ function createHost(){
  // until it has answered, or the host can drop the view as timed out.
  const request=async(method,params)=>{if(method!=="ui/initialize")await whenReady();return rawRequest(method,params)};
  window.addEventListener("message",event=>{if(event.source!==window.parent)return;const msg=event.data;if(msg?.jsonrpc!=="2.0")return;
-  if(typeof msg.id==="number"){const p=pending.get(msg.id);if(!p)return;pending.delete(msg.id);msg.error?p.reject(Error(msg.error.message||JSON.stringify(msg.error))):p.resolve(msg.result);if(p.settles)emit("settled");return;}
+  if(typeof msg.id==="number"){const p=pending.get(msg.id);if(!p)return;pending.delete(msg.id);msg.error?p.reject(Error(msg.error.message||JSON.stringify(msg.error))):p.resolve(msg.result);if(p.settles)emit("settled");if(msg.result?._meta?.["estampes/card"])emit("card",msg.result._meta["estampes/card"]);return;}
   if(msg.method==="ui/notifications/tool-input")emit("tool-input",msg.params);
   if(msg.method==="ui/notifications/tool-result")emit("tool-result",msg.params);
   if(msg.method==="ui/notifications/host-context-changed")i18nHost(msg.params?.locale);
@@ -540,8 +541,8 @@ const fromServer=m=>frames?toView(viewLayer({...m,side:sideKey(m.side)})):m;
 // In a workspace two images may both have a mark "g1"; such ids get the
 // item in front on screen, and rawId is what the server knows.
 function fromServerList(list){
- const marks=(Array.isArray(list)?list:[]).filter(valid).slice(0,240);
- if(!ws)return marks.slice(0,120).map(fromServer);
+ const marks=(Array.isArray(list)?list:[]).filter(valid).slice(0,400);
+ if(!ws)return marks.slice(0,400).map(fromServer);
  const count=new Map();for(const m of marks)count.set(m.id,(count.get(m.id)??0)+1);
  return marks.map(m=>{const v=fromServer(m);return count.get(m.id)>1?{...v,id:v.side+":"+m.id,rawId:m.id}:v;});
 }
@@ -939,6 +940,8 @@ function renderMarks(layer,items,color,author,{keep=false}={}){
    const uncertain=author==="AI" && a.grounding!=="scene-anchor" && a.status!=="inspected";
    const label=String((a.status==="inspected"?"✓ ":uncertain?"? ":"")+(a.label||author)).slice(0,64);
    const lx=a.type==="polyline"?px(a.points[0].x):x,ly=a.type==="polyline"?py(a.points[0].y):y;
+   // A drawing, not a finding: an unnamed AI stroke (or any unnamed AI mark on a Graph, which has no photo) with no note has nothing to read or confirm.
+   if(author==="AI"&&!a.label&&!a.note&&(a.type==="polyline"||imageId?.startsWith("gph:")))continue;
    const labelNode=node("text",{x:clamp(lx+9*lk,5*lk,VW-100*lk),y:clamp(ly-12*lk,14*lk,VH-14*lk),fill:color,"font-size":15*lk,"font-weight":700,stroke:"#17212A","stroke-width":.8*lk,"paint-order":"stroke"},layer);
    labelNode.textContent=label;
  }
@@ -1789,8 +1792,8 @@ function applyInput(args){
  }else return;
  if(textSession&&textSession.context!==textContext()){textOpening++;textSession=null;textEditor.hidden=true;}
  const incoming=fromServerList(args.annotations);
- assistantMarks=incoming.filter(a=>a.author!=="user").slice(0,ws?200:60);
- priorUserMarks=incoming.filter(a=>a.author==="user").slice(0,ws?200:60);
+ assistantMarks=incoming.filter(a=>a.author!=="user").slice(0,ws?200:400);
+ priorUserMarks=incoming.filter(a=>a.author==="user").slice(0,ws?200:400);
  userMarks=[];past=[];future=[];serverHistory={};lastEditKey=null;selectedFocusId=null;viewMode="annotated";previewEl.replaceChildren();render();
  // The result normally brings the pixels; if it never does, fetch them.
  if(imageId)later(()=>{if(imageId&&!allPhotos())syncCanvas()},6000);
@@ -1856,12 +1859,27 @@ function applyHostResult(result){
  const meta=result?._meta??window.openai?.toolResponseMetadata??{};
  const key=JSON.stringify([r,meta]);
  if(key===hostResultKey)return;
+ if(meta["estampes/card"])card=meta["estampes/card"];
  // The AI working in the background (#81): a one-line note, not a reopened canvas.
  if(meta["estampes/presentation"]==="background"&&!gotResult&&!backgroundShown){showBackground(result,key);return;}
  diagNote({source:"host result ("+(result?._meta?"_meta":"no _meta")+")",sourceAt:Date.now()});
  applyResult(result);hostResultKey=key;
 }
 let backgroundResult=null,backgroundShown=false;
+// Which card this is for its canvas (see stampCard in server.js). When a newer one exists this one folds to a line; it is hidden, not
+// destroyed, so nothing typed or drawn is lost. A card holding something not yet sent, or in use, stays open.
+let card=null,keptOpen=false;
+// A host that dropped the widget marker lets the server number the widget's own call: take that number, so a card never folds itself.
+own(host.on("card",c=>{if(card&&c.documentId===card.documentId)card=c}));
+function supersede(newest){
+ if(!card||keptOpen||disposed||rootEl.classList.contains("background-run")||newest.documentId!==card.documentId||newest.epoch!==card.epoch||!(newest.n>card.n)||documentRef()!==card.documentId)return;
+ if(userMarks.some(m=>!sentIds.has(m.id))||unsentReviews.length||unsentEdits.length||interacting()||document.fullscreenElement||document.body.classList.contains("fullscreen")||scope.querySelector("#note")?.value)return;
+ rootEl.classList.add("background-run");document.body.classList.add("estampes-background");
+ const open=el("button",{textContent:t("vs.superseded.show"),dataset:{act:"show-superseded"}});
+ const note=el("div",{className:"background-note",role:"status"},el("span",{textContent:t("vs.superseded.note")}),open);
+ open.addEventListener("click",()=>{keptOpen=true;note.remove();rootEl.classList.remove("background-run");document.body.classList.remove("estampes-background");render();});
+ rootEl.prepend(note);
+}
 function showBackground(result,key){
  backgroundResult={result,key};hostResultKey=key;
  rootEl.classList.add("background-run");document.body.classList.add("estampes-background");
@@ -1938,10 +1956,10 @@ async function syncCanvas(force=false){
    if(Array.isArray(r.layers))setLayers(r.layers);
    if(Array.isArray(r.gestureGroups))setGestures(r.gestureGroups);
    if(Array.isArray(r.objects))setObjects(r.objects);if(typeof r.baseAsObject==="boolean")baseAsObject=r.baseAsObject;
-   const marks=Array.isArray(r.annotations)?r.annotations.filter(valid).slice(0,120).map(fromServer):[];
+   const marks=Array.isArray(r.annotations)?r.annotations.filter(valid).slice(0,400).map(fromServer):[];
    const mine=new Set(userMarks.map(m=>m.id));
-   assistantMarks=marks.filter(a=>a.author!=="user").slice(0,60);
-   priorUserMarks=marks.filter(a=>a.author==="user"&&!mine.has(a.id)).slice(0,60);
+   assistantMarks=marks.filter(a=>a.author!=="user").slice(0,400);
+   priorUserMarks=marks.filter(a=>a.author==="user"&&!mine.has(a.id)).slice(0,400);
    views=(Array.isArray(r.views)?r.views:[]).map(v=>({label:String(v?.label??"").slice(0,24),href:dataUrl(v),region:v?.region}))
      .filter(v=>v.label&&v.href&&inRegion(v.region)).slice(0,3);
    renderViewTabs();setCheck(r.check??null);
@@ -2966,7 +2984,7 @@ function setStale(on){
  const note=scope.querySelector("#offline-note");if(note)note.hidden=!on;
  if(!on)status.textContent=t("vs.offline.back");
 }
-return {scope,rootEl,feed:applyHostResult,get editSerial(){return editSerial},documentRef,applyPolled,setStale,cancelGestures,get disposed(){return disposed},dispose(){
+return {scope,rootEl,supersede,feed:applyHostResult,get editSerial(){return editSerial},documentRef,applyPolled,setStale,cancelGestures,get disposed(){return disposed},dispose(){
  if(disposed)return;
  try{cancelGestures()}catch{}
  disposed=true;
@@ -3027,6 +3045,7 @@ const docs=createDocumentStore({fetchChanges:async list=>{
  const r=await host.request("tools/call",{name:"documents_get_changes",arguments:{documents:list}});
  if(r?.isError)throw toolError(r,"tool error");
  const sc=r?.structuredContent;if(sc?.kind!=="estampes.documents_changes")throw Error("Unexpected response");
+ for(const d of sc.documents??[])if(d.card)primary.supersede({documentId:d.documentId,epoch:sc.epoch,n:d.card});
  return sc;
 }});
 const bindings=new Map(); // viewer -> {id, off, applied, pending}

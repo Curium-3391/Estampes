@@ -269,7 +269,8 @@ const ModelAnnotationSchema = z.object({
   anchor: AnchorInput.optional().describe("Graph only: what the mark is attached to. Omit to keep it as it is (new marks: document)"),
   ...ClaimFields,
 }).strict().superRefine(checkGeometry);
-const ModelAnnotationsSchema=z.array(ModelAnnotationSchema).max(12);
+const MAX_MODEL_MARKS = 40;
+const ModelAnnotationsSchema=z.array(ModelAnnotationSchema).max(MAX_MODEL_MARKS);
 const LinkSchema = z.object({
   id: z.string().min(1).max(64).describe("Stable link id; re-using it edits the link"),
   left: z.string().min(1).max(64).describe("Id of the mark on the LEFT image"),
@@ -797,6 +798,19 @@ async function presentWorkspace(workspaceId, { annotations, findings, remove, re
 // Every edit that carries a command id takes a turn here (user edits are few; this keeps check-then-apply
 // atomic). Module level on purpose: makeServer runs once per HTTP request, and the gate must be shared by all.
 const commandTurn = createCommandGate();
+// Which canvas card is the newest (per canvas). A chat host keeps every card a tool ever opened; an older one folds itself away when the poll
+// reports a newer number. In memory only: after a restart the epoch differs and nothing folds until there is a new card.
+const latestCard = new Map();
+let cardCount = 0;
+const opensCanvasCard = (cfg) => cfg._meta?.ui?.resourceUri === VISUAL_URI && !cfg._meta.ui.visibility;
+function stampCard(result) {
+  const s = result?.structuredContent;
+  if (result?.isError || s?.kind !== "estampes.visual_surface" || !s.imageId || s.pair || s.workspace || result._meta?.["estampes/presentation"] === "background") return result;
+  latestCard.delete(s.imageId);
+  latestCard.set(s.imageId, ++cardCount);
+  if (latestCard.size > 500) latestCard.delete(latestCard.keys().next().value);
+  return { ...result, _meta: { ...(result._meta ?? {}), "estampes/card": { documentId: s.imageId, epoch: documentRevisions.epoch, n: cardCount } } };
+}
 function makeServer() {
   const server = new McpServer({ name: "estampes", title: "Estampes", version: VERSION, icons: serverIcons() }, { instructions: SERVER_INSTRUCTIONS });
   // Every tool result goes through the host size cap (src/result-budget.js);
@@ -806,7 +820,10 @@ function makeServer() {
     let result;
     // A thrown error becomes the same error result the SDK would make, plus the note.
     try { result = await handler(...args); } catch (error) { if (error?.name === "ProtocolError") throw error; return withErrorProvenance(name, { isError: true, content: [{ type: "text", text: error instanceof Error ? error.message : String(error) }] }); }
-    return withErrorProvenance(name, await fitResult(await budgetObjectPixels(result), config.maxResultChars));
+    const out = await fitResult(await budgetObjectPixels(result), config.maxResultChars);
+    // A call the widget makes itself (a module view running its action) opens no card, so it must not fold the one that made it.
+    const fromWidget = args.at(-1)?.mcpReq?._meta?.["estampes/widget"] === true;
+    return withErrorProvenance(name, opensCanvasCard(cfg) && !fromWidget ? stampCard(out) : out);
   });
 
   registerAppResource(
@@ -930,34 +947,7 @@ function makeServer() {
     sampling: SamplingSchema.optional().describe("As in process_image; native shows real source pixels in the tab"),
   });
 
-  registerAppTool(
-    server,
-    "present_visual",
-    {
-      title: "Present a shared visual canvas",
-      description:
-        "CANONICAL shared visual canvas the user sees in chat. Users will not name tools: when they ask to show, point out, circle, box, trace or draw on a photo, call this yourself. " +
-        "Whenever YOU ask the user to point at, circle or mark something, call this in the same turn so they have a canvas to draw on (imageId re-opens it with every mark); never ask without one. Also call it when the user asks for the canvas/drawing board again. Do not call it for text-only follow-ups. " +
-        "A BLANK canvas ('open an empty canvas / drawing board', sketch or plot with no photo): `blank: {}` here (a Graph sheet by default; `blank:{kind:'image'}` for a blank image). `upload:true` is NOT that: it is only the page where the user picks a picture. " +
-        "Pass the attached file as `image` (or `imageUrl`) to load and show it in ONE call, or imageId from an earlier Estampes call; `scene` is only for bundled SVG demos. " +
-        "Marks PERSIST per photo with stable ids: the user's submitted marks and your earlier marks are kept automatically. `annotations` adds marks or edits one by re-using its id; `remove` deletes ids; `reset` clears all; `findings` attaches note/status to any mark, including the user's (never redraw a user's mark). Ids starting 'user-' and bare labels like 'YOU 3' belong to the user's marks; your own labels may refer to them, e.g. 'YOU 3 → C105'. " +
-        "Marks are grouped in LAYERS the user can show, hide, rename, reorder, fade or LOCK: never change or remove marks in a locked layer (findings are still allowed). The user can also move, restyle or delete marks by hand; results list these USER EDITS once, so trust them over your memory. get_visual_state returns the whole canvas as JSON when you need to recall it without redrawing. Each user submission and each of your calls that adds marks becomes one layer. Give `layer` a short name for what this call draws (e.g. '第一輪', '第二次檢查'); re-using a name of one of your layers adds to it, which keeps related marks together over a long session. " + // model-facing (T3) text naming a zh-TW UI label; Phase 2. i18n-ignore
-        "Put your answer ON the mark: `note` (e.g. the text or value you read) and `status:'inspected'` only after you looked at those pixels. " +
-        "If you read positions off a process_image output, pass `coordinateFrame` = {derivedViewId} of that output and its pixel coordinates; Estampes converts them exactly. For overlay_grid use its cellCenters, or coordinateFrame {region (plus width/height for pixels)}. " +
-        "The result includes a VERIFICATION image: the same crop of the real photo without and with your marks (numbered). Check that the marks sit on the right pixels before telling the user it is done; fix with the same id if not. " +
-        "The widget opens on the ORIGINAL image; your marks are GOLD and the user's marks BLUE, and the user can draw marks and send them back. " +
-        "Choose color, size and pen YOURSELF; never ask the user. pen = precise points, outlines and paths; highlighter = translucent band to cover an area or follow a feature without hiding it. Sizes fine < thin < medium (default) < thick: a line must be narrower than the thing it follows (a fine trace, a pen stroke, a crack), thick only for large regions. " +
-        "The result lists each changed mark's ink width in image pixels with warnings, and the verification image draws ink at its real width: if ink hides its target or is too faint, redraw the same id with another size or pen. " +
-        "Mark types: point, rect, arrow (head = target) and polyline (`points`, up to 128 ordered vertices; `smooth` for a freehand curve, `closed` to circle something) for paths such as traces, wires, roads, outlines, handwriting strokes or loose circles. A rotated or perspective box (a tilted label, a screen or sign seen at an angle) is a quadrilateral: a polyline with `closed: true` and its 4 corners in order (not a rect, which is always axis-aligned); follow only what is visible in zoomed process_image output, and say where a path is hidden. " +
-        "`marksFile`: an Estampes marks SVG the user exported earlier and attached again; its marks are restored onto this image. The result has download links (`exports`) for the image and a layered marks SVG; give them when the user wants to save or export. " +
-        "PAIRED VIEW: to compare two DIFFERENT images side by side (a schematic and a board photo, a map and an aerial photo, a drawing and the object), pass the second as `pairImage`/`pairImageUrl`/`pairImageId`: it shows on the RIGHT, the first image on the LEFT. The images are never overlaid. Each annotation takes `side` (left|right, default left) with coordinates normalized to that image; ids are unique across both. `links` records that a left mark and a right mark are the same thing (same part, net, pin, building...), with your `confidence`. Every result lists all links as a table: use it to remember and reason about earlier matches, and trust USER CONFIRMED / USER REJECTED over your own guess. " +
-        "CLAIMS AND EVIDENCE: a note on a mark and a link are claims. Give `evidence` for them: each item says what you see (`says`), what kind of clue it is, and the `region` (full-image 0..1, `side` in a paired view) where the user can zoom in to check it; list what is unresolved in `ambiguities`. Your evidence is recorded as your own observation: a claim stays UNVERIFIED until the user confirms it in the canvas or a tool's evidence backs it, whatever your confidence, so call such claims candidates, not facts. A claim the user REJECTED is remembered for that place even if its marks are deleted; repeating it without new evidence is refused. " +
-        "WORKSPACE: for THREE OR MORE images, or to combine canvases, use create_workspace / merge_workspaces and then pass `workspaceId` here: every image keeps its own marks; each annotation, finding and evidence names its `item` (wi-1, wi-2…, default the first) with coordinates normalized to that image, links are { id, fromItem, from, toItem, to }, and remove entries may be 'wi-2:markId'. Never stitch images into one picture to show them together. " +
-        "GRAPH ANCHORS (gph: canvases only): pick per mark what it belongs to. A note about the PAGE (a title, a callout, a comment beside the plot) = no anchor (default: it stays where it is when the axes change). A note about a DATA POINT or region in axis units (a point (2, 4), an interval, a box around a cluster of data) = `anchor: {space: 'world'}` with x/y in axis units. A note about a FEATURE OF ONE CURVE at an x (its root, maximum, a value f(3)) = `anchor: {space: 'function-x', plot}`: its first point is put on that curve and follows it when the formula or domain changes. get_visual_state reports each anchored mark's `anchor.status`: ok, outside (out of the axes range: kept, not drawn) or invalid (its axes or curve is gone, or the curve is undefined at its x: kept where it was; re-pin it or leave it to the user). The user can switch a mark between Pin to axes, Pin to curve and Pin to page in the canvas; trust their choice. " +
-        "Optional `views` (real images only, max 3) add extra tabs with processed versions (e.g. clahe+sharpen, threshold, a zoomed region) that the user can switch to; only add them when they help the user see something. " +
-        "Coordinates are normalized to the full image, top-left origin. For small or ambiguous targets, zoom with process_image or overlay_grid (imageId from this call's result) before marking; coordinates alone are not evidence of recognition. " +
-        "Do NOT also call present_visual_evidence for the same task.",
-      inputSchema: z.object({
+  const presentShape = {
         image: ChatFileSchema.optional().describe("Image file from the conversation; loads and shows it in one call"),
         imageUrl: z.string().url().max(2048).optional().describe("Public https URL of an image"),
         imageId: CanvasIdSchema.optional(),
@@ -999,31 +989,9 @@ function makeServer() {
         verify: z.boolean().default(true).describe("Return the verification image of changed marks"),
         scratch: z.boolean().default(false).describe("Single canvas only: the new marks are your private working marks in a scratch layer. The user does not see them (not in the canvas, public render, export or bundle) and the canvas is not reopened; you get them in this result and in render_canvas with includeScratch. Update them by re-using their ids; publish or discard them with manage_scratch_objects markIds. Existing public marks are not changed by a scratch call."),
         dryRun: z.boolean().default(false).describe("Single canvas only: check this call without saving it. Every refusal (locked layer, stale ifMatch, invalid mark) is reported exactly as in a real call; if nothing is refused, the result lists what WOULD change and the canvas stays as it is. Safe for tests and for asking 'may I edit this?'."),
-      }),
-      outputSchema: z.object({
-        kind: z.literal("estampes.visual_surface"),
-        protocol: z.literal(VISUAL_PROTOCOL).optional(),
-        scene: SceneSchema.optional(),
-        imageId: z.string().optional(),
-        width: z.number().optional(),
-        height: z.number().optional(),
-        views: z.array(z.object({ label: z.string(), region: RegionSchema, derivedViewId: z.string().optional() })).optional(),
-        annotations: VisualAnnotationsSchema.optional(),
-        marks: z.array(z.record(z.string(), z.unknown())).optional(),
-        layers: z.array(LayerSchema).optional(),
-        check: CheckSummarySchema.optional(),
-        exports: z.object({ image: z.string(), marks: z.string() }).optional(),
-        pair: z.object({ imageId: z.string(), width: z.number(), height: z.number(),
-          exports: z.object({ image: z.string(), marks: z.string() }).optional() }).optional(),
-        workspace: z.object({ id: z.string(), name: z.string(), nameKey: z.string().optional(), nameParams: z.record(z.string(), z.unknown()).optional(), revision: z.number(), items: z.array(z.record(z.string(), z.unknown())) }).optional(),
-        links: z.array(z.record(z.string(), z.unknown())).optional(),
-        awaitingUpload: z.boolean().optional(),
-        coordinateSystem: z.literal("normalized-top-left"),
-      }),
-      _meta: { ui: { resourceUri: VISUAL_URI }, "openai/fileParams": ["image", "marksFile", "pairImage"] },
-    },
-    async ({ image, imageUrl, imageId, scene, marksFile, annotations, views, priorUserAnnotations, findings, remove, reset, layer, coordinateFrame, verify,
-      pairImage, pairImageUrl, pairImageId, links, removeLinks, workspaceId, upload, blank, dryRun, scratch = false }) => {
+      };
+  const presentVisual = async ({ image, imageUrl, imageId, scene, marksFile, annotations, views, priorUserAnnotations, findings, remove, reset, layer, coordinateFrame, verify,
+      pairImage, pairImageUrl, pairImageId, links, removeLinks, workspaceId, upload, blank, dryRun, scratch = false, quiet = false }) => {
       try {
         if (scratch && (workspaceId || pairImage || pairImageUrl || pairImageId || scene || marksFile || links.length || removeLinks.length || reset || priorUserAnnotations.length)) {
           throw new Error("scratch works on one image or Graph canvas and does not take a workspace, a paired view, a scene, a marks file, links, reset or priorUserAnnotations");
@@ -1134,14 +1102,17 @@ function makeServer() {
         // result's _meta (see load_visual_canvas).
         entry.lastViews = rendered;
         if (check && !scratch) entry.lastCheck = check;
-        return (scratch ? inBackground : (r) => r)(logSizes("present_visual", {
+        const result = logSizes(quiet ? "draw_on_canvas" : "present_visual", {
           content: [{
             type: "text",
             text: (preview ? "DRY RUN: nothing was saved and the canvas is unchanged. This call would " +
               (preview.changed.length || preview.imported.length || remove.length || reset ? "change: " + JSON.stringify({ marks: preview.changed, removed: remove, reset, restoredFromFile: preview.imported }) : "change nothing") +
               " and no rule refused it. " : "") +
-              "Showing " + imageId + " (" + entry.width + "x" + entry.height + " px) to the user (original by default" +
-              (rendered.length ? "; extra tabs: " + rendered.map(v => v.label).join(", ") : "") + "). Canvas now has " +
+              (quiet ? "Drew on " + imageId + " (" + entry.width + "x" + entry.height + " px). No card was opened: a card already open on this canvas updates by itself; if the user has none, call present_visual with imageId " + imageId + " once, when the drawing is finished. Canvas now has "
+                : "Showing " + imageId + " (" + entry.width + "x" + entry.height + " px) to the user (original by default" +
+              (rendered.length ? "; extra tabs: " + rendered.map(v => v.label).join(", ") : "") + "). Canvas now has ") +
+              ""
+              + +
               resolved.length + " marks (ids persist; edit by re-using an id; boxes rounded): " + JSON.stringify(resolved.map(compactMark)) +
               (scratchNow.length ? ". Your SCRATCH marks (private; the user does not see them): " + JSON.stringify(scratchNow.map(compactMark)) : "") +
               (layers.length ? ". Layers (the user can hide, rename, reorder, fade or lock any): " + layerText(layers) : "") + objectsText(entry) + userEditsText(edits) +
@@ -1154,7 +1125,7 @@ function makeServer() {
                 (check.layout === "side-by-side" ? "left" : "top") + " = original pixels, " +
                 (check.layout === "side-by-side" ? "right" : "bottom") + " = with marks numbered " +
                 check.numbers.map(n => n.n + "=" + n.id).join(", ") +
-                ". Compare them: say whether each mark really sits on its target; if not, fix it (same id) before claiming it is done. The user can open the same image in the canvas tab 「AI 驗收圖」." + fitText(check.fit) : "") + await regionSetNote(imageId), // model-facing (T3) text naming a zh-TW UI label; Phase 2. i18n-ignore
+                ". Compare them: say whether each mark really sits on its target; if not, fix it (same id, with draw_on_canvas so no new card opens) before claiming it is done. The user can open the same image in the canvas tab 「AI 驗收圖」." + fitText(check.fit) : "") + await regionSetNote(imageId), // model-facing (T3) text naming a zh-TW UI label; Phase 2. i18n-ignore
           }, ...(check ? [imageBlock(check)] : [])],
           structuredContent: {
             kind: "estampes.visual_surface", protocol: VISUAL_PROTOCOL, imageId, width: entry.width, height: entry.height,
@@ -1170,12 +1141,80 @@ function makeServer() {
             "estampes/annotations": resolved,
             "estampes/baseAsObject": !!entry.baseAsObject, "estampes/objects": widgetObjects(entry), "estampes/canRestoreObjects": !!entry.deletedObjectBatches?.length,
           },
-        }));
+        });
+        if (quiet) { const { _meta, ...out } = result; return out; }
+        return scratch ? inBackground(result) : result;
       } catch (error) {
         return { isError: true, content: [{ type: "text", text: String(error?.message || error) }] };
       }
-    }
+    };
+  registerAppTool(
+    server,
+    "present_visual",
+    {
+      title: "Present a shared visual canvas",
+      description:
+        "CANONICAL shared visual canvas the user sees in chat. Users will not name tools: when they ask to show, point out, circle, box, trace or draw on a photo, call this yourself. " +
+        "Whenever YOU ask the user to point at, circle or mark something, call this in the same turn so they have a canvas to draw on (imageId re-opens it with every mark); never ask without one. Also call it when the user asks for the canvas/drawing board again. Do not call it for text-only follow-ups. " +
+        "A BLANK canvas ('open an empty canvas / drawing board', sketch or plot with no photo): `blank: {}` here (a Graph sheet by default; `blank:{kind:'image'}` for a blank image). `upload:true` is NOT that: it is only the page where the user picks a picture. " +
+        "Pass the attached file as `image` (or `imageUrl`) to load and show it in ONE call, or imageId from an earlier Estampes call; `scene` is only for bundled SVG demos. " +
+        "Marks PERSIST per photo with stable ids: the user's submitted marks and your earlier marks are kept automatically. `annotations` adds marks or edits one by re-using its id; `remove` deletes ids; `reset` clears all; `findings` attaches note/status to any mark, including the user's (never redraw a user's mark). Ids starting 'user-' and bare labels like 'YOU 3' belong to the user's marks; your own labels may refer to them, e.g. 'YOU 3 → C105'. " +
+        "Marks are grouped in LAYERS the user can show, hide, rename, reorder, fade or LOCK: never change or remove marks in a locked layer (findings are still allowed). The user can also move, restyle or delete marks by hand; results list these USER EDITS once, so trust them over your memory. get_visual_state returns the whole canvas as JSON when you need to recall it without redrawing. Each user submission and each of your calls that adds marks becomes one layer. Give `layer` a short name for what this call draws (e.g. '第一輪', '第二次檢查'); re-using a name of one of your layers adds to it, which keeps related marks together over a long session. " + // model-facing (T3) text naming a zh-TW UI label; Phase 2. i18n-ignore
+        "Put your answer ON the mark: `note` (e.g. the text or value you read) and `status:'inspected'` only after you looked at those pixels. " +
+        "If you read positions off a process_image output, pass `coordinateFrame` = {derivedViewId} of that output and its pixel coordinates; Estampes converts them exactly. For overlay_grid use its cellCenters, or coordinateFrame {region (plus width/height for pixels)}. " +
+        "The result includes a VERIFICATION image: the same crop of the real photo without and with your marks (numbered). Check that the marks sit on the right pixels before telling the user it is done; fix with the same id if not. " +
+        "The widget opens on the ORIGINAL image; your marks are GOLD and the user's marks BLUE, and the user can draw marks and send them back. " +
+        "Choose color, size and pen YOURSELF; never ask the user. pen = precise points, outlines and paths; highlighter = translucent band to cover an area or follow a feature without hiding it. Sizes fine < thin < medium (default) < thick: a line must be narrower than the thing it follows (a fine trace, a pen stroke, a crack), thick only for large regions. " +
+        "The result lists each changed mark's ink width in image pixels with warnings, and the verification image draws ink at its real width: if ink hides its target or is too faint, redraw the same id with another size or pen. " +
+        "Mark types: point, rect, arrow (head = target) and polyline (`points`, up to 128 ordered vertices; `smooth` for a freehand curve, `closed` to circle something) for paths such as traces, wires, roads, outlines, handwriting strokes or loose circles. A rotated or perspective box (a tilted label, a screen or sign seen at an angle) is a quadrilateral: a polyline with `closed: true` and its 4 corners in order (not a rect, which is always axis-aligned); follow only what is visible in zoomed process_image output, and say where a path is hidden. " +
+        "`marksFile`: an Estampes marks SVG the user exported earlier and attached again; its marks are restored onto this image. The result has download links (`exports`) for the image and a layered marks SVG; give them when the user wants to save or export. " +
+        "PAIRED VIEW: to compare two DIFFERENT images side by side (a schematic and a board photo, a map and an aerial photo, a drawing and the object), pass the second as `pairImage`/`pairImageUrl`/`pairImageId`: it shows on the RIGHT, the first image on the LEFT. The images are never overlaid. Each annotation takes `side` (left|right, default left) with coordinates normalized to that image; ids are unique across both. `links` records that a left mark and a right mark are the same thing (same part, net, pin, building...), with your `confidence`. Every result lists all links as a table: use it to remember and reason about earlier matches, and trust USER CONFIRMED / USER REJECTED over your own guess. " +
+        "CLAIMS AND EVIDENCE: a note on a mark and a link are claims. Give `evidence` for them: each item says what you see (`says`), what kind of clue it is, and the `region` (full-image 0..1, `side` in a paired view) where the user can zoom in to check it; list what is unresolved in `ambiguities`. Your evidence is recorded as your own observation: a claim stays UNVERIFIED until the user confirms it in the canvas or a tool's evidence backs it, whatever your confidence, so call such claims candidates, not facts. A claim the user REJECTED is remembered for that place even if its marks are deleted; repeating it without new evidence is refused. " +
+        "WORKSPACE: for THREE OR MORE images, or to combine canvases, use create_workspace / merge_workspaces and then pass `workspaceId` here: every image keeps its own marks; each annotation, finding and evidence names its `item` (wi-1, wi-2…, default the first) with coordinates normalized to that image, links are { id, fromItem, from, toItem, to }, and remove entries may be 'wi-2:markId'. Never stitch images into one picture to show them together. " +
+        "GRAPH ANCHORS (gph: canvases only): pick per mark what it belongs to. A note about the PAGE (a title, a callout, a comment beside the plot) = no anchor (default: it stays where it is when the axes change). A note about a DATA POINT or region in axis units (a point (2, 4), an interval, a box around a cluster of data) = `anchor: {space: 'world'}` with x/y in axis units. A note about a FEATURE OF ONE CURVE at an x (its root, maximum, a value f(3)) = `anchor: {space: 'function-x', plot}`: its first point is put on that curve and follows it when the formula or domain changes. get_visual_state reports each anchored mark's `anchor.status`: ok, outside (out of the axes range: kept, not drawn) or invalid (its axes or curve is gone, or the curve is undefined at its x: kept where it was; re-pin it or leave it to the user). The user can switch a mark between Pin to axes, Pin to curve and Pin to page in the canvas; trust their choice. " +
+        "Optional `views` (real images only, max 3) add extra tabs with processed versions (e.g. clahe+sharpen, threshold, a zoomed region) that the user can switch to; only add them when they help the user see something. " +
+        "Coordinates are normalized to the full image, top-left origin. For small or ambiguous targets, zoom with process_image or overlay_grid (imageId from this call's result) before marking; coordinates alone are not evidence of recognition. " +
+        "Every present_visual call opens another card in the chat. Call it to show a canvas; for further strokes and fixes on a canvas use draw_on_canvas, which opens none. " +
+        "Do NOT also call present_visual_evidence for the same task.",
+      inputSchema: z.object(presentShape),
+      outputSchema: z.object({
+        kind: z.literal("estampes.visual_surface"),
+        protocol: z.literal(VISUAL_PROTOCOL).optional(),
+        scene: SceneSchema.optional(),
+        imageId: z.string().optional(),
+        width: z.number().optional(),
+        height: z.number().optional(),
+        views: z.array(z.object({ label: z.string(), region: RegionSchema, derivedViewId: z.string().optional() })).optional(),
+        annotations: VisualAnnotationsSchema.optional(),
+        marks: z.array(z.record(z.string(), z.unknown())).optional(),
+        layers: z.array(LayerSchema).optional(),
+        check: CheckSummarySchema.optional(),
+        exports: z.object({ image: z.string(), marks: z.string() }).optional(),
+        pair: z.object({ imageId: z.string(), width: z.number(), height: z.number(),
+          exports: z.object({ image: z.string(), marks: z.string() }).optional() }).optional(),
+        workspace: z.object({ id: z.string(), name: z.string(), nameKey: z.string().optional(), nameParams: z.record(z.string(), z.unknown()).optional(), revision: z.number(), items: z.array(z.record(z.string(), z.unknown())) }).optional(),
+        links: z.array(z.record(z.string(), z.unknown())).optional(),
+        awaitingUpload: z.boolean().optional(),
+        coordinateSystem: z.literal("normalized-top-left"),
+      }),
+      _meta: { ui: { resourceUri: VISUAL_URI }, "openai/fileParams": ["image", "marksFile", "pairImage"] },
+    },
+    presentVisual
   );
+
+  // present_visual carries the canvas widget, so every call opens another card. This draws on the same canvas with no card (#346 did the same for
+  // modules): an open card picks the change up by polling, and one present_visual at the end shows a drawing made this way.
+  const DRAW_FIELDS = ["imageId", "blank", "annotations", "findings", "remove", "reset", "layer", "coordinateFrame", "verify", "scratch", "dryRun"];
+  server.registerTool("draw_on_canvas", {
+    title: "Draw on a canvas without opening a card",
+    description: "Add, change or remove marks on a canvas exactly like present_visual (same mark types, ids, layers and checks), but open NO card in the chat. " +
+      "Use it for every step of a drawing and for every fix after looking at a result: split a large drawing into several calls (at most " + MAX_MODEL_MARKS + " marks each), then show it once with present_visual({imageId}). " +
+      "If the user already has a card open on this canvas, it updates by itself within a few seconds; do not open another. Start a new blank canvas with `blank: {}`, or give `imageId`.",
+    inputSchema: z.object(Object.fromEntries(DRAW_FIELDS.map((k) => [k, presentShape[k]]))).strict(),
+  }, async (args) => {
+    if (!args.imageId && !args.blank) return { isError: true, content: [{ type: "text", text: "draw_on_canvas needs imageId or blank" }] };
+    return presentVisual({ views: [], priorUserAnnotations: [], links: [], removeLinks: [], ...args, quiet: true });
+  });
 
   // Private tool for the canvas widget: the full display image (or one
   // processed view) as base64 in slices, for hosts that cap result size.
@@ -1420,7 +1459,7 @@ function makeServer() {
           }
           const revision = documentRevisions.observe(documentId, hash);
           const status = classifyChange(sinceRevision, revision);
-          results.push({ documentId, status, revision, ...(status === "unchanged" ? {} : { snapshot: body() }) });
+          results.push({ documentId, status, revision, ...(latestCard.has(documentId) ? { card: latestCard.get(documentId) } : {}), ...(status === "unchanged" ? {} : { snapshot: body() }) });
         } catch (error) {
           results.push({ documentId, status: "missing", error: String(error?.message || error).slice(0, 200) });
         }

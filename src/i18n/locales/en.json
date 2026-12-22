@@ -389,6 +389,8 @@
   "vs.ack.resending": "No confirmation yet; resending with the same id…",
   "vs.ack.unknown": "Not sure whether this change was saved on the server: {message}",
   "vs.background.note": "The AI is working on the canvas in the background; yours was not reopened.",
+  "vs.superseded.note": "There is a newer card for this canvas.",
+  "vs.superseded.show": "Show",
   "vs.background.show": "Show canvas",
   "vs.caption.annotated": "Marks and edits · AI gold / user blue",
   "vs.caption.check": "AI check image",

@@ -4,6 +4,8 @@ The version in `package.json` is the single source of truth. Earlier milestone d
 
 ## Unreleased
 
+- No pile of canvas cards while drawing: new tool `draw_on_canvas` draws like `present_visual` but opens no card; an older card for the same canvas folds to one line (with a button to show it again) unless it holds something unsent; one call takes up to 40 marks instead of 12 and the widget no longer cuts a canvas off at 60 AI marks; unnamed AI strokes without a note carry no "? AI" tag. Refresh the connector's tools after updating. Not yet checked in a live host.
+
 - Flow steps that draw (a function plot): a node may name a `canvas`, or makes one on its first run and keeps it; a rerun replaces what the step drew, except what the person edited. String lengths on a connected input are now checked when the value arrives, and an optional output may feed a required input (the step fails if the value is absent). Tested in-process with real SymPy; not run on a real host.
 - Flow across modules: a declarative `module/2` capability may return `data` from a template (new optional `data` field, with `outputSchema`), templates get `$concat` to compose text from values, and a numeric range on a connected input is now checked when the value arrives instead of refusing the connection (only ranges that can never meet are refused). Tested in-process with invented modules.
 - Region sets (#116): the assistant is told that the person reviews them in the canvas (when saving one and when opening the image), the collapsed "Region sets" header shows how many are unverified, and `regions` results say how to deal with fragmented or merged regions.

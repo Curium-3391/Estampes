@@ -1,0 +1,61 @@
+// Drawing must not fill the chat with canvas cards: draw_on_canvas opens none, and an older card for a canvas folds itself
+// away when a newer one exists, unless it holds something the person has not sent.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { startStack, noBrowser } from "./helpers/widget-host.js";
+
+const stroke = (id, y, extra = {}) => ({ id, type: "polyline", points: [{ x: 0.2, y }, { x: 0.8, y }], ...extra });
+
+test("draw_on_canvas draws like present_visual but gives a widget nothing", { timeout: 60000 }, async () => {
+  const s = await startStack({ cas: false });
+  try {
+    const first = await s.call("draw_on_canvas", { blank: {}, annotations: Array.from({ length: 40 }, (_, i) => stroke("s" + i, 0.1 + i / 60)) });
+    assert.ok(!first.isError, JSON.stringify(first.content));
+    assert.equal(first._meta?.["estampes/annotations"], undefined);
+    assert.equal(first._meta?.["estampes/card"], undefined);
+    assert.match(first.content[0].text, /No card was opened/);
+    const { imageId } = first.structuredContent;
+    const more = await s.call("draw_on_canvas", { imageId, annotations: [stroke("t", 0.9)] });
+    assert.equal(more.structuredContent.marks.length, 41);
+    const shown = await s.call("present_visual", { imageId });
+    assert.equal(shown._meta["estampes/card"].documentId, imageId);
+    assert.equal(shown._meta["estampes/annotations"].length, 41);
+    // The widget's own calls (a module view running its action) open no card, so they are not numbered.
+    const own = await s.client.callTool({ name: "present_visual", arguments: { imageId }, _meta: { "estampes/widget": true } });
+    assert.equal(own._meta["estampes/card"], undefined);
+    const tools = (await s.client.listTools()).tools;
+    assert.equal(tools.find((t) => t.name === "draw_on_canvas")._meta?.ui, undefined);
+  } finally { await s.close(); }
+});
+
+test("an older card folds when a newer one exists, but not over unsent marks; unnamed strokes have no tag", { skip: noBrowser, timeout: 120000 }, async () => {
+  const s = await startStack({ cas: false });
+  try {
+    const first = await s.call("draw_on_canvas", { blank: {}, annotations: [stroke("a", 0.3), stroke("b", 0.5, { label: "wheel" })] });
+    const { imageId } = first.structuredContent;
+    const busy = await s.open({ imageId });
+    await busy.frame.locator("#surface text").first().waitFor(); // the host result has arrived
+    const box = await busy.frame.locator("#surface").boundingBox();
+    await busy.page.mouse.click(box.x + box.width / 2, box.y + box.height * 0.8);
+    await busy.frame.locator("#fresh-annotations circle").first().waitFor();
+    const old = await s.open({ imageId });
+    await old.frame.locator("#surface").waitFor();
+    await old.frame.locator("#surface text").first().waitFor();
+    assert.deepEqual(await old.frame.locator("#surface text").allTextContents(), ["? wheel"]);
+    // Drawing without a card folds nothing; the open card picks the stroke up.
+    await s.call("draw_on_canvas", { imageId, annotations: [stroke("c", 0.7, { label: "frame" })] });
+    await old.frame.locator("#surface text", { hasText: "frame" }).waitFor();
+    assert.equal(await old.frame.locator(".background-note").count(), 0);
+    const newer = await s.open({ imageId });
+    await newer.frame.locator("#surface").waitFor();
+    await old.frame.locator(".background-note").waitFor({ timeout: 15000 });
+    assert.equal(await old.frame.locator("#surface").isVisible(), false);
+    assert.equal(await newer.frame.locator(".background-note").count(), 0);
+    assert.equal(await busy.frame.locator(".background-note").count(), 0, "an unsent mark keeps the card open");
+    await old.frame.getByRole("button", { name: "展開" }).click();
+    await old.frame.locator("#surface").waitFor();
+    await old.page.waitForTimeout(2500);
+    assert.equal(await old.frame.locator(".background-note").count(), 0, "a card the person reopened stays open");
+    assert.deepEqual([...old.errors, ...newer.errors, ...busy.errors], []);
+  } finally { await s.close(); }
+});
