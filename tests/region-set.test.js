@@ -1,3 +1,4 @@
+import { labelPoints } from "../src/regions/picture.js";
 // #116 A2a: region sets as UVA records of their own.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -102,6 +103,14 @@ test("MCP: detect regions and save them as a set", { timeout: 180000 }, async (t
   const page = (await s.call("get_region_set", { regionSetId: made.regionSetId, limit: 1 })).structuredContent;
   assert.equal(page.items[0].origin, "engine");
   assert.equal(page.provenance.engine, "regions");
+  const drawn = await s.call("get_region_set", { regionSetId: made.regionSetId, limit: 1, picture: true });
+  const picture = drawn.content.find((c) => c.type === "image");
+  assert.ok(picture.data.length <= 100_000);
+  const { data: pixels, info } = await sharp(Buffer.from(picture.data, "base64")).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  // the first square's left edge is outlined in yellow
+  const at = (x, y) => { const i = (Math.round(y * info.height) * info.width + Math.round(x * info.width)) * 3; return [pixels[i], pixels[i + 1], pixels[i + 2]]; };
+  // the picture is black and white, so any coloured pixel across the first square's left edge is the outline
+  assert.ok(Array.from({ length: 41 }, (_, i) => at((8 + i / 10) / 380, 18 / 320)).some(([r, , b]) => r - b > 30), "outline drawn");
   assert.equal((await s.raw("create_region_set", { imageId })).isError, true);
 });
 
@@ -179,4 +188,33 @@ test("MCP: save 1000 regions, page them, keep them across restarts", { timeout: 
   assert.equal((await s.call("get_region_set", { imageId })).structuredContent.sets.length, 2);
   const missing = await s.raw("get_region_set", { regionSetId: "rs:0000000000000000" });
   assert.equal(missing.isError, true);
+});
+
+test("a region's number sits inside that region, not on another number", () => {
+  const square = (a, b) => [[a, a], [b, a], [b, b], [a, b]];
+  const [ring, inner] = labelPoints([{ outline: square(0.1, 0.9), holes: [square(0.3, 0.7)] }, { outline: square(0.4, 0.6) }], 1, () => [0.02, 0.02]);
+  const within = ([x, y], a, b) => x > a && x < b && y > a && y < b;
+  assert.ok(within(ring, 0.1, 0.9) && !within(ring, 0.3, 0.7), String(ring));
+  assert.ok(within(inner, 0.4, 0.6), String(inner));
+  // two regions covering the same place still get two places
+  const [a, b] = labelPoints([{ outline: square(0.1, 0.9) }, { outline: square(0.1, 0.9) }], 1, () => [0.02, 0.02]);
+  assert.ok(Math.abs(a[0] - b[0]) >= 0.04 || Math.abs(a[1] - b[1]) >= 0.04, String([a, b]));
+});
+
+test("a person's verdicts need the current revision, apply once and survive an undo of another change", async () => {
+  const store = createRegionStore({ records: fakeRecords() });
+  const made = await make(store, { regions: [{ outline: square(0.1, 0.1, 0.1) }, { outline: square(0.3, 0.1, 0.1) }] });
+  await store.edit({ id: made.id, expectedRevision: 1, commandId: "e1", operations: [{ op: "update", id: "r1", class: "a" }] });
+  const review = (rev, commandId, verdicts) => store.review({ id: made.id, expectedRevision: rev, commandId, verdicts });
+  await assert.rejects(review(1, "v0", [{ id: "r2", verdict: "confirmed" }]), /revision 2/);
+  await assert.rejects(review(2, "v0", [{ id: "r9", verdict: "confirmed" }]), /no region r9/);
+  const done = await review(2, "v1", [{ id: "r2", verdict: "confirmed" }]);
+  assert.deepEqual([done.record.revision, done.record.regions.map((r) => r.verification)], [3, ["unverified", "confirmed"]]);
+  assert.equal((await review(2, "v1", [{ id: "r2", verdict: "confirmed" }])).status, "already-applied");
+  await assert.rejects(review(3, "v1", [{ id: "r2", verdict: "rejected" }]), /different change/);
+  const undone = await store.undo({ id: made.id, expectedRevision: 3, commandId: "u1" });
+  assert.equal(undone.undid, "e1");
+  assert.equal(undone.record.regions[1].verification, "confirmed");
+  const changed = await store.edit({ id: made.id, expectedRevision: 4, commandId: "e2", operations: [{ op: "update", id: "r2", class: "b" }] });
+  assert.equal(changed.record.regions[1].verification, "unverified");
 });

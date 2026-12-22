@@ -6,7 +6,15 @@ The version in `package.json` is the single source of truth. Earlier milestone d
 
 - Flow steps can pass calculator results on: new `org.estampes.cas` capability `compute` declares an `outputSchema` (`text`, `latex`, `value`, `solutions`, `status`) and `compute_number` promises a number (`value`), so a function can be written once, differentiated and solved by connected steps, and a value can feed another module's input. A step connected to a field its upstream result does not have now fails with that reason. The Flow panel switches to a flow made, edited or run since it last looked. Tested in-process with real SymPy and with the scripted host; not run on a real host.
 
+- Reviewing regions (#116): the widget has a "Region sets" section under an image. Tap a region on the picture, then confirm or reject it. Tested in a simulated host only. Refresh the connector's tools after updating.
+- Seeing a region set (#116): `get_region_set` takes `picture: true` and returns the image with every region outlined and numbered. Nothing is drawn on the canvas.
+- Security: `cross-spawn` (brought in by `@modelcontextprotocol/client`) 7.0.6 → 7.1.2, fixing GHSA-ghv9-86vm-4v8m, GHSA-w3gc-668g-rf8f and GHSA-m6qr-m48x-3xhh. All three affect Windows only.
+
+- Seeing a region set (#116): `get_region_set` takes `picture: true` and returns the image with every region outlined and numbered. Nothing is drawn on the canvas. Confirm / reject are not there yet.
+- Fewer empty cards in chat: `compute_module` runs a module capability like `execute_module` but opens no card (for calculations and intermediate steps). Cards that still have nothing to show (a result with no canvas, a `present: false` run) are now one line. Refresh the connector's tools after updating. Not yet checked in a live host.
+
 - Function plot labels no longer lie on a curve or on each other where there is a clear place along their own curve.
+
 - Function plot labels (#80): a long auto label (a fitted formula) is shortened on the picture, with rounded numbers, "≈" and "…", so it no longer lies across the curve. The stored expression and custom labels are unchanged.
 
 - Saving detected regions (#116, third step): `create_region_set` takes `detect`, which runs the `regions` engine and saves up to 1000 regions without passing outlines through the conversation, and says what was trimmed or left out. Outer outlines only. Tried on synthetic images and public grain micrographs; not on a live host.
