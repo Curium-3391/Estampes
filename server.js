@@ -1185,7 +1185,7 @@ function makeServer() {
         width: z.number().optional(),
         height: z.number().optional(),
         views: z.array(z.object({ label: z.string(), region: RegionSchema, derivedViewId: z.string().optional() })).optional(),
-        annotations: VisualAnnotationsSchema.optional(),
+        annotations: z.array(VisualAnnotationSchema).max(MAX_MODEL_MARKS + 18).optional(), // a scene result: this call's marks plus priorUserAnnotations
         marks: z.array(z.record(z.string(), z.unknown())).optional(),
         layers: z.array(LayerSchema).optional(),
         check: CheckSummarySchema.optional(),

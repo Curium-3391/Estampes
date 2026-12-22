@@ -28,6 +28,17 @@ test("draw_on_canvas draws like present_visual but gives a widget nothing", { ti
   } finally { await s.close(); }
 });
 
+test("a bundled scene returns every mark one call may carry", { timeout: 60000 }, async () => {
+  const s = await startStack({ cas: false });
+  try {
+    const dot = (id, i) => ({ id, type: "point", x: 0.1 + i / 80, y: 0.5 });
+    const r = await s.call("present_visual", { scene: "landscape", annotations: Array.from({ length: 40 }, (_, i) => dot("m" + i, i)),
+      priorUserAnnotations: Array.from({ length: 18 }, (_, i) => ({ ...dot("u" + i, i), author: "user" })) });
+    assert.ok(!r.isError, JSON.stringify(r.content).slice(0, 400));
+    assert.equal(r.structuredContent.annotations.length, 58);
+  } finally { await s.close(); }
+});
+
 test("an older card folds when a newer one exists, but not over unsent marks; unnamed strokes have no tag", { skip: noBrowser, timeout: 120000 }, async () => {
   const s = await startStack({ cas: false });
   try {
