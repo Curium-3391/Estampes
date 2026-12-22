@@ -42,7 +42,7 @@ body.fullscreen #surface{max-height:calc(100vh - 280px)}
 #diag pre{white-space:pre-wrap;word-break:break-all;margin:.2rem 0;user-select:text}
 #status{font-size:.83rem;min-height:1.3rem;overflow-wrap:anywhere}
 #caption{font-size:.82rem;color:GrayText}
-#check-view{margin:0}#check-view img{display:block;max-width:100%;max-height:max(640px,calc(100vh - var(--chrome,280px)));margin:auto;border:1px solid #8886;border-radius:10px}
+#check-view{margin:0}#check-view img[hidden]{display:none}#check-view img{display:block;max-width:100%;max-height:max(640px,calc(100vh - var(--chrome,280px)));margin:auto;border:1px solid #8886;border-radius:10px}
 #check-view figcaption{font-size:.85rem;margin-top:6px}
 #findings{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:6px}
 #findings:empty{display:none}
@@ -327,9 +327,9 @@ __ESTAMPES_I18N__
 __ESTAMPES_USERVOICE__
 // Server errors with a known code are shown as a sentence in the person's
 // language (RFC docs/rfc/i18n Phase 3); any other error keeps the server's text.
-const ERR_CODES=["GRAPH_READ_ONLY","OUTSIDE_AXES","OFF_CURVE","NO_CURVE","LAYER_LOCKED","HISTORY_CONFLICT","STALE_CANVAS","SAVE_FAILED","RECOVERY_REQUIRED","STORAGE_UNAVAILABLE"];
+const ERR_CODES=["GRAPH_READ_ONLY","OUTSIDE_AXES","OFF_CURVE","NO_CURVE","LAYER_LOCKED","HISTORY_CONFLICT","STALE_CANVAS","SAVE_FAILED","RECOVERY_REQUIRED","STORAGE_UNAVAILABLE","RESULT_TOO_LARGE"];
 function toolError(result,fallback){const e=Error(result?.content?.[0]?.text||fallback);const c=result?.structuredContent?.code;if(typeof c==="string")e.code=c;return e;}
-function errText(err){const m=String(err?.message||err);const c=typeof err?.code==="string"?err.code:/\[([A-Z_]+)\]/.exec(m)?.[1];return ERR_CODES.includes(c)?i18nT("vs.err.code."+c):m;}
+function errText(err){const m=String(err?.message||err);const c=typeof err?.code==="string"?err.code:/host result limit/.test(m)?"RESULT_TOO_LARGE":/\[([A-Z_]+)\]/.exec(m)?.[1];return ERR_CODES.includes(c)?i18nT("vs.err.code."+c):m;}
 // ===== HostBridge: the one conversation with the host (MCP Apps / window.openai) =====
 // The widget talks to its host once, however many viewers it shows. Viewers
 // subscribe to events (tool-input, tool-result, globals) and send requests
@@ -1808,11 +1808,11 @@ const drawBase=(href,attrs,parent)=>isSolidBase(href)?node("rect",{x:attrs.x,y:a
 // in slices from load_visual_pixels (app-only). Views can be deferred too.
 const readyWaiters=[];
 const whenReady=()=>ready?Promise.resolve():new Promise(resolve=>readyWaiters.push(resolve));
-async function fetchPixels(id,{setId=null,view=null,object=null}={}){
+async function fetchPixels(id,{setId=null,view=null,object=null,check=false}={}){
  await whenReady();
  let offset=0,mime="image/jpeg";const parts=[];
  for(let i=0;i<200;i++){
-   const result=await request("tools/call",{name:"load_visual_pixels",arguments:{imageId:id,...(setId?{setId}:{}),...(view!=null?{view}:{}),...(object?{object}:{}),offset}});
+   const result=await request("tools/call",{name:"load_visual_pixels",arguments:{imageId:id,...(setId?{setId}:{}),...(view!=null?{view}:{}),...(object?{object}:{}),...(check?{check}:{}),offset}});
    if(result?.isError)throw toolError(result,"tool error");
    const r=result?.structuredContent;
    if(r?.kind!=="estampes.visual_pixels"||r.imageId!==id||r.offset!==offset||typeof r.data!=="string")throw Error("Unexpected response");
@@ -1991,16 +1991,22 @@ let loadingCheck=false;
 async function loadCheck(){
  if(loadingCheck||!imageId||!ready)return;
  loadingCheck=true;
+ const id=imageId,wanted=check,current=()=>imageId===id&&check===wanted;
  try{
-   const result=await request("tools/call",{name:"load_visual_canvas",arguments:{imageId,part:"check"}});
+   const result=await request("tools/call",{name:"load_visual_canvas",arguments:{imageId:id,part:"check"}});
+   if(!current())return;
    if(result?.isError)throw toolError(result,"tool error");
-   checkImage=dataUrl(result?.structuredContent?.check?.image);
+   const image=result?.structuredContent?.check?.image;
+   checkImage=dataUrl(image);
    if(!checkImage)throw Error(t("vs.check.none"));
    render();
- }catch(err){checkCaption.textContent=t("vs.check.loadFailed",{message:errText(err)})}
- finally{loadingCheck=false}
+   // A large one came as a preview: fetch it whole, keeping the preview if that fails.
+   if(image.preview)fetchPixels(id,{check:true}).then(href=>{if(href&&current()){checkImage=href;render()}}).catch(()=>{});
+ }catch(err){if(current())checkCaption.textContent=t("vs.check.loadFailed",{message:errText(err)})}
+ finally{loadingCheck=false;if(!current()&&viewMode==="check")render()}
 }
 function renderCheck(){
+ checkImg.hidden=!check||!checkImage;
  if(!check){checkCaption.textContent=t("vs.check.noMarks");return}
  if(!checkImage){checkImg.removeAttribute("src");checkCaption.textContent=t("vs.check.loading");loadCheck();return}
  checkImg.src=checkImage;

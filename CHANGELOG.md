@@ -4,6 +4,7 @@ The version in `package.json` is the single source of truth. Earlier milestone d
 
 ## Unreleased
 
+- Check image tab: a large verification image no longer fails to load with a broken picture and the 145,000-character message. The widget now gets a preview that fits the host limit and then fetches the full image in slices; other results that exceed the limit are explained in the person's language. Tested with a fake host; not run on a real host.
 - Calibration (#79): from 20 points a thin-plate spline is also tried for uneven bending. A frame keeps the points given with each one's residual, and `trace_to_data` returns a fitted curve as picture points on a corrected frame.
 - Calibrations travel in `.estampes` bundles (#79): an import restores them and keeps a same-named one this server already has. Older versions import the bundle and leave them out without saying so.
 - Calibration on curved pictures (#79): with 12 or more points, `calibrate_frame` corrects a curved screen or lens distortion when that predicts held-out points clearly better. Such a frame is not visible to older versions, which ask for calibration again.
