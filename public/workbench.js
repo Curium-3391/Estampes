@@ -18,13 +18,40 @@ const wbArgs=()=>ws?{workspaceId:ws.id}:{imageId};
 const wbProfileNow=()=>profileFor(window.innerWidth,1000);
 // An answer that comes back after the widget moved to another canvas belongs
 // to the old one: it is refused (code "stale") so no caller applies it.
-async function wbCall(name,args){
- const key=wbKeyNow();
- const result=await request("tools/call",{name,arguments:args});
- if(key!==wbKeyNow())throw Object.assign(Error(t("wb.err.stale")),{code:"stale"});
- const r=result?.structuredContent;
- if(result?.isError||!r)throw Object.assign(Error(r?.message||result?.content?.[0]?.text||t("wb.err.failed")),{code:r?.code});
- return r;
+// A failure on the way to the server (a gateway's 5xx page, the host's own timeout, a dropped connection), not an answer from it.
+const wbTransient=text=>/Error POSTing to endpoint[\s\S]*?(\b(408|429|50[0234]|52\d)\b|"retryable"\s*:\s*true)|"cloudflare_error"\s*:\s*true[\s\S]*?"retryable"\s*:\s*true|bad gateway|service unavailable|gateway time-?out|^Host timeout|failed to fetch|fetch failed|network ?error|ECONNRESET|socket hang up/i.test(text);
+// Waits between the automatic tries of a call that is safe to repeat.
+const wbRetryMs=[1000,3000];
+// Calls that only read are repeated after a transient failure, and so is surface_apply (it carries an idempotency key and the
+// revision it was based on). Anything else may already have been carried out, so it is never sent again by itself: the person decides.
+// A transient failure reaches the caller as a readable message; the host's own text is kept in err.raw.
+async function wbCall(name,args,{read=false}={}){
+ const key=wbKeyNow(),part=name==="execute_module"&&args?.capability==="ui.get";
+ const safe=read||part||name==="surface_get_state"||name==="surface_apply"||(name==="execute_module"&&args?.capability==="models.get");
+ const current=()=>{if(key!==wbKeyNow())throw Object.assign(Error(t("wb.err.stale")),{code:"stale"});};
+ for(let i=0;;i++){
+  let result,raw;
+  try{result=await request("tools/call",{name,arguments:args});}
+  catch(err){raw=String(err?.message||err);if(!wbTransient(raw)){current();throw err;}}
+  current();
+  if(raw===undefined){
+   const r=result?.structuredContent;
+   if(!result?.isError&&r)return r;
+   const text=result?.content?.[0]?.text;
+   // Some hosts hand the gateway's error back as a tool error with no structured answer.
+   if(r||!/^Error POSTing to endpoint/.test(text??"")||!wbTransient(text))throw Object.assign(Error(r?.message||text||t("wb.err.failed")),{code:r?.code});
+   raw=text;
+  }
+  // A view file that timed out is not repeated here: the loader then asks for the parts one at a time (sandboxed-view.js).
+  if(safe&&i<wbRetryMs.length&&!(part&&/^Host timeout/.test(raw))){await new Promise(done=>setTimeout(done,wbRetryMs[i]));current();continue;}
+  throw Object.assign(Error(t(safe?"wb.net.unreachable":"wb.net.unsure")),{transient:true,raw:raw.slice(0,4000)});
+ }
+}
+// A transient failure in a panel: one sentence, a button, and the host's own text folded away.
+function wbFail(err,onRetry,label){
+ return h("div",{class:"wb-fail",role:"alert"},h("span",{},err.message),
+  h("button",{class:"wb-mini wb-retry",type:"button",onclick:onRetry},label??t("wb.net.retry")),
+  h("details",{},h("summary",{},t("wb.net.details")),h("pre",{},err.raw)));
 }
 function wbSync(){
  if(!ready)return;const key=wbKeyNow();
@@ -35,10 +62,11 @@ function wbSync(){
 let wbResizeTimer=0;
 window.addEventListener("resize",()=>{clearTimeout(wbResizeTimer);wbResizeTimer=setTimeout(()=>{
  if(!wb.surface)return;const next=wbProfileNow();if(next===wb.profile)return;wb.profile=next;renderWB();},150);});
+// True when the surface was read, for a caller that must not go on with what it already had.
 async function wbLoad(){
  const key=wb.key;
- try{const r=await wbCall("surface_get_state",wbArgs());if(key===wb.key)setSurface(r);}
- catch(err){if(key!==wb.key)return;wbEl.hidden=false;wbBar.replaceChildren(h("span",{class:"wb-note"},t("wb.err.unavailable",{message:String(err.message||err)})));}
+ try{const r=await wbCall("surface_get_state",wbArgs());if(key===wb.key){setSurface(r);return true;}}
+ catch(err){if(key!==wb.key)return;wbEl.hidden=false;wbBar.replaceChildren(err.transient?wbFail(err,()=>{wbBar.replaceChildren();wbLoad();}):h("span",{class:"wb-note"},t("wb.err.unavailable",{message:String(err.message||err)})));}
 }
 function setSurface(r){
  if(r.kind!=="estampes.surface")return;
