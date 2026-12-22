@@ -135,6 +135,24 @@ for (const profile of [
   } finally { await stack.close(); }
 });
 
+test("add a picture from the device as a layer of the open canvas, without typing an imageId (#67)", { skip: noBrowser, timeout: 90000 }, async () => {
+  const stack = await startStack({ cas: false });
+  try {
+    const initial = await stack.call("present_visual", { upload: true });
+    const ui = await stack.open({ result: async () => initial, quietPoll: true });
+    await ui.page.waitForFunction(() => window.hostLog.includes("ui/notifications/initialized"));
+    await ui.frame.locator("#upload-file").setInputFiles({ name: "base.jpg", mimeType: "image/jpeg", buffer: await noisyJpeg(800, 600) });
+    await ui.frame.locator("#status").filter({ hasText: "已上傳" }).waitFor({ timeout: 60000 });
+    const button = ui.frame.locator('[data-act="layer-from-device"]');
+    await button.waitFor({ state: "attached", timeout: 30000 });
+    await ui.frame.locator("#layer-upload-file").setInputFiles({ name: "extra.jpg", mimeType: "image/jpeg", buffer: await noisyJpeg(640, 480) });
+    await ui.frame.locator("#status").filter({ hasText: "圖片已加為新圖層" }).waitFor({ timeout: 60000 });
+    await ui.frame.locator('[data-act="layer-from-device"]').waitFor({ state: "attached" });
+    assert.equal(await ui.frame.locator("#unified-layers image").count() >= 2, true, "the base and the added picture are both drawn");
+    assert.deepEqual(ui.errors, []);
+  } finally { await stack.close(); }
+});
+
 test("upload slices shrink only for explicit payload limits and stop at the floor", { skip: noBrowser, timeout: 90000 }, async () => {
   const stack = await startStack({ cas: false });
   try {
