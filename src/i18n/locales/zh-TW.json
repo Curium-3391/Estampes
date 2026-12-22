@@ -490,6 +490,7 @@
   "vs.export-marks.title": "每個圖層各自一組，可在繪圖軟體裡開關；之後上傳回對話可還原標記與圖層",
   "vs.export.marksHint": "SVG 是你和 AI 目前所有標記（分兩個圖層）；之後把它和圖片一起上傳回對話，就能還原標記。",
   "vs.finding.noNote": "無待審說明",
+  "vs.finding.openToReview": "點開確認 ▸",
   "vs.finding.title": "點一下定位並高亮，再點展開詳情",
   "vs.findings.aria-label": "AI 對各標記的說明",
   "vs.focus-choice.aria-label": "放大哪個標註",

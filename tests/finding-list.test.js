@@ -52,12 +52,14 @@ try{
  findingsEl.querySelector("[data-act=evidence]").click();await tick();
  check(findingsEl.querySelectorAll(".finding-row").length===22,"22 compact rows");
  check([...findingsEl.querySelectorAll(".finding-row")].every(r=>r.getBoundingClientRect().height<50),"each row stays compact");
+ check(findingRowFor("trace-0").querySelector(".open-hint")?.textContent.includes("確認 ▸"),"a collapsed row waiting for review says how to reach the buttons (#239)");
  findingRowFor("trace-0").click();
  check(selected==="trace-0"&&viewMode==="annotated"&&cam,"row selects and locates line");
  check(outlineEl.querySelector("path"),"selected ink is highlighted");
  check(!findingsEl.querySelector(".finding-detail"),"first click only locates");
  findingRowFor("trace-0").click();
  check(findingsEl.querySelectorAll(".finding-detail").length===1,"second click opens one detail");
+ check(!findingRowFor("trace-0").querySelector(".open-hint"),"the hint goes once the card is open");
  const reason=findingsEl.querySelector("input.reason");reason.value="線路在此中斷";reason.dispatchEvent(new Event("input",{bubbles:true}));
  reason.focus();reason.setSelectionRange(2,4);render();
  check(findingsEl.querySelector("input.reason").value==="線路在此中斷","draft survives redraw");

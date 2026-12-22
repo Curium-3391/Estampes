@@ -50,7 +50,7 @@ body.fullscreen #surface{max-height:calc(100vh - 280px)}
 #findings summary{cursor:pointer;padding:8px 10px;font-weight:600;overflow-wrap:anywhere}
 #findings .finding-list{list-style:none;margin:0;padding:0 6px 6px}
 #findings .finding-item{border-top:1px solid #8883}
-#findings .finding-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px;width:100%;border:0;border-radius:5px;background:transparent;color:inherit;text-align:left;min-height:34px}
+#findings .finding-row{display:grid;grid-template-columns:minmax(0,1fr);grid-auto-flow:column;grid-auto-columns:auto;align-items:center;gap:8px;width:100%;border:0;border-radius:5px;background:transparent;color:inherit;text-align:left;min-height:34px}
 #findings .finding-row .who{overflow:hidden;text-overflow:ellipsis;min-width:0}
 #findings .finding-row[aria-current=true]{background:#356BD61A;box-shadow:inset 3px 0 #356BD6}
 #findings .finding-row:focus-visible,#findings summary:focus-visible{outline:2px solid #356BD6;outline-offset:-2px}
@@ -1076,6 +1076,8 @@ function renderFindings(){
      row.append(el("span",{className:"who",style:"color:"+(item.author==="AI"?"#C98A2E":"#3C7FE0"),textContent:m.label||m.id||(item.author==="AI"?"AI":"YOU")}),
        el("span",{className:"badge",textContent:CONFIDENCE_TEXT[m.confidence]||t("vs.confidence.none")}),
        el("span",{className:"badge"+(m.note&&stateOf(m)==="unverified"?" ask":""),textContent:m.note?(STATE_ZH[stateOf(m)]||t("vs.claimState.pending")):t("vs.finding.noNote")}));
+     // #239: a claim waiting for review says that its buttons are behind the row.
+     if(!expanded&&m.note&&m.id&&["unverified","stale-confirmation"].includes(stateOf(m)))row.append(el("span",{className:"badge ask open-hint",textContent:t("vs.finding.openToReview")}));
      li.append(row);
      if(expanded){
        const detail=el("div",{className:"finding-detail"});

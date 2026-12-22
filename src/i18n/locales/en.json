@@ -490,6 +490,7 @@
   "vs.export-marks.title": "One group per layer, which you can toggle in a drawing app; upload it back to the conversation later to restore the marks and layers",
   "vs.export.marksHint": "The SVG holds all current marks from you and the AI (in two layers); upload it back to the conversation with the image to restore the marks.",
   "vs.finding.noNote": "No note to review",
+  "vs.finding.openToReview": "Review ▸",
   "vs.finding.title": "Click to locate and highlight; click again for details",
   "vs.findings.aria-label": "The AI's notes on each mark",
   "vs.focus-choice.aria-label": "Which mark to zoom in on",
