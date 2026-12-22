@@ -542,7 +542,6 @@ const fromServer=m=>frames?toView(viewLayer({...m,side:sideKey(m.side)})):m;
 // item in front on screen, and rawId is what the server knows.
 // The mark limit counts each author by itself: a long AI drawing must not push
 // the person's marks off the canvas.
-const MARK_CAP=400;
 function capByAuthor(list){
  let ai=0,mine=0;
  return list.filter(m=>(m.author==="user"?++mine:++ai)<=MARK_CAP);
@@ -645,10 +644,12 @@ let layers=[],hiddenLayers=new Set(),renamingLayer=null;
 // A mark fixed to the axes whose place is outside the axes range is kept but not drawn (listed in #anchor-notice).
 const outside=m=>m?.anchorStatus==="outside";
 const shown=m=>m?.anchorStatus!=="outside"&&(!m.layer||(!hiddenLayers.has(m.layer)&&layerOf(m.layer)?.visible!==false));
+// The mark limit of each author; every mark may sit on its own layer.
+const MARK_CAP=400;
 const LAYER_ID=/^(R|W\d{1,2}_)?L\d{1,6}$/;
 const cleanLayers=list=>(Array.isArray(list)?list:[]).filter(l=>LAYER_ID.test(l?.id)&&(l.author==="user"||l.author==="assistant"))
  .map(l=>({id:l.id,author:l.author,name:String(l.name??l.id).slice(0,40),...(typeof l.nameKey==="string"&&l.nameParams&&typeof l.nameParams==="object"?{nameKey:l.nameKey,nameParams:l.nameParams}:{}),...(l.visible===false?{visible:false}:{}),...(l.locked===true?{locked:true}:{}),
-   ...(typeof l.opacity==="number"&&l.opacity>=0&&l.opacity<1?{opacity:l.opacity}:{})})).slice(0,60);
+   ...(typeof l.opacity==="number"&&l.opacity>=0&&l.opacity<1?{opacity:l.opacity}:{})})).slice(0,2*MARK_CAP);
 const layerOf=id=>layers.find(l=>l.id===id);
 const isLocked=m=>!!m?.layer&&layerOf(m.layer)?.locked===true;
 // Paired view: on screen the right image's layers are "R"+id; workspace
@@ -946,8 +947,7 @@ function renderMarks(layer,items,color,author,{keep=false}={}){
    const uncertain=author==="AI" && a.grounding!=="scene-anchor" && a.status!=="inspected";
    const label=String((a.status==="inspected"?"✓ ":uncertain?"? ":"")+(a.label||author)).slice(0,64);
    const lx=a.type==="polyline"?px(a.points[0].x):x,ly=a.type==="polyline"?py(a.points[0].y):y;
-   // A drawing, not a finding: an unnamed AI stroke (or any unnamed AI mark on a Graph, which has no photo) with no note has nothing to read or confirm.
-   if(author==="AI"&&!a.label&&!a.note&&(a.type==="polyline"||imageId?.startsWith("gph:")))continue;
+   if(author==="AI"&&tagless(a))continue;
    const labelNode=node("text",{x:clamp(lx+9*lk,5*lk,VW-100*lk),y:clamp(ly-12*lk,14*lk,VH-14*lk),fill:color,"font-size":15*lk,"font-weight":700,stroke:"#17212A","stroke-width":.8*lk,"paint-order":"stroke"},layer);
    labelNode.textContent=label;
  }
@@ -2233,7 +2233,12 @@ function pickMark(p){
 // The drawn label (renderMarks) is part of a mark too: tapping the words
 // "A" or "SYNC TEST" selects their mark so its text can be edited (#82).
 // Inside the label counts as near, but ink right under the finger still wins.
+// A drawing, not a finding: an unnamed AI stroke (or any unnamed AI mark on a
+// Graph, which has no photo) with no note has nothing to read or confirm.
+const tagless=m=>!m.label&&!m.note&&(m.type==="polyline"||!!imageId?.startsWith("gph:"));
 function labelDistance(m,p,tol){
+ // No tag is drawn there, so there is nothing to hit.
+ if(tagless(m)&&assistantMarks.includes(m))return Infinity;
  const lk=U(),text=String(m.label||"AI").slice(0,64)+"  ";
  const lx=m.type==="polyline"?px(m.points[0].x):px(m.x),ly=m.type==="polyline"?py(m.points[0].y):py(m.y);
  const x1=clamp(lx+9*lk,5*lk,VW-100*lk),y2=clamp(ly-12*lk,14*lk,VH-14*lk)+4*lk,y1=y2-19*lk;

@@ -105,3 +105,25 @@ test("a poll keeps the person's mark beside 400 AI marks and picks up a new veri
     assert.deepEqual(ui.errors, []);
   } finally { await s.close(); }
 });
+
+test("a stroke without a tag cannot be picked where the tag would be, and late layers stay hidden", { skip: noBrowser, timeout: 180000 }, async () => {
+  const s = await startStack({ cas: false });
+  try {
+    const { imageId } = (await s.call("draw_on_canvas", { blank: { kind: "image" }, annotations: [stroke("plain", 0.5)] })).structuredContent;
+    for (let i = 1; i <= 64; i++) await s.call("draw_on_canvas", { imageId, layer: "l" + i, annotations: [{ id: "d" + i, type: "point", x: i / 66, y: 0.9, label: "d" + i }] });
+    const { layers, revision } = (await s.client.callTool({ name: "get_visual_layers", arguments: { imageId } })).structuredContent;
+    const hidden = await s.client.callTool({ name: "edit_visual_layers", arguments: { imageId, expectedRevision: revision, layers: [{ id: layers.at(-1).id, visible: false }] } });
+    assert.ok(!hidden.isError, JSON.stringify(hidden.content));
+    const ui = await s.open({ imageId });
+    await ui.frame.locator("#surface text", { hasText: /^\? d63$/ }).waitFor({ state: "attached" });
+    assert.equal(await ui.frame.locator("#surface text", { hasText: /^\? d64$/ }).count(), 0);
+    await ui.frame.locator('[data-mode="select"]').click();
+    const box = await ui.frame.locator("#surface").boundingBox();
+    await ui.page.mouse.click(box.x + box.width * 0.22, box.y + box.height * 0.47);
+    await ui.page.waitForTimeout(300);
+    assert.equal(await ui.frame.locator("#selection-outline [data-handle]").count(), 0);
+    await ui.page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.5);
+    await ui.frame.locator("#selection-outline [data-handle]").first().waitFor({ state: "attached" });
+    assert.deepEqual(ui.errors, []);
+  } finally { await s.close(); }
+});
