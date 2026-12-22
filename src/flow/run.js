@@ -21,14 +21,16 @@ const lastGood = (kept) => (kept?.data !== undefined ? { data: kept.data, revisi
 
 // What a node would be computed from now, or the reason it cannot be computed yet.
 function inputsOf(flow, node, results) {
-  const inputs = { ...(node.params ?? {}) };
+  const inputs = { ...(node.params ?? {}) }, missing = [];
   for (const e of flow.edges) {
     if (e.to.node !== node.id) continue;
     const up = results[e.from.node];
     if (!up || up.status !== "fresh") return { blockedBy: e.from.node };
-    inputs[e.to.port] = up.data[e.from.port];
+    // An optional output the upstream result does not have: the input stays unset, and the run says so instead of silently using a default.
+    if (up.data[e.from.port] === undefined) missing.push(e.from.node + "." + e.from.port);
+    else inputs[e.to.port] = up.data[e.from.port];
   }
-  return { inputs };
+  return { inputs, missing };
 }
 const hashOf = (registry, node, inputs) => sha({ module: node.module, version: registry.get(node.module)?.manifest.version ?? null, capability: node.capability, inputs });
 
@@ -47,7 +49,7 @@ export function plan(flow, registry, state = emptyState()) {
       view[id] = { status: "stale" }; continue;
     }
     const kept = state.nodes[id];
-    const same = holds(kept, hashOf(registry, node, got.inputs));
+    const same = !got.missing.length && holds(kept, hashOf(registry, node, got.inputs));
     out[id] = { status: same ? "fresh" : "stale" };
     view[id] = same ? kept : { status: "stale" };
   }
@@ -67,6 +69,10 @@ export async function runFlow({ flow, router, registry, state = emptyState(), si
     const node = flow.nodes.find((n) => n.id === id), got = inputsOf(flow, node, next.nodes);
     if (got.blockedBy) { next.nodes[id] = { status: "blocked", by: got.blockedBy, ...lastGood(next.nodes[id]) }; report.blocked.push(id); continue; }
     const inputsHash = hashOf(registry, node, got.inputs), kept = next.nodes[id];
+    if (got.missing.length) {
+      next.nodes[id] = { status: "error", code: "missing-input", message: "the result it is connected to has no " + got.missing.join(", "), ...lastGood(kept) };
+      report.failed.push(id); continue;
+    }
     if (holds(kept, inputsHash)) { next.nodes[id] = { status: "fresh", ...lastGood(kept) }; report.reused.push(id); continue; }
     try {
       const run = await router.execute({ module: node.module, capability: node.capability, params: got.inputs });

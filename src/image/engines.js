@@ -83,10 +83,17 @@ async function seededLabels(img, seeds, params) {
   if (params.boundaries !== "light") level = level.map((v) => 255 - v);
   const markers = new Int32Array(width * height);
   seeds.forEach((s, i) => {
-    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
-      const x = s.x + dx, y = s.y + dy;
-      if (x >= 0 && y >= 0 && x < width && y < height && dx * dx + dy * dy <= 4 && (!markers[y * width + x] || (!dx && !dy))) markers[y * width + x] = i + 1;
+    // A small disc around the seed, grown from it so that it never jumps a gap to another object.
+    const disc = [s.y * width + s.x], seen = new Set(disc);
+    for (let k = 0; k < disc.length; k++) {
+      const p = disc[k], x = p % width, y = (p - x) / width;
+      for (const [nx, ny] of [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]]) {
+        const q = ny * width + nx;
+        if (nx < 0 || ny < 0 || nx >= width || ny >= height || seen.has(q) || (nx - s.x) ** 2 + (ny - s.y) ** 2 > 4 || (within && !within[q])) continue;
+        seen.add(q); disc.push(q);
+      }
     }
+    for (const p of disc) if (!markers[p] || p === disc[0]) markers[p] = i + 1;
   });
   seeds.forEach((s, i) => {
     const p = s.y * width + s.x;
@@ -106,16 +113,20 @@ function smooth3(src, width, height) {
   return out;
 }
 
-// The distance to the nearest other region or frame, at its largest, per label.
+// The inscribed radius of each label, measured as for unseeded regions: the distance to the nearest pixel outside it.
 function inscribedRadii(labels, width, height, count) {
-  const inner = new Uint8Array(labels.length);
+  const boxes = Array.from({ length: count }, () => [width, height, -1, -1]);
   for (let i = 0; i < labels.length; i++) {
-    const l = labels[i], x = i % width;
-    if (l && (x === 0 || labels[i - 1] === l) && (x === width - 1 || labels[i + 1] === l) && (i < width || labels[i - width] === l) && (i >= labels.length - width || labels[i + width] === l)) inner[i] = 1;
+    if (!labels[i]) continue;
+    const x = i % width, y = (i - x) / width, b = boxes[labels[i] - 1];
+    b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], y); b[2] = Math.max(b[2], x); b[3] = Math.max(b[3], y);
   }
-  const d2 = squaredDistanceTransform(inner, width, height, { borderIsBackground: true }), peak = new Array(count).fill(0);
-  for (let i = 0; i < labels.length; i++) if (labels[i]) peak[labels[i] - 1] = Math.max(peak[labels[i] - 1], Math.sqrt(d2[i]));
-  return peak;
+  return boxes.map(([x0, y0, x1, y1], l) => {
+    if (x1 < 0) return 0;
+    const w = x1 - x0 + 1, h = y1 - y0 + 1, mask = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) mask[y * w + x] = labels[(y + y0) * width + x + x0] === l + 1 ? 1 : 0;
+    return Math.sqrt(squaredDistanceTransform(mask, w, h, { borderIsBackground: true }).reduce((m, v) => Math.max(m, v), 0));
+  });
 }
 
 // A known length per analysis pixel, when calibrate_scale set one for this

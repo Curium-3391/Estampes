@@ -290,3 +290,12 @@ test("regions with seeds gives one region per seed, meeting on the boundary line
   assert.equal((await runEngine(dots, "regions", { seeds: [[0.75, 1 / 3]] })).status, "failed", "one seed without a background would take everything");
   await assert.rejects(runEngine(dots, "components", { seeds }), /regions engine only/);
 });
+
+test("a seed does not spill into an object one pixel away, and radii are measured as without seeds", async () => {
+  const two = await png(`<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20" shape-rendering="crispEdges"><rect width="40" height="20" fill="#fff"/><rect x="10" y="5" width="5" height="5" fill="#000"/><rect x="16" y="5" width="9" height="6" fill="#000"/></svg>`);
+  const entry = await registerImage(two, { source: "url" });
+  const [one] = (await runEngine(entry, "regions", { seeds: [[14.5 / 40, 7.5 / 20]], params: { within: "foreground" } })).detections;
+  assert.equal(one.attributes.areaPx, 25);
+  const plain = (await runEngine(entry, "regions", { params: { minArea: 1 } })).detections.find((d) => d.attributes.areaPx === 25);
+  assert.equal(one.attributes.inscribedRadiusPx, plain.attributes.inscribedRadiusPx);
+});
