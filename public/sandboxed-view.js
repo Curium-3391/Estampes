@@ -308,7 +308,7 @@ function svFlushReport(id){
   if(JSON.stringify(params).length>SV.paramBytes*2){svDrop(s,"size");return;}
   let wrote=false;
   try{await wbCall("execute_module",{module:p.module,capability:rp.action,params});wrote=true;svClearFail(id,"write");}
-  catch(err){if(err.code!=="stale"&&live()){if(err.transient)svFail(id,"write",err,()=>svResend(id,data,basis));else svError(id,err);}}
+  catch(err){if(err.code!=="stale"&&live()){if(err.transient)svFail(id,"write",err,()=>svResend(id,data,basis,err));else svError(id,err);}}
   // Only this write moves a waiting report on. It was checked against basis.revision, so if the instance is now exactly the next revision nothing else has written since;
   // a later or different revision means somebody else did, and the waiting report stays on its old revision and is refused as stale. Actions do not move reports on.
   if(wrote&&live()&&s.report){
@@ -327,12 +327,15 @@ function svFlushReport(id){
 }
 // The person asked to retry a report that may or may not have been stored. It is sent again only if the stored data is still what it
 // was based on (the action then checks the revision too); otherwise the frame is given what is stored and nothing is overwritten.
-async function svResend(id,data,basis){
+async function svResend(id,data,basis,failure){
  const s=sv.get(id),p=svPanel(id);if(!s||!p)return;
  if(s.report)return;// a newer report is waiting and will be written in its turn
- const gen=s.gen;let now;
- try{if(!basis)await wbLoad();now=await svRead(p,wb.moduleViews?.[id]);}
- catch(err){if(s.gen===gen&&err.transient)svFail(id,"write",err,()=>svResend(id,data,basis));return;}
+ const gen=s.gen,again=err=>{if(s.gen===gen)svFail(id,"write",err,()=>svResend(id,data,basis,failure));};let now;
+ try{
+  // With no instance yet, only a fresh read of the bindings can say whether the first write made one. Without it nothing is sent.
+  if(!basis&&!(await wbLoad()))return again(failure);
+  now=await svRead(p,wb.moduleViews?.[id]);
+ }catch(err){if(err.transient)again(err);return;}
  if(s.gen!==gen||s.report)return;
  if(basis?now?.id===basis.id&&now.revision===basis.revision:!now){s.report={data,basis};svFlushReport(id);}
  else{await svSync(id);svSay(id,t("wb.net.changed"),"");}

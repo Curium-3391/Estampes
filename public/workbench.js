@@ -62,9 +62,10 @@ function wbSync(){
 let wbResizeTimer=0;
 window.addEventListener("resize",()=>{clearTimeout(wbResizeTimer);wbResizeTimer=setTimeout(()=>{
  if(!wb.surface)return;const next=wbProfileNow();if(next===wb.profile)return;wb.profile=next;renderWB();},150);});
+// True when the surface was read, for a caller that must not go on with what it already had.
 async function wbLoad(){
  const key=wb.key;
- try{const r=await wbCall("surface_get_state",wbArgs());if(key===wb.key)setSurface(r);}
+ try{const r=await wbCall("surface_get_state",wbArgs());if(key===wb.key){setSurface(r);return true;}}
  catch(err){if(key!==wb.key)return;wbEl.hidden=false;wbBar.replaceChildren(err.transient?wbFail(err,()=>{wbBar.replaceChildren();wbLoad();}):h("span",{class:"wb-note"},t("wb.err.unavailable",{message:String(err.message||err)})));}
 }
 function setSurface(r){

@@ -575,3 +575,32 @@ test("a save that meets a 502 is never sent again by itself, and retry does not 
     } finally { await s.close(); }
   }
 });
+
+test("retrying the first save of an empty view sends nothing while it cannot be checked whether that save made the instance", { skip: noBrowser, timeout: 180000 }, async () => {
+  const s = await startStack({ cas: false });
+  try {
+    const sc = script({ empty: true, interval: 500 }), down = { capability: "save", n: 0, lost: true }, gate = { down: false };
+    const failing = flaky(sc, down);
+    const ui = await openIt(s, sc, { intercept: async (params, call) => {
+      if (gate.down && params.name === "surface_get_state") throw new Error(BAD_GATEWAY);
+      return failing(params, call);
+    } });
+    await ui.frame.locator("iframe.sv-frame").waitFor({ timeout: 30000 });
+    const f = inner(ui);
+    await f.waitForFunction(() => window.__init, null, { timeout: 15000 });
+    down.n = 1; gate.down = true; // the answer is lost and the surface cannot be read either
+    await f.evaluate(() => estampes.report({ text: "A" }));
+    const box = ui.frame.locator(".sv-fail .wb-fail");
+    await box.waitFor({ timeout: 30000 });
+    const saves = () => sc.calls.filter(([c]) => c === "save").length;
+    await box.locator(".wb-retry").click();
+    await ui.page.waitForTimeout(8000);
+    assert.equal(saves(), 1, "not sent again while unverified");
+    assert.equal(await box.count(), 1);
+    gate.down = false;
+    await box.locator(".wb-retry").click();
+    await ui.page.waitForTimeout(3000);
+    assert.equal(saves(), 1, "the instance is found, so nothing is sent");
+    assert.equal(sc.inst.revision, 1);
+  } finally { await s.close(); }
+});
