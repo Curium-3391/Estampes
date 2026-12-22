@@ -175,8 +175,7 @@ async function compute1(p) {
   // The one expression there is to pass on, if any. None for an undefined result (zoo and nan would read back as variables), and none for a solve
   // that answers with a set ("Reals" likewise) or with several or no solutions.
   const one = r.status === "undefined" ? null : p.operation === "solve" ? (solutions?.length === 1 ? r.items[0] : null) : r.exact;
-  // A truth value (x = x evaluates to True) is not an expression either.
-  const plain = one?.plain === "True" || one?.plain === "False" ? undefined : one?.plain;
+  const plain = one?.plain;
   const readable = async (text) => {
     if (typeof text !== "string" || !text || text.length > 4096) return false;
     // Parsing alone is not enough: an unknown function name (ceiling(x)) parses but the next step could not work with it.

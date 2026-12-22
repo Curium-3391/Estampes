@@ -82,6 +82,4 @@ test("one solution is a number too, and a result the next step could not read is
   const odd = await run({ schema: FLOW_SCHEMA, nodes: [node("u", { operation: "evaluate", text: "0^(-1)" }), node("s", { operation: "solve", text: "x-2" })], edges: [] });
   assert.deepEqual(Object.keys(odd.state.nodes.u.data), ["status"], "nothing to pass on from an undefined result");
   assert.equal(odd.state.nodes.s.data.latex, "2");
-  const truth = await run({ schema: FLOW_SCHEMA, nodes: [node("t", { operation: "evaluate", text: "1=1" })], edges: [] });
-  assert.equal(truth.state.nodes.t.data.text, undefined, "a truth value is not an expression");
 });

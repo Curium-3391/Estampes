@@ -69,7 +69,7 @@
     },
     {
       "path": "src/builtin-modules/cas/index.js",
-      "sha256": "72bb2672779742fecb1aac05a05bacf8d0dfa6f8fb75a9754885d8e4b5d1fd97"
+      "sha256": "2600102b689a9d5f70ae479f38f164319b1295729241ee14b51e51bf9e5a150c"
     },
     {
       "path": "src/builtin-modules/graph/index.js",
