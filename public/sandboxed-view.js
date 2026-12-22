@@ -156,6 +156,16 @@ async function svLoadFiles(p,def,onProgress){
 const svMime={png:"image/png",jpg:"image/jpeg",jpeg:"image/jpeg",webp:"image/webp",gif:"image/gif",svg:"image/svg+xml",woff2:"font/woff2"};
 const svEsc=(txt,tag)=>txt.replace(new RegExp("</("+tag+")","gi"),"<\\/$1");
 function svB64(bytes){let s="";for(let i=0;i<bytes.length;i+=8192)s+=String.fromCharCode.apply(null,bytes.subarray(i,i+8192));return btoa(s);}
+// Removes the top-level data: @font-face rules from a stylesheet and collects them. Comments and strings are skipped, so braces inside them do not count.
+function svTakeDataFonts(css,out){
+ const skip=/\/\*[\s\S]*?(?:\*\/|$)|"(?:\\[\s\S]|[^"\\\n])*"?|'(?:\\[\s\S]|[^'\\\n])*'?|\\[\s\S]|@font-face\s*\{[^{}]*\}|[{}]/gi;
+ let depth=0;
+ return css.replace(skip,m=>{
+  if(m==="{")depth++;else if(m==="}")depth=Math.max(0,depth-1);
+  else if(m[0]==="@"&&depth===0&&/url\(\s*["']?data:[^;,"')]*;base64,/i.test(m)){out.push(m);return "";}
+  return m;
+ });
+}
 // Line endings are normalized to LF first, as the HTML parser will do when the frame reads its srcdoc, so the CSP hash covers the text that runs.
 // Builds the frame document: the entry page with its named scripts, styles and images inlined, the host's CSP first, then the shims and the bridge.
 async function svBuild(def,files){
@@ -178,7 +188,8 @@ async function svBuild(def,files){
  // #306: a data: font rule is taken out of the stylesheet before the frame parses it (a host whose CSP blocks font-src data: would report the
  // blocked URL otherwise) and handed to the font shim as text, which builds the FontFace from its bytes.
  const dataFonts=[];
- for(const el of doc.querySelectorAll("style"))el.textContent=el.textContent.replace(/@font-face\s*\{[^{}]*\}/gi,m=>{if(/url\(\s*["']?data:[^;,"')]*;base64,/i.test(m)){dataFonts.push(m);return "";}return m;});
+ // Only top-level rules: one inside @media or @supports stays where it is, so its condition still decides whether it applies.
+ for(const el of doc.querySelectorAll("style"))if(!el.hasAttribute("media"))el.textContent=svTakeDataFonts(el.textContent,dataFonts);
  for(const el of [...doc.querySelectorAll("img[src]")]){
   const path=resolve(el.getAttribute("src")),bytes=path&&files.get(path),ext=(path||"").split(".").pop();
   if(bytes&&svMime[ext])el.setAttribute("src","data:"+svMime[ext]+";base64,"+svB64(bytes));else el.removeAttribute("src");
