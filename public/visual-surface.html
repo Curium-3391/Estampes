@@ -64,7 +64,7 @@ body.fullscreen #surface{max-height:calc(100vh - 280px)}
 #findings .badge{font-size:.72rem;padding:1px 6px;border-radius:6px;border:1px solid #8887;white-space:nowrap;color:GrayText}
 #findings .note{overflow-wrap:anywhere}
 #layers{display:grid;gap:4px;margin:8px 0 0;font-size:.84rem}
-#objects{display:grid;gap:6px;margin:8px 0 0;font-size:.84rem}#objects[hidden]{display:none}
+#objects{display:grid;gap:6px;margin:8px 0 0;font-size:.84rem}#objects[hidden]{display:none}#regions[hidden]{display:none}#regions-body{display:grid;gap:6px}#regions-body img{max-width:100%;cursor:crosshair}#regions-body .row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 #objects .obj{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:6px 8px;border:1px solid #8885;border-radius:9px}
 #objects .obj input{font:inherit;padding:4px 6px;border-radius:6px;border:1px solid #8887;background:Canvas;color:CanvasText;min-width:0}
 #objects .obj input.expr{flex:1 1 10em}#objects .obj input.num{width:5.5em}#objects .kind{color:GrayText;font-size:.78rem}
@@ -283,6 +283,7 @@ body.estampes-background,body.data-only{padding:4px}body.estampes-background mai
 <div id="selection" hidden role="group" data-i18n-aria-label="vs.selection.aria-label"></div><div id="anchor-notice" hidden role="status"></div>
 <div id="layers" hidden role="group" data-i18n-aria-label="vs.layers.aria-label"></div>
 <div id="objects" hidden role="group" data-i18n-aria-label="vs.objects.aria-label"></div>
+<details id="regions" hidden><summary data-i18n="vs.regions.summary"></summary><div id="regions-body"></div></details>
 <ol id="links" data-i18n-aria-label="vs.links.aria-label"></ol>
 <ol id="findings" data-i18n-aria-label="vs.findings.aria-label"></ol>
 <ol id="gestures" data-i18n-aria-label="vs.gestures.aria-label"></ol>
@@ -1311,6 +1312,70 @@ async function loadDerived(){
  finally{derivedLoading=false;if(id===imageId&&derivedKey(derivedList)!==before&&!objectsEdited)renderObjectsPanel();}
 }
 {const tick=setInterval(()=>{if(!disposed&&(derivedList.length||derivedRetry)&&!derivedBusy&&!document.hidden&&ready&&imageId&&derivedFor===imageId)loadDerived();},5000);disposers.push(()=>clearInterval(tick));}
+// ===== Region sets (#116 A2c) =====
+// Sets live on the server and are not canvas marks. They are read only while this section is open, and a verdict given here is the
+// person's: the server offers that tool to the widget alone.
+const regionsBox=scope.querySelector("#regions"),regionsBody=scope.querySelector("#regions-body");
+let regionView=null,regionPicture="",regionFor=null,regionBusy=false,regionNote="",regionSeq=0;
+function renderRegions(){
+ const usable=!!(ready&&imageId&&!pair&&!ws&&/^img:/.test(imageId));
+ regionsBox.hidden=!usable;
+ if(regionFor!==imageId){regionFor=imageId;regionView=null;regionPicture="";regionNote="";regionSeq++;regionBusy=false;regionsBox.open=false;regionsBody.replaceChildren();}
+}
+async function showRegions(args={}){
+ if(!ready||!imageId||regionBusy)return;
+ const id=imageId,seq=++regionSeq;regionBusy=true;drawRegions();
+ try{
+   const result=await request("tools/call",{name:"get_region_view",arguments:{imageId:id,...args}});
+   const r=result?.structuredContent;
+   if(result?.isError||r?.kind!=="estampes.region-view")throw Error(result?.content?.[0]?.text||t("vs.err.failed"));
+   if(seq!==regionSeq)return;
+   const image=result.content?.find(c=>c?.type==="image"&&/^image\/(png|jpeg)$/.test(c.mimeType)&&/^[A-Za-z0-9+/=]+$/.test(c.data));
+   regionView=r;regionPicture=image?`data:${image.mimeType};base64,${image.data}`:"";
+ }catch(error){if(seq===regionSeq)regionNote=errText(error);}
+ finally{if(seq===regionSeq){regionBusy=false;drawRegions();}}
+}
+async function judgeRegion(verdict){
+ const view=regionView,picked=view?.selected;if(!picked||regionBusy)return;
+ regionBusy=true;regionNote="";drawRegions();
+ try{
+   const result=await request("tools/call",{name:"review_region_set",arguments:{regionSetId:view.regionSetId,expectedRevision:view.revision,commandId:newCommandId(),verdicts:[{id:picked.id,verdict}]}});
+   if(result?.isError)throw Error(result?.content?.[0]?.text||t("vs.err.failed"));
+ }catch(error){regionNote=t("wb.err.notApplied",{message:errText(error)});}
+ regionBusy=false;
+ // Read back either way: after a refusal the set has usually moved on.
+ await showRegions({regionSetId:view.regionSetId,regionId:picked.id});
+}
+function drawRegions(){
+ const view=regionView,rows=[];
+ const button=(text,act,off)=>{const b=el("button",{textContent:text,disabled:regionBusy||!!off});b.addEventListener("click",act);return b;};
+ const again=()=>{regionNote="";showRegions(view?.regionSetId?{regionSetId:view.regionSetId,...(view.selected?{regionId:view.selected.id}:{})}:{});};
+ if(view&&!view.sets?.length)rows.push(el("div",{textContent:t("vs.regions.none")}));
+ if(view?.regionSetId){
+   const count=k=>view.verification?.[k]??0;
+   const pick=el("select",{"aria-label":t("vs.regions.set"),disabled:regionBusy});
+   view.sets.forEach((s,i)=>pick.append(el("option",{value:s.id,textContent:t("vs.regions.setName",{n:i+1,count:s.regions}),selected:s.id===view.regionSetId})));
+   pick.addEventListener("change",()=>showRegions({regionSetId:pick.value}));
+   rows.push(el("div",{className:"row"},pick,el("span",{textContent:t("vs.regions.counts",{confirmed:count("confirmed"),rejected:count("rejected"),unverified:count("unverified")})})));
+   if(regionPicture){
+     const img=el("img",{src:regionPicture,alt:t("vs.regions.picture")});
+     img.addEventListener("click",e=>{const box=img.getBoundingClientRect(),clamp=v=>Math.min(1,Math.max(0,v));
+       showRegions({regionSetId:view.regionSetId,at:{x:clamp((e.clientX-box.left)/box.width),y:clamp((e.clientY-box.top)/box.height)}});});
+     rows.push(img);
+   }
+   const picked=view.selected;
+   rows.push(el("div",{textContent:picked?t("vs.regions.selected",{id:picked.id.slice(1),state:t("vs.regions.state."+picked.verification)})+(picked.class?" · "+picked.class:""):t("vs.regions.tapToSelect")}));
+   rows.push(el("div",{className:"row"},
+     button(t("vs.regions.confirm"),()=>judgeRegion("confirmed"),!picked||picked.verification==="confirmed"),
+     button(t("vs.regions.reject"),()=>judgeRegion("rejected"),!picked||picked.verification==="rejected"),
+     button(t("vs.regions.clear"),()=>judgeRegion("unverified"),!picked||picked.verification==="unverified"),
+     button(t("vs.regions.next"),()=>showRegions({regionSetId:view.regionSetId,next:true,...(picked?{regionId:picked.id}:{})}),!count("unverified"))));
+ }
+ rows.push(el("div",{className:"row"},button(t("vs.regions.refresh"),again)));
+ if(regionNote)rows.push(el("div",{textContent:regionNote,role:"status"}));
+ regionsBody.replaceChildren(...rows);
+}
+regionsBox.addEventListener("toggle",()=>{if(regionsBox.open&&!regionView)showRegions();});
 async function derivedAct(b,action,extra){
  if(!ready||!imageId||derivedBusy)return;
  derivedBusy=b.id;derivedNote[b.id]="";renderObjectsPanel();
@@ -1613,7 +1678,7 @@ function render(){
  send.disabled=!ready||(fresh===0&&!unsentReviews.length&&!unsentEdits.length);
  undoBtn.disabled=!past.length&&!canServerStep("undo");redoBtn.disabled=!future.length&&!canServerStep("redo");
  exportImageBtn.hidden=!!frames||!(imageId&&exportLinks?.image);exportMarksBtn.hidden=!!frames||!(imageId&&exportLinks?.marks);
- renderLayers();renderObjectsPanel();renderLinks();renderFindings();renderGestures();renderEvidenceBox();
+ renderLayers();renderObjectsPanel();renderRegions();renderLinks();renderFindings();renderGestures();renderEvidenceBox();
  refreshFocus();renderView();if(textSession)textButtons();
 }
 tabNav.addEventListener("click",e=>{const tab=e.target.closest("[data-view]");if(tab&&!tab.disabled){viewMode=tab.dataset.view;render()}});

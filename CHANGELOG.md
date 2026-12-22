@@ -4,7 +4,8 @@ The version in `package.json` is the single source of truth. Earlier milestone d
 
 ## Unreleased
 
-- Seeing a region set (#116): `get_region_set` takes `picture: true` and returns the image with every region outlined and numbered. Nothing is drawn on the canvas. Confirm / reject are not there yet.
+- Reviewing regions (#116): the widget has a "Region sets" section under an image. Tap a region on the picture, then confirm or reject it. Tested in a simulated host only. Refresh the connector's tools after updating.
+- Seeing a region set (#116): `get_region_set` takes `picture: true` and returns the image with every region outlined and numbered. Nothing is drawn on the canvas.
 - Fewer empty cards in chat: `compute_module` runs a module capability like `execute_module` but opens no card (for calculations and intermediate steps). Cards that still have nothing to show (a result with no canvas, a `present: false` run) are now one line. Refresh the connector's tools after updating. Not yet checked in a live host.
 
 - Function plot labels no longer lie on a curve or on each other where there is a clear place along their own curve.
