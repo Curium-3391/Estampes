@@ -2830,16 +2830,23 @@ function makeServer() {
         const store = regionStore(), entry = await ensureImage(imageId), createdAt = new Date().toISOString();
         const source = { imageId, sourceAssetSha256: String(entry.sourceAssetId ?? "").replace(/^sha256:/, ""), ...(derivedViewId ? { derivedViewId } : {}) };
         let items, provenance, detection;
+        // A retry of a detection is answered with the set it made: verdicts given since would otherwise change what is detected.
+        const requestSig = detect && createHash("sha256").update(JSON.stringify([source, detect])).digest("hex").slice(0, 32);
+        const made = detect && commandId ? await store.madeBy(commandId) : null;
+        if (made && made.provenance?.requestSig === requestSig) {
+          const summary = summarizeRegionSet(made);
+          return { content: [{ type: "text", text: "Already saved as region set " + made.id + " with " + summary.regions + " region(s) on " + imageId + "." }], structuredContent: { kind: "estampes.region-set", regionSetId: made.id, ...summary } };
+        }
         if (detect) {
           const res = await runEngine(entry, "regions", { derivedViewId, seeds: detect.seeds, region: detect.region, sampling: detect.sampling, params: { ...detect.params, contours: true }, maxRegions: REGION_LIMITS.regions });
           if (res.status !== "ok") throw new Error("The regions engine " + res.status + (res.reasons?.length ? ": " + res.reasons.join("; ") : ""));
           const traced = regionsFromDetections(res.detections), { skipped, trimmed, trimmedAreaShare } = traced;
-          const { kept: found, dropped } = detect.keepRejected ? { kept: traced.regions, dropped: 0 } : withoutRejected(traced.regions, await store.rejectedOutlines(imageId, { except: commandId }));
+          const { kept: found, dropped } = detect.keepRejected ? { kept: traced.regions, dropped: 0 } : withoutRejected(traced.regions, await store.rejectedOutlines(imageId));
           const overLimit = (res.quality?.regions ?? res.detections.length) - res.detections.length;
           if (!found.length) throw new Error("The engine found no region that can be saved (" + res.detections.length + " detections" + (dropped ? ", " + dropped + " of them rejected by a person before; keepRejected: true saves them" : "") + ")");
           items = found;
           detection = { saved: found.length, rejectedBefore: dropped, skipped, trimmed, trimmedAreaShare, overLimit, warnings: res.warnings };
-          provenance = { engine: "regions", engineVersion: res.engineVersion, params: detect.params, ...(detect.seeds ? { seeds: detect.seeds.length } : {}), ...(detect.region ? { region: detect.region } : {}), ...(detect.sampling ? { sampling: detect.sampling } : {}), createdAt };
+          provenance = { engine: "regions", engineVersion: res.engineVersion, params: detect.params, ...(detect.seeds ? { seeds: detect.seeds.length } : {}), ...(detect.region ? { region: detect.region } : {}), ...(detect.sampling ? { sampling: detect.sampling } : {}), requestSig, createdAt };
         } else {
           const space = spaceOf(entry, derivedViewId), map = (points) => sourceNormalized(entry, space, points, units);
           items = regions.map((r) => ({ ...r, outline: map(r.outline), ...(r.holes ? { holes: r.holes.map(map) } : {}) }));
@@ -2978,7 +2985,7 @@ function makeServer() {
         return {
           content: [{ type: "image", data: drawn.data, mimeType: drawn.mimeType }],
           structuredContent: { kind: "estampes.region-view", imageId, sets, regionSetId: id, ...summarizeRegionSet(record),
-            selected: selected ? { id: selected.id, verification: selected.verification, ...(selected.class ? { class: selected.class } : {}) } : null },
+            selected: selected ? { id: selected.id, verification: selected.verification, outline: selected.outline, ...(selected.class ? { class: selected.class } : {}) } : null },
         };
       } catch (error) { return fail(error); }
     }
@@ -3000,6 +3007,27 @@ function makeServer() {
       try {
         const { status, record } = await regionStore().review({ id: args.regionSetId, expectedRevision: args.expectedRevision, commandId: args.commandId, verdicts: args.verdicts });
         return { content: [{ type: "text", text: "Recorded." }], structuredContent: { kind: "estampes.region-review", regionSetId: record.id, status, revision: record.revision } };
+      } catch (error) { return fail(error); }
+    }
+  );
+
+  registerAppTool(
+    server,
+    "reshape_region",
+    {
+      title: "Move a region's outline",
+      description: "Save the outline the person dragged in the widget. The region becomes unverified, like any changed region.",
+      inputSchema: z.object({
+        regionSetId: RegionSetId, expectedRevision: z.number().int().min(1), commandId: z.string().min(1).max(64), regionId: z.string().max(12),
+        outline: z.array(z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) })).min(3).max(REGION_LIMITS.outlinePoints),
+      }),
+      _meta: { ui: { visibility: ["app"] } },
+    },
+    async (args) => {
+      try {
+        const { status, record } = await regionStore().edit({ id: args.regionSetId, expectedRevision: args.expectedRevision, commandId: args.commandId,
+          operations: [{ op: "update", id: args.regionId, outline: args.outline }], by: "user" });
+        return { content: [{ type: "text", text: "Saved." }], structuredContent: { kind: "estampes.region-shape", regionSetId: record.id, status, revision: record.revision } };
       } catch (error) { return fail(error); }
     }
   );

@@ -40,6 +40,32 @@ test("region sets in a browser: select on the picture, confirm, reject", { skip:
     await until("rejected,confirmed");
     await button("取消判定").click();
     await until("unverified,confirmed");
+    // Drag one corner of region 1 and save it: the set holds the new outline.
+    const corner = async () => (await s.call("get_region_set", { regionSetId })).structuredContent.items[0].outline[0];
+    await button("修改外框").click();
+    const dot = panel.getByRole("button", { name: "頂點 1", exact: true });
+    const from = await dot.boundingBox();
+    await ui.page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    await ui.page.mouse.down();
+    await ui.page.mouse.move(from.x + from.width / 2 - box.width * 0.05, from.y + from.height / 2, { steps: 4 });
+    await ui.page.mouse.up();
+    await ui.shot("regions-2");
+    await button("儲存外框").click();
+    for (let i = 0; i < 60 && (await corner())[0] > 0.07; i++) await new Promise((r) => setTimeout(r, 150));
+    assert.ok(Math.abs((await corner())[0] - 0.05) < 0.01, "corner moved to " + (await corner())[0]);
+    assert.ok(Math.abs((await corner())[1] - 0.1) < 0.01);
+    // Dragging a small dot adds a vertex.
+    await button("修改外框").click();
+    const mid = await panel.getByRole("button", { name: "在第 1 邊加頂點", exact: true }).boundingBox();
+    await ui.page.mouse.move(mid.x + mid.width / 2, mid.y + mid.height / 2);
+    await ui.page.mouse.down();
+    await ui.page.mouse.move(mid.x + mid.width / 2, mid.y - box.height * 0.04, { steps: 4 });
+    await ui.page.mouse.up();
+    await button("儲存外框").click();
+    const points = async () => (await s.call("get_region_set", { regionSetId })).structuredContent.items[0].outline;
+    for (let i = 0; i < 60 && (await points()).length < 5; i++) await new Promise((r) => setTimeout(r, 150));
+    assert.equal((await points()).length, 5);
+    assert.ok((await points())[1][1] < 0.08, "new vertex at " + (await points())[1]);
     await ui.shot("regions-1");
     assert.deepEqual(ui.errors, []);
   } finally { await s.close(); }

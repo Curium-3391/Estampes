@@ -64,7 +64,7 @@ body.fullscreen #surface{max-height:calc(100vh - 280px)}
 #findings .badge{font-size:.72rem;padding:1px 6px;border-radius:6px;border:1px solid #8887;white-space:nowrap;color:GrayText}
 #findings .note{overflow-wrap:anywhere}
 #layers{display:grid;gap:4px;margin:8px 0 0;font-size:.84rem}
-#objects{display:grid;gap:6px;margin:8px 0 0;font-size:.84rem}#objects[hidden]{display:none}#regions[hidden]{display:none}#regions-body{display:grid;gap:6px}#regions-body img{max-width:100%;cursor:crosshair}#regions-body .row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+#objects{display:grid;gap:6px;margin:8px 0 0;font-size:.84rem}#objects[hidden]{display:none}#regions[hidden]{display:none}#regions-body{display:grid;gap:6px}#regions-body img{max-width:100%;cursor:crosshair;display:block}#regions-body .shape{position:relative;justify-self:start;max-width:100%}#regions-body .shape svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}#regions-body .shape polygon{fill:none;stroke:#1558d6;stroke-width:2;vector-effect:non-scaling-stroke}#regions-body .shape button{position:absolute;width:14px;height:14px;min-height:0;padding:0;margin:-7px 0 0 -7px;border-radius:50%;border:2px solid #1558d6;background:#fff;touch-action:none;cursor:grab}#regions-body .shape button.mid{width:10px;height:10px;margin:-5px 0 0 -5px;opacity:.7}#regions-body .row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 #objects .obj{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:6px 8px;border:1px solid #8885;border-radius:9px}
 #objects .obj input{font:inherit;padding:4px 6px;border-radius:6px;border:1px solid #8887;background:Canvas;color:CanvasText;min-width:0}
 #objects .obj input.expr{flex:1 1 10em}#objects .obj input.num{width:5.5em}#objects .kind{color:GrayText;font-size:.78rem}
@@ -1320,15 +1320,15 @@ async function loadDerived(){
 // Sets live on the server and are not canvas marks. They are read only while this section is open, and a verdict given here is the
 // person's: the server offers that tool to the widget alone.
 const regionsBox=scope.querySelector("#regions"),regionsBody=scope.querySelector("#regions-body");
-let regionView=null,regionPicture="",regionFor=null,regionBusy=false,regionNote="",regionSeq=0;
+let regionView=null,regionPicture="",regionFor=null,regionBusy=false,regionNote="",regionSeq=0,regionDraft=null;
 function renderRegions(){
  const usable=!!(ready&&imageId&&!pair&&!ws&&/^img:/.test(imageId));
  regionsBox.hidden=!usable;
- if(regionFor!==imageId){regionFor=imageId;regionView=null;regionPicture="";regionNote="";regionSeq++;regionBusy=false;regionsBox.open=false;regionsBody.replaceChildren();}
+ if(regionFor!==imageId){regionFor=imageId;regionView=null;regionDraft=null;regionPicture="";regionNote="";regionSeq++;regionBusy=false;regionsBox.open=false;regionsBody.replaceChildren();}
 }
 async function showRegions(args={}){
  if(!ready||!imageId||regionBusy)return;
- const id=imageId,seq=++regionSeq;regionBusy=true;drawRegions();
+ const id=imageId,seq=++regionSeq;regionBusy=true;regionDraft=null;drawRegions();
  try{
    const result=await request("tools/call",{name:"get_region_view",arguments:{imageId:id,...args}});
    const r=result?.structuredContent;
@@ -1350,6 +1350,43 @@ async function judgeRegion(verdict){
  // Read back either way: after a refusal the set has usually moved on.
  await showRegions({regionSetId:view.regionSetId,regionId:picked.id});
 }
+async function saveShape(){
+ const view=regionView,picked=view?.selected,draft=regionDraft;if(!picked||!draft||regionBusy)return;
+ regionBusy=true;regionNote="";drawRegions();
+ try{
+   const result=await request("tools/call",{name:"reshape_region",arguments:{regionSetId:view.regionSetId,expectedRevision:view.revision,commandId:newCommandId(),regionId:picked.id,outline:draft.map(([x,y])=>({x,y}))}});
+   if(result?.isError)throw Error(result?.content?.[0]?.text||t("vs.err.failed"));
+ }catch(error){
+   // The dragged outline stays on screen, so it can be fixed (an outline may not cross itself).
+   regionNote=t("wb.err.notApplied",{message:errText(error)});regionBusy=false;drawRegions();return;
+ }
+ regionBusy=false;regionDraft=null;
+ await showRegions({regionSetId:view.regionSetId,regionId:picked.id});
+}
+// The picture with the dragged outline over it: a dot per vertex, a small one mid-edge that adds a vertex when dragged.
+function shapeEditor(img){
+ const box=el("div",{className:"shape"},img),NS="http://www.w3.org/2000/svg";
+ const svg=document.createElementNS(NS,"svg"),line=document.createElementNS(NS,"polygon");
+ svg.setAttribute("viewBox","0 0 1 1");svg.setAttribute("preserveAspectRatio","none");svg.append(line);box.append(svg);
+ const draft=regionDraft,dots=[],mids=[];
+ const place=(dot,[x,y])=>{dot.style.left=x*100+"%";dot.style.top=y*100+"%";};
+ const paint=()=>{line.setAttribute("points",draft.map(p=>p.join(",")).join(" "));draft.forEach((p,i)=>{place(dots[i],p);const q=draft[(i+1)%draft.length];if(mids[i])place(mids[i],[(p[0]+q[0])/2,(p[1]+q[1])/2]);});};
+ const at=e=>{const r=img.getBoundingClientRect(),clamp=v=>Math.round(Math.min(1,Math.max(0,v))*1e6)/1e6;return [clamp((e.clientX-r.left)/r.width),clamp((e.clientY-r.top)/r.height)];};
+ const drag=(dot,index)=>{
+   dot.addEventListener("pointerdown",e=>{if(regionBusy)return;e.preventDefault();dot.setPointerCapture(e.pointerId);});
+   dot.addEventListener("pointermove",e=>{if(dot.hasPointerCapture(e.pointerId)){draft[index]=at(e);paint();}});
+   // Arrow keys move a vertex for people who do not drag.
+   dot.addEventListener("keydown",e=>{const d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];if(!d||regionBusy)return;e.preventDefault();const p=draft[index];draft[index]=[0,1].map(k=>Math.min(1,Math.max(0,p[k]+d[k]*.005)));paint();});
+   dot.addEventListener("pointerup",()=>paint());
+ };
+ draft.forEach((_,i)=>{const dot=el("button",{type:"button","aria-label":t("vs.regions.vertex",{n:i+1})});dots.push(dot);drag(dot,i);box.append(dot);});
+ if(draft.length<200)draft.forEach((_,i)=>{const mid=el("button",{type:"button",className:"mid","aria-label":t("vs.regions.midpoint",{n:i+1})});mids.push(mid);box.append(mid);
+   mid.addEventListener("pointerdown",e=>{if(regionBusy)return;e.preventDefault();const q=draft[(i+1)%draft.length],p=draft[i];draft.splice(i+1,0,[(p[0]+q[0])/2,(p[1]+q[1])/2]);
+     // The new vertex takes over the drag: redraw, then capture the pointer on its dot.
+     drawRegions();const next=regionsBody.querySelectorAll(".shape button:not(.mid)")[i+1];next?.setPointerCapture(e.pointerId);});});
+ paint();
+ return box;
+}
 function drawRegions(){
  const view=regionView,rows=[];
  const button=(text,act,off)=>{const b=el("button",{textContent:text,disabled:regionBusy||!!off});b.addEventListener("click",act);return b;};
@@ -1363,13 +1400,16 @@ function drawRegions(){
    rows.push(el("div",{className:"row"},pick,el("span",{textContent:t("vs.regions.counts",{confirmed:count("confirmed"),rejected:count("rejected"),unverified:count("unverified")})})));
    if(regionPicture){
      const img=el("img",{src:regionPicture,alt:t("vs.regions.picture")});
-     img.addEventListener("click",e=>{const box=img.getBoundingClientRect(),clamp=v=>Math.min(1,Math.max(0,v));
+     img.addEventListener("click",e=>{if(regionDraft)return;const box=img.getBoundingClientRect(),clamp=v=>Math.min(1,Math.max(0,v));
        showRegions({regionSetId:view.regionSetId,at:{x:clamp((e.clientX-box.left)/box.width),y:clamp((e.clientY-box.top)/box.height)}});});
-     rows.push(img);
+     rows.push(regionDraft?shapeEditor(img):img);
    }
    const picked=view.selected;
    rows.push(el("div",{textContent:picked?t("vs.regions.selected",{id:picked.id.slice(1),state:t("vs.regions.state."+picked.verification)})+(picked.class?" · "+picked.class:""):t("vs.regions.tapToSelect")}));
-   rows.push(el("div",{className:"row"},
+   if(regionDraft)rows.push(el("div",{textContent:t("vs.regions.dragHint")}),el("div",{className:"row"},
+     button(t("vs.regions.save"),saveShape),button(t("vs.regions.cancel"),()=>{regionDraft=null;regionNote="";drawRegions();})));
+   else rows.push(el("div",{className:"row"},
+     button(t("vs.regions.edit"),()=>{regionDraft=picked.outline.map(p=>[...p]);regionNote="";drawRegions();},!picked?.outline||!regionPicture),
      button(t("vs.regions.confirm"),()=>judgeRegion("confirmed"),!picked||picked.verification==="confirmed"),
      button(t("vs.regions.reject"),()=>judgeRegion("rejected"),!picked||picked.verification==="rejected"),
      button(t("vs.regions.clear"),()=>judgeRegion("unverified"),!picked||picked.verification==="unverified"),

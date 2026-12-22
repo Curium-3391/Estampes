@@ -64,6 +64,7 @@ export const TOOL_ANNOTATIONS = {
   get_region_set: R("reads stored region sets"),
   get_region_view: R("app-only; reads region sets and draws one"),
   review_region_set: W(false, true, false, "app-only; records the person's verdict on regions; the same commandId applies once"),
+  reshape_region: W(false, true, false, "app-only; replaces one region's outline with the one the person dragged; the same commandId applies once, and edit_region_set can undo it"),
   edit_region_set: W(true, true, false, "changes and deletes regions of a stored set; the same commandId applies once"),
   render_pdf_page: W(false, true, true, "stores the rendered page as an image (content-addressed); pdfUrl fetches a URL"),
   detect_features: R("returns detections"),

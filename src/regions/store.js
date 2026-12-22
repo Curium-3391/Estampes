@@ -165,7 +165,7 @@ function checkRegions(regions) {
 }
 
 // Applies the operations in order to a copy of the regions. New ids continue from `next`, so an id is never used twice.
-function applyOperations(regions, next, operations) {
+function applyOperations(regions, next, operations, by = "assistant") {
   const items = new Map(regions.map((r) => [r.id, r]));
   const touched = new Set();
   const take = (id) => {
@@ -207,7 +207,7 @@ function applyOperations(regions, next, operations) {
       else if (op.class !== undefined) item.class = checkClass(op.class, op.id);
       // Whatever a person confirmed, this is no longer it.
       item.verification = "unverified";
-      item.editedBy = "assistant";
+      item.editedBy = by;
       items.set(op.id, item);
       touched.add(op.id);
     } else throw new RegionError("unknown operation " + op.op, "input");
@@ -272,6 +272,13 @@ function outlineOverlap(a, b, A = bbox(a), B = bbox(b)) {
   }
   return either ? both / either : 0;
 }
+// A rejected region that a change (or its undo) removes or reshapes is still remembered as rejected.
+function keepTurnedDown(record, next) {
+  const after = new Map(next.regions.map((r) => [r.id, r]));
+  const gone = record.regions.filter((r) => r.verification === "rejected" && after.get(r.id)?.verification !== "rejected").map((r) => r.outline);
+  if (gone.length) next.rejected = [...(record.rejected ?? []), ...gone].slice(-REJECTED_KEPT);
+}
+
 // Which of these regions are outlines a person has already rejected.
 export function withoutRejected(items, rejected) {
   const boxed = rejected.map((outline) => [outline, bbox(outline)]);
@@ -335,14 +342,11 @@ export function createRegionStore({ records, total = REGION_LIMITS.total, now = 
           return { status: "already-applied", record, added: applied.added };
         }
         if (record.revision !== expectedRevision) throw new RegionError("the set is at revision " + record.revision + ", not " + expectedRevision + "; read it again and retry", "conflict");
-        const done = applyOperations(record.regions, record.nextRegion ?? record.regions.length + 1, operations);
+        const done = applyOperations(record.regions, record.nextRegion ?? record.regions.length + 1, operations, by === "user" ? "user" : "assistant");
         const at = now(), revision = record.revision + 1;
         const next = { ...record, revision, updatedAt: at, nextRegion: done.next, regions: done.regions,
           history: [...record.history, { revision, commandId, by, at, kind: "edit", sig, before: done.before, added: done.added }] };
-        // A rejected region that this edit removes or changes is still remembered as rejected.
-        const now_ = new Map(done.regions.map((r) => [r.id, r]));
-        const gone = record.regions.filter((r) => r.verification === "rejected" && now_.get(r.id)?.verification !== "rejected").map((r) => r.outline);
-        if (gone.length) next.rejected = [...(record.rejected ?? []), ...gone].slice(-REJECTED_KEPT);
+        keepTurnedDown(record, next);
         fitHistory(next);
         await records.write("regionset", id, next, { line: { kind: "edit", commandId, revision } });
         return { status: "applied", record: clone(next), added: done.added };
@@ -366,6 +370,7 @@ export function createRegionStore({ records, total = REGION_LIMITS.total, now = 
         const at = now(), revision = record.revision + 1;
         const next = { ...record, revision, updatedAt: at, regions: revert(record.regions, target),
           history: [...record.history, { revision, commandId, by, at, kind: "undo", of: target.commandId }] };
+        keepTurnedDown(record, next);
         fitHistory(next);
         await records.write("regionset", id, next, { line: { kind: "undo", commandId, of: target.commandId, revision } });
         return { status: "applied", record: clone(next), undid: target.commandId };
@@ -400,9 +405,15 @@ export function createRegionStore({ records, total = REGION_LIMITS.total, now = 
       });
     },
 
-    // Outlines a person rejected on this image, less any that now stand confirmed. `except`: the set a command made, so its retry reads the same.
-    async rejectedOutlines(imageId, { except } = {}) {
-      const sets = (await all()).filter((r) => r.source.imageId === imageId && !(except && r.history[0]?.commandId === except));
+    // The set a create command made, if it did: a retry is answered with it before anything is detected again.
+    async madeBy(commandId) {
+      const found = (await all()).find((r) => r.history[0]?.commandId === commandId);
+      return found ? clone(found) : null;
+    },
+
+    // Outlines a person rejected on this image, less any that now stand confirmed.
+    async rejectedOutlines(imageId) {
+      const sets = (await all()).filter((r) => r.source.imageId === imageId);
       const regions = sets.flatMap((r) => r.regions);
       const confirmed = regions.filter((r) => r.verification === "confirmed").map((r) => r.outline);
       const rejected = [...regions.filter((r) => r.verification === "rejected").map((r) => r.outline), ...sets.flatMap((r) => r.rejected ?? [])];
@@ -433,7 +444,7 @@ export function createRegionStore({ records, total = REGION_LIMITS.total, now = 
         highest = Math.max(highest, Number(id.slice(1)));
         const parents = Array.isArray(r.parents) ? r.parents.filter((p) => /^r\d{1,10}$/.test(p)).slice(0, 100) : [];
         return { id, ...checkRegion(r, id), verification: VERDICTS.includes(r.verification) ? r.verification : "unverified",
-          origin: ["engine", "user", "assistant"].includes(r.origin) ? r.origin : "assistant", ...(r.editedBy === "assistant" ? { editedBy: r.editedBy } : {}), ...(parents.length ? { parents } : {}) };
+          origin: ["engine", "user", "assistant"].includes(r.origin) ? r.origin : "assistant", ...(["assistant", "user"].includes(r.editedBy) ? { editedBy: r.editedBy } : {}), ...(parents.length ? { parents } : {}) };
       });
       checkSetSize(items);
       const next = Math.max(highest + 1, Number.isSafeInteger(nextRegion) ? nextRegion : 0);
