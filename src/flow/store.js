@@ -167,5 +167,20 @@ export function createFlowStore({ records, total = FLOW_LIMITS.total, now = () =
         return { status: "saved", revision: r.revision };
       });
     },
+
+    // The graph changed while a run was drawing: its results are dropped, but the drawing is on the canvas, so which document each step drew on and
+    // what it made there is kept ({ nodeId: { canvas, objects } }). Without it a later run would start another canvas or leave the marks behind.
+    // Such a step has no inputsHash, so it runs again.
+    async saveDrawn({ id, drawn }) {
+      return withLocks([id], async () => {
+        const r = await read(id), nodes = { ...r.results.nodes };
+        for (const [node, kept] of Object.entries(drawn)) {
+          const { inputsHash, ...before } = nodes[node] ?? {};
+          nodes[node] = { ...before, status: "stale", canvas: kept.canvas, objects: clone(kept.objects) };
+        }
+        const next = { ...r, results: { ...r.results, nodes }, resultsAt: now() };
+        await records.writeMany([{ kind: "flow", id, value: next, line: { kind: "results", revision: r.revision } }]);
+      });
+    },
   };
 }

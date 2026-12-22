@@ -20,9 +20,9 @@ export function applyOps(flow, ops) {
     switch (op?.op) {
       case "add_node": {
         const n = op.node;
-        if (!n || typeof n !== "object") fail("a node is { id, module, capability, params? }");
+        if (!n || typeof n !== "object") fail("a node is { id, module, capability, params?, canvas? }");
         if (g.nodes.some((x) => x.id === n.id)) fail("node " + n.id + " already exists");
-        g.nodes.push({ id: n.id, module: n.module, capability: n.capability, ...(n.params ? { params: n.params } : {}) });
+        g.nodes.push({ id: n.id, module: n.module, capability: n.capability, ...(n.canvas !== undefined ? { canvas: n.canvas } : {}), ...(n.params ? { params: n.params } : {}) });
         break;
       }
       case "remove_node": node(op.id); g.nodes = g.nodes.filter((n) => n.id !== op.id); g.edges = g.edges.filter((e) => e.from.node !== op.id && e.to.node !== op.id); break;

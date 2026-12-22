@@ -6,8 +6,9 @@
 // returns data; the Core decides what lands on the canvas.
 import { z } from "zod";
 import { validateValue } from "./json-schema.js";
+import { OBJECT_TYPES } from "../scene/objects.js";
 import { capabilityPermissions, missingPermissions } from "./permissions.js";
-import { applySceneOps, renderedObjects, sceneRevision, SceneOpsError, VISIBILITY } from "../scene/scene-ops.js";
+import { applySceneOps, renderedObjects, sceneRevision, SceneOpsError, MAX_OPS, VISIBILITY } from "../scene/scene-ops.js";
 import { localized } from "./manifest.js";
 import { plotContext } from "./plot-context.js";
 import { register, sourceChanged, markStale, bindingsOf, MAX_DERIVED_PER_CANVAS } from "../documents/derived-coordinator.js";
@@ -25,6 +26,32 @@ function otherDocument(value, own, depth = 0) {
   if (Array.isArray(value)) { for (const v of value) { const found = otherDocument(v, own, depth + 1); if (found) return found; } return null; }
   if (value && typeof value === "object") { for (const v of Object.values(value)) { const found = otherDocument(v, own, depth + 1); if (found) return found; } }
   return null;
+}
+
+// `replaces` (the core's own, never from a tool; a Flow running a step again): the objects the earlier run of the same step made, removed in the
+// same change that draws the new ones. Only objects this module made and nobody else touched go: one the user edited or locked, one the new
+// operations use (the axes a new plot sits on) and one another object depends on all stay. Nothing is removed unless something new is created.
+function withReplaced(entry, moduleId, operations, replaces) {
+  if (!replaces?.length || !operations.some((op) => op?.op === "object.create")) return operations;
+  const all = renderedObjects(entry);
+  const locked = new Set((entry.layers ?? []).filter((l) => l.locked).map((l) => l.id));
+  const used = new Set(operations.flatMap((op) => [op?.id, op?.props?.frame]));
+  const gone = new Map(all.filter((r) => replaces.includes(r.object.id) && r.object.provenance?.module === moduleId && !r.object.provenance?.editedByUser &&
+    !locked.has(r.object.layer) && !used.has(r.object.id)).map((r) => [r.object.id, r]));
+  const dependsOn = (r) => OBJECT_TYPES[r.object.type].dependsOn?.(r.object.props) ?? [];
+  // What an object that stays depends on stays too, and what that depends on in turn.
+  for (let more = true; more;) {
+    more = false;
+    for (const r of all) if (!gone.has(r.object.id)) for (const id of dependsOn(r)) if (gone.delete(id)) more = true;
+  }
+  // Dependents go before what they depend on (a plot before its axes).
+  const order = [];
+  while (gone.size) {
+    const needed = new Set([...gone.values()].flatMap(dependsOn));
+    const free = [...gone.keys()].filter((id) => !needed.has(id));
+    for (const id of free.length ? free : [...gone.keys()]) { order.push(id); gone.delete(id); }
+  }
+  return [...order.map((id) => ({ op: "object.delete", id })), ...operations];
 }
 
 export class ModuleError extends Error {
@@ -82,7 +109,7 @@ export function createRouter({ registry, audit, canvases, runtimes, jobs = null,
   return {
     jobs,
     // `internal` is for the core's own refresh of a derived object: { refreshObject, dryRun? } (a dry run reports what would be written and applies nothing). It is never reachable from a tool.
-    async execute({ module: moduleId, capability: capId, params = {}, canvas: imageId, newCanvas, expectedRevision, visibility = "public", layer, internal }) {
+    async execute({ module: moduleId, capability: capId, params = {}, canvas: imageId, newCanvas, expectedRevision, visibility = "public", layer, internal, replaces }) {
       const started = Date.now();
       const mod = registry.get(moduleId);
       if (!mod) {
@@ -344,10 +371,12 @@ export function createRouter({ registry, audit, canvases, runtimes, jobs = null,
         if (output.operations.length) {
           if (!entry) throw new ModuleError(capId + " returned scene operations but has no canvas", "output");
           try {
-            scene = applySceneOps(entry, output.operations, {
+            const operations = withReplaced(entry, manifest.id, output.operations, replaces);
+            // The limit on a batch is for what a module asks; the deletions the core adds come on top.
+            scene = applySceneOps(entry, operations, {
               author: "module", module: manifest.id, moduleVersion: manifest.version, capability: capId, method: output.method,
               layerName: localized(manifest, "name"),
-            }, { expectedRevision: checkRevision ? seen : undefined, visibility, layer });
+            }, { expectedRevision: checkRevision ? seen : undefined, visibility, layer, maxOps: MAX_OPS + operations.length - output.operations.length });
           } catch (error) {
             audit.record({ kind: "run.rejected", module: manifest.id, capability: capId, canvas: entry.imageId, error: String(error?.message || error).slice(0, 300) });
             if (error instanceof SceneOpsError) throw new ModuleError("the module's result was refused: " + error.message, error.code === "conflict" ? "conflict" : "output");
