@@ -4,6 +4,8 @@ The version in `package.json` is the single source of truth. Earlier milestone d
 
 ## Unreleased
 
+- Reviewing regions (#116): the widget has a "Region sets" section under an image. Tap a region on the picture, then confirm or reject it. Tested in a simulated host only. Refresh the connector's tools after updating.
+- Seeing a region set (#116): `get_region_set` takes `picture: true` and returns the image with every region outlined and numbered. Nothing is drawn on the canvas.
 - Security: `cross-spawn` (brought in by `@modelcontextprotocol/client`) 7.0.6 → 7.1.2, fixing GHSA-ghv9-86vm-4v8m, GHSA-w3gc-668g-rf8f and GHSA-m6qr-m48x-3xhh. All three affect Windows only.
 
 - Seeing a region set (#116): `get_region_set` takes `picture: true` and returns the image with every region outlined and numbered. Nothing is drawn on the canvas. Confirm / reject are not there yet.
