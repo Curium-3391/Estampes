@@ -269,3 +269,38 @@ test("MCP: detect_features runs on a process_image result and refuses a view of 
     assert.match(regions.content[0].text, /Summary: \{"regions":4/);
   } finally { await client.close().catch(() => {}); handle.kill(); }
 });
+
+test("regions with seeds gives one region per seed, meeting on the boundary lines", async () => {
+  // Three cells behind dark lines, one of them broken in the middle.
+  const cells = await png(`<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200" shape-rendering="crispEdges"><rect width="300" height="200" fill="#ddd"/>
+<rect x="97" y="0" width="6" height="85" fill="#222"/><rect x="97" y="115" width="6" height="85" fill="#222"/><rect x="197" y="0" width="6" height="200" fill="#222"/></svg>`);
+  const entry = await registerImage(cells, { source: "url" });
+  const seeds = [[0.83, 0.5], [0.17, 0.5], [0.5, 0.5]];
+  const res = await runEngine(entry, "regions", { seeds });
+  assert.equal(res.status, "ok");
+  assert.deepEqual(res.detections.map((d) => d.attributes.seed), [1, 2, 3]);
+  near(res.detections[0].x * 300, 200, 3, "right cell starts at its line");
+  near(res.detections[1].x2 * 300 + res.detections[2].x * 300, 200, 40, "the broken line still parts the two floods");
+  assert.match(res.warnings.join(" | "), /one region per seed/);
+  // within: "foreground" stops at the background; a seed there is refused.
+  const dots = await registerImage(await discs(), { source: "url" });
+  const one = await runEngine(dots, "regions", { seeds: [[0.75, 1 / 3]], params: { within: "foreground" } });
+  near(one.detections[0].attributes.areaPx, Math.PI * 25 * 25, 80, "disc area");
+  assert.equal((await runEngine(dots, "regions", { seeds: [[0.02, 0.02]], params: { within: "foreground" } })).status, "failed");
+  assert.equal((await runEngine(dots, "regions", { seeds: [[0.75, 1 / 3]] })).status, "failed", "one seed without a background would take everything");
+  await assert.rejects(runEngine(dots, "components", { seeds }), /regions engine only/);
+});
+
+test("a seed does not spill into an object one pixel away, and radii are measured as without seeds", async () => {
+  const two = await png(`<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20" shape-rendering="crispEdges"><rect width="40" height="20" fill="#fff"/><rect x="10" y="5" width="5" height="5" fill="#000"/><rect x="16" y="5" width="9" height="6" fill="#000"/></svg>`);
+  const entry = await registerImage(two, { source: "url" });
+  const [one] = (await runEngine(entry, "regions", { seeds: [[14.5 / 40, 7.5 / 20]], params: { within: "foreground" } })).detections;
+  assert.equal(one.attributes.areaPx, 25);
+  const plain = (await runEngine(entry, "regions", { params: { minArea: 1 } })).detections.find((d) => d.attributes.areaPx === 25);
+  assert.equal(one.attributes.inscribedRadiusPx, plain.attributes.inscribedRadiusPx);
+  // Neighbouring seeds keep their discs apart, so each outline covers what was measured.
+  const strip = await registerImage(await png(`<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20" shape-rendering="crispEdges"><rect width="40" height="20" fill="#fff"/><rect x="5" y="10" width="30" height="1" fill="#000"/></svg>`), { source: "url" });
+  const pair = (await runEngine(strip, "regions", { seeds: [[14.5 / 40, 10.5 / 20], [15.5 / 40, 10.5 / 20]], params: { within: "foreground", contours: false } })).detections;
+  assert.deepEqual(pair.map((d) => Math.round(d.x2 * 40 - d.x * 40)), pair.map((d) => d.attributes.areaPx));
+  assert.equal(pair[0].attributes.areaPx + pair[1].attributes.areaPx, 30);
+});

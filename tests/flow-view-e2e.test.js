@@ -203,6 +203,8 @@ test("a panel moves to a flow made since it last looked, and otherwise keeps the
   const { s, ui } = await open(sc);
   try {
     const picker = ui.frame.locator(".fv-bar select");
+    // The list arrives after the panel opens.
+    await ui.frame.locator(".fv-bar select option[value='" + FID + "']:checked").waitFor({ state: "attached", timeout: 30000 });
     assert.equal(await picker.inputValue(), FID);
     flows.push({ id: NEW, name: "New", updatedAt: "2026-11-26T00:00:00Z" });
     await ui.frame.locator(".mv-refresh").click();
