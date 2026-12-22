@@ -73,6 +73,7 @@ import { registerUvaTools } from "./src/uva/mcp-tools.js";
 import { createRecordStore } from "./src/uva/record-store.js";
 import { createModelStore } from "./src/models/store.js";
 import { createFlowStore } from "./src/flow/store.js";
+import { regionSetPicture, regionAt, LABEL_REGIONS } from "./src/regions/picture.js";
 import { createRegionStore, summarize as summarizeRegionSet, regionsFromDetections, REGION_LIMITS } from "./src/regions/store.js";
 import { createFlowService } from "./src/flow/service.js";
 import { createModuleHost } from "./src/modules/index.js";
@@ -2831,16 +2832,17 @@ function makeServer() {
     "get_region_set",
     {
       title: "Read region sets",
-      description: "With regionSetId: one region set's summary (count, classes, verification, summed region area as a fraction of the image, where overlaps count once per region) and a page of its regions. With imageId instead: the sets saved for that image. Areas are fractions of the image, not real units.",
+      description: "With regionSetId: one region set's summary (count, classes, verification, summed region area as a fraction of the image, where overlaps count once per region) and a page of its regions. `picture: true` also returns the image with every region outlined and numbered (the number of r12 is 12), so a person can say which one they mean; nothing is drawn on the canvas. With imageId instead: the sets saved for that image. Areas are fractions of the image, not real units.",
       inputSchema: z.object({
         regionSetId: RegionSetId.optional(),
         imageId: ImageIdSchema.optional(),
         offset: z.number().int().min(0).default(0),
         limit: z.number().int().min(1).max(100).default(20),
         outlines: z.boolean().default(true).describe("false: regions without their points"),
+        picture: z.boolean().default(false).describe("Also return the image with the set drawn on it"),
       }),
     },
-    async ({ regionSetId, imageId, offset, limit, outlines }) => {
+    async ({ regionSetId, imageId, offset, limit, outlines, picture }) => {
       try {
         if (!regionSetId === !imageId) throw new Error("Pass regionSetId or imageId");
         if (imageId) {
@@ -2853,8 +2855,11 @@ function makeServer() {
         const record = await regionStore().read(regionSetId), summary = summarizeRegionSet(record);
         const page = record.regions.slice(offset, offset + limit).map(({ outline, holes, ...rest }) => (outlines ? { ...rest, outline, ...(holes ? { holes } : {}) } : rest));
         const nextOffset = offset + page.length < record.regions.length ? offset + page.length : null;
+        const drawn = picture ? await regionSetPicture(await ensureImage(record.source.imageId), record) : null;
         return {
-          content: [{ type: "text", text: "Region set " + record.id + " (revision " + record.revision + "): " + summary.regions + " region(s), " + page.length + " from offset " + offset + (nextOffset === null ? "" : "; next offset " + nextOffset) + "." }],
+          content: [{ type: "text", text: "Region set " + record.id + " (revision " + record.revision + "): " + summary.regions + " region(s), " + page.length + " from offset " + offset + (nextOffset === null ? "" : "; next offset " + nextOffset) + "." +
+            (drawn && !drawn.labelled ? " Over " + LABEL_REGIONS + " regions, so the picture has outlines without numbers." : "") },
+            ...(drawn ? [{ type: "image", data: drawn.data, mimeType: drawn.mimeType }] : [])],
           structuredContent: { kind: "estampes.region-set", regionSetId: record.id, ...summary, source: record.source, frame: record.frame, provenance: record.provenance, offset, nextOffset, items: page },
         };
       } catch (error) { return fail(error); }
@@ -2907,6 +2912,64 @@ function makeServer() {
           content: [{ type: "text", text: "Region set " + regionSetId + " " + (result.status === "applied" ? (undo ? "undone" : "changed") : "already had this change") + ": revision " + summary.revision + ", " + summary.regions + " region(s)" + (result.added?.length ? ", new " + result.added.slice(0, 20).join(", ") : "") + "." }],
           structuredContent: { kind: "estampes.region-set", regionSetId, status: result.status, ...summary, ...(result.added ? { added: result.added } : {}) },
         };
+      } catch (error) { return fail(error); }
+    }
+  );
+
+  // The widget's side of region sets (A2c). App-only: a verdict is a person's act, so the host does not offer these to the model.
+  registerAppTool(
+    server,
+    "get_region_view",
+    {
+      title: "Show region sets to the person",
+      description: "The region sets of an image and one of them drawn on it, for the widget.",
+      inputSchema: z.object({
+        imageId: ImageIdSchema, regionSetId: RegionSetId.optional(),
+        at: z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }).optional().describe("Select the region at this point"),
+        regionId: z.string().max(12).optional(),
+        next: z.boolean().optional().describe("Select the next unverified region after regionId"),
+      }),
+      _meta: { ui: { visibility: ["app"] } },
+    },
+    async ({ imageId, regionSetId, at, regionId, next }) => {
+      try {
+        // A server without region storage simply has no sets to show.
+        const sets = moduleHost.regions ? await moduleHost.regions.list({ imageId }) : [];
+        const id = regionSetId ?? sets.at(-1)?.id;
+        if (!id) return { content: [{ type: "text", text: "No region sets." }], structuredContent: { kind: "estampes.region-view", imageId, sets } };
+        const record = await regionStore().read(id);
+        if (record.source.imageId !== imageId) throw new Error("that set belongs to another image");
+        let selected = at ? regionAt(record.regions, [at.x, at.y]) : record.regions.find((r) => r.id === regionId) ?? null;
+        if (next) {
+          const from = record.regions.findIndex((r) => r.id === regionId) + 1;
+          selected = [...record.regions.slice(from), ...record.regions.slice(0, from)].find((r) => r.verification === "unverified") ?? null;
+        }
+        const drawn = await regionSetPicture(await ensureImage(imageId), record, { selected: selected?.id });
+        return {
+          content: [{ type: "image", data: drawn.data, mimeType: drawn.mimeType }],
+          structuredContent: { kind: "estampes.region-view", imageId, sets, regionSetId: id, ...summarizeRegionSet(record),
+            selected: selected ? { id: selected.id, verification: selected.verification, ...(selected.class ? { class: selected.class } : {}) } : null },
+        };
+      } catch (error) { return fail(error); }
+    }
+  );
+
+  registerAppTool(
+    server,
+    "review_region_set",
+    {
+      title: "Confirm or reject regions",
+      description: "Record the person's verdict on regions of a set, from the widget.",
+      inputSchema: z.object({
+        regionSetId: RegionSetId, expectedRevision: z.number().int().min(1), commandId: z.string().min(1).max(64),
+        verdicts: z.array(z.object({ id: z.string().max(12), verdict: z.enum(["confirmed", "rejected", "unverified"]) })).min(1).max(100),
+      }),
+      _meta: { ui: { visibility: ["app"] } },
+    },
+    async (args) => {
+      try {
+        const { status, record } = await regionStore().review({ id: args.regionSetId, expectedRevision: args.expectedRevision, commandId: args.commandId, verdicts: args.verdicts });
+        return { content: [{ type: "text", text: "Recorded." }], structuredContent: { kind: "estampes.region-review", regionSetId: record.id, status, revision: record.revision } };
       } catch (error) { return fail(error); }
     }
   );
