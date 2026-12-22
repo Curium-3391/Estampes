@@ -96,3 +96,13 @@ test("curve labels keep off each other and off the curves", () => {
     assert.ok(!r.primitives[0].pts.some(([x, y]) => x > box.x0 && x < box.x1 && y > box.y0 && y < box.y1), "off the curves");
   }
 });
+
+test("the gap between a curve's branches is not treated as curve", () => {
+  const branch = (from, to, y) => Array.from({ length: 20 }, (_, i) => [from + ((to - from) * i) / 19, y]);
+  const out = placeCurveLabels([
+    { object: { id: "a", type: "function-plot" }, primitives: [{ k: "path", pts: branch(0.1, 0.3, 0.8) }, { k: "path", pts: branch(0.7, 0.95, 0.2) }] },
+    // b's label sits where a line joining a's two branches would pass
+    { object: { id: "b", type: "function-plot" }, primitives: [{ k: "path", pts: branch(0.4, 0.55, 0.9) }, { k: "text", x: 0.55, y: 0.44, text: "g(x)", size: 14, anchor: "end" }] },
+  ], 0.625);
+  assert.deepEqual([out[1].primitives[1].x, out[1].primitives[1].y], [0.55, 0.44]);
+});

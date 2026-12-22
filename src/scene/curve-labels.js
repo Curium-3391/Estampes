@@ -22,7 +22,8 @@ const densify = (points) => points.flatMap(([x, y], i) => {
 // list: rendered objects [{ object, primitives }] in drawing order. Returns a new list; only function-plot label positions differ.
 export function placeCurveLabels(list, aspect) {
   const curves = list.filter((r) => r.object.type === "function-plot")
-    .map((r) => densify(r.primitives.filter((p) => p.k === "path").flatMap((p) => p.pts)));
+    // Each branch on its own: joining them would put curve where 1/x or tan(x) has a gap.
+    .map((r) => r.primitives.filter((p) => p.k === "path").flatMap((p) => densify(p.pts)));
   const points = curves.flat(), placed = [];
   let index = 0;
   return list.map((entry) => {
