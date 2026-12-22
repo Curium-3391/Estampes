@@ -1,4 +1,5 @@
 import { autoLabel } from "../src/scene/objects.js";
+import { placedObjects } from "../src/scene/scene-ops.js";
 import { placeCurveLabels, labelBox } from "../src/scene/curve-labels.js";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -105,4 +106,15 @@ test("the gap between a curve's branches is not treated as curve", () => {
     { object: { id: "b", type: "function-plot" }, primitives: [{ k: "path", pts: branch(0.4, 0.55, 0.9) }, { k: "text", x: 0.55, y: 0.44, text: "g(x)", size: 14, anchor: "end" }] },
   ], 0.625);
   assert.deepEqual([out[1].primitives[1].x, out[1].primitives[1].y], [0.55, 0.44]);
+});
+
+test("a hidden or scratch plot takes no room from a shown label", () => {
+  const entry = { width: 1600, height: 1000, layers: [], objects: new Map() };
+  const add = (id, type, props, visibility = "public") => entry.objects.set(id, { id, type, props, visibility, layer: null });
+  add("x", "axes-2d", { xRange: [0, 10], yRange: [-2, 2] });
+  add("a", "function-plot", { frame: "x", expression: "0" });
+  const labelOf = () => placedObjects(entry, (r) => r.object.visibility === "public").find((r) => r.object.id === "a").primitives.at(-1);
+  const alone = labelOf();
+  add("b", "function-plot", { frame: "x", expression: "0.12" }, "scratch");
+  assert.deepEqual(labelOf(), alone);
 });

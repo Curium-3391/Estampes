@@ -20,7 +20,7 @@ import { canonicalJson, hashJson } from '../documents/validation.js';
 import { mapLegacyCanvas } from '../documents/legacy-shadow.js';
 import { projectCanvas, diffJson, applyPatch } from './canvas-projection.js';
 import { createRouter } from '../modules/router.js';
-import { restoreObjects, renderedObjects } from '../scene/scene-ops.js';
+import { restoreObjects, placedObjects } from '../scene/scene-ops.js';
 import { markSvg } from '../mark-render.js';
 import { primitivesSvg } from '../scene/objects.js';
 import { zipFiles, unzipFiles } from '../zip.js';
@@ -344,7 +344,7 @@ export async function createUvaService({enabled=false,directory:root='',profile=
     // A transparent background (base image promoted to an image object) renders on white; a solid one (a Graph) in its colour.
     const b=s.background.kind==='asset'?await assetBytes(s.background.asset):await sharp({create:{width:Math.round(s.extent.width),height:Math.round(s.extent.height),channels:4,background:s.background.kind==='solid'?s.background.color:{r:255,g:255,b:255,alpha:1}}}).png().toBuffer();
     const entry=legacyEntry(s,await imageData(s),s.background.asset?.legacyImageId??canvasKeyOf(d)),hidden=new Set(s.layers.filter(l=>!l.visible||l.scratch).map(l=>l.id));
-    const svg=renderedObjects(entry).filter(r=>r.object.visibility==='public'&&!hidden.has(r.object.layer)).map(r=>`<g opacity="${s.layers.find(l=>l.id===r.object.layer)?.opacity??1}">${primitivesSvg(r.primitives,s.extent.width,s.extent.height)}</g>`).join('');
+    const svg=placedObjects(entry,r=>r.object.visibility==='public'&&!hidden.has(r.object.layer)).map(r=>`<g opacity="${s.layers.find(l=>l.id===r.object.layer)?.opacity??1}">${primitivesSvg(r.primitives,s.extent.width,s.extent.height)}</g>`).join('');
     const factor=Math.min(1,1000/Math.max(s.extent.width,s.extent.height)),width=Math.max(1,Math.round(s.extent.width*factor)),height=Math.max(1,Math.round(s.extent.height*factor));
     const bg=await sharp(b,{limitInputPixels:50_000_000}).rotate().resize(width,height,{fit:'fill'}).png().toBuffer();
     const editorImage={mimeType:'image/jpeg',data:(await sharp(bg).flatten({background:'#ffffff'}).jpeg({quality:75}).toBuffer()).toString('base64')};
