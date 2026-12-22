@@ -46,6 +46,51 @@ function selfMeets(ringPoints) {
     return meet(a, b, c, d) !== null;
   }));
 }
+const shoelace = (points) => Math.abs(points.reduce((sum, a, i) => { const b = points[(i + 1) % points.length]; return sum + a[0] * b[1] - b[0] * a[1]; }, 0)) / 2;
+
+// A traced pixel outline can pinch or run back along itself (a one-pixel neck or spur). Cuts it there and keeps the largest loop,
+// so what is stored obeys the same rule as any other outline. null when nothing simple is left, or edges cross outright.
+export function largestSimpleLoop(points) {
+  let ringPoints = points.map(([x, y]) => [round(x), round(y)]);
+  const same = (a, b) => micro(a[0]) === micro(b[0]) && micro(a[1]) === micro(b[1]);
+  for (let pass = 0; pass <= points.length * 2; pass++) {
+    ringPoints = ringPoints.filter((p, i) => !same(p, ringPoints[(i + 1) % ringPoints.length]));
+    const n = ringPoints.length;
+    if (n < 3) return null;
+    // A repeated point splits the ring into two loops.
+    let cut = null;
+    for (let i = 0; i < n && !cut; i++) for (let j = i + 1; j < n; j++) if (same(ringPoints[i], ringPoints[j])) { cut = [i, j]; break; }
+    if (cut) {
+      const [i, j] = cut, one = ringPoints.slice(i, j), other = [...ringPoints.slice(j), ...ringPoints.slice(0, i)];
+      ringPoints = shoelace(one) > shoelace(other) ? one : other;
+      continue;
+    }
+    // A point lying on another edge: put it into that edge, so the next pass splits there.
+    let added = false;
+    for (let k = 0; k < n && !added; k++) for (let e = 0; e < n; e++) {
+      const a = ringPoints[e], b = ringPoints[(e + 1) % n], p = ringPoints[k];
+      if (k !== e && k !== (e + 1) % n && !side(a, b, p) && within(a, b, p)) { ringPoints.splice(e + 1, 0, [...p]); added = true; break; }
+    }
+    if (!added) return selfMeets(ringPoints) || !shoelace(ringPoints) ? null : ringPoints;
+  }
+  return null;
+}
+
+// The regions engine's detections as regions to store, with what could not be kept counted, not dropped silently.
+export function regionsFromDetections(detections) {
+  const out = [];
+  let skipped = 0, trimmed = 0, lost = 0, total = 0;
+  for (const d of detections) {
+    const traced = d.mark?.type === "polyline" ? d.mark.points.map((p) => [p.x, p.y]) : null;
+    const kept = traced && largestSimpleLoop(traced);
+    if (!kept || kept.length > REGION_LIMITS.outlinePoints) { skipped++; continue; }
+    const before = shoelace(traced), after = shoelace(kept);
+    total += before;
+    if (kept.length !== traced.length || Math.abs(before - after) > 1e-9) { trimmed++; lost += Math.max(0, before - after); }
+    out.push({ outline: kept });
+  }
+  return { regions: out, skipped, trimmed, trimmedAreaShare: total ? round(lost / total) : 0 };
+}
 // Holes lie strictly inside the outline and apart from each other, so a region's area is its outline less its holes.
 function checkHoles(outline, holes, name) {
   holes.forEach((hole, i) => {
@@ -179,8 +224,6 @@ function fitHistory(record) {
   record.history = [created, ...kept];
 }
 
-const area = (points) => Math.abs(points.reduce((s, a, i) => { const b = points[(i + 1) % points.length]; return s + a[0] * b[1] - b[0] * a[1]; }, 0)) / 2;
-
 export function summarize(record) {
   // Maps, not plain objects: a class may be named "constructor" or "__proto__".
   const classes = new Map(), verification = new Map(), count = (map, key) => map.set(key, (map.get(key) ?? 0) + 1);
@@ -188,7 +231,7 @@ export function summarize(record) {
   for (const r of record.regions) {
     if (r.class) count(classes, r.class);
     count(verification, r.verification);
-    covered += area(r.outline) - (r.holes ?? []).reduce((s, h) => s + area(h), 0);
+    covered += shoelace(r.outline) - (r.holes ?? []).reduce((s, h) => s + shoelace(h), 0);
   }
   return {
     id: record.id, revision: record.revision, imageId: record.source.imageId, regions: record.regions.length, classes: Object.fromEntries(classes), verification: Object.fromEntries(verification),

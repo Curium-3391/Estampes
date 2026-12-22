@@ -73,7 +73,7 @@ import { registerUvaTools } from "./src/uva/mcp-tools.js";
 import { createRecordStore } from "./src/uva/record-store.js";
 import { createModelStore } from "./src/models/store.js";
 import { createFlowStore } from "./src/flow/store.js";
-import { createRegionStore, summarize as summarizeRegionSet, REGION_LIMITS } from "./src/regions/store.js";
+import { createRegionStore, summarize as summarizeRegionSet, regionsFromDetections, REGION_LIMITS } from "./src/regions/store.js";
 import { createFlowService } from "./src/flow/service.js";
 import { createModuleHost } from "./src/modules/index.js";
 import { resolveAdminKey } from "./src/modules/admin.js";
@@ -2777,7 +2777,7 @@ function makeServer() {
     "create_region_set",
     {
       title: "Save regions of an image as a set",
-      description: "Save closed regions (grains, cells, particles, pads, areas) of an image as a region set: a stored object of its own with stable region ids, not marks on the canvas, so it can hold many regions. Every region starts unverified; only a person can confirm one. Nothing is drawn. Read it back with get_region_set. Coordinates are 0..1 of the image (or of derivedViewId, mapped back). Change a set with edit_region_set.",
+      description: "Save closed regions (grains, cells, particles, pads, areas) of an image as a region set: a stored object of its own with stable region ids, not marks on the canvas, so it can hold many regions. Give `regions` (outlines you traced), or `detect` to run the `regions` engine of detect_features and save all it finds (up to 1000) without passing outlines through the conversation; try the parameters with detect_features first. Every region starts unverified; only a person can confirm one. Nothing is drawn. Read it back with get_region_set, change it with edit_region_set. Coordinates are 0..1 of the image (or of derivedViewId, mapped back).",
       inputSchema: z.object({
         imageId: ImageIdSchema, ...SpaceArgs,
         regions: z.array(z.object({
@@ -2785,23 +2785,43 @@ function makeServer() {
           holes: z.array(z.array(FramePoint).min(3).max(REGION_LIMITS.outlinePoints)).max(REGION_LIMITS.holes).optional(),
           class: z.string().max(REGION_LIMITS.classChars).optional().describe("A class name the picture or the user supports"),
           confidence: z.number().min(0).max(1).optional(),
-        })).min(1).max(REGION_LIMITS.regions),
+        })).min(1).max(REGION_LIMITS.regions).optional(),
+        detect: z.object({
+          params: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).default({}).describe("As for detect_features engine regions (polarity, minArea, split, ...)"),
+          region: RegionSchema.optional(),
+          sampling: SamplingSchema.optional(),
+        }).strict().optional().describe("Instead of `regions`. With derivedViewId it reads that view's pixels (no region or sampling then)"),
         commandId: z.string().min(1).max(64).optional().describe("Repeat the same id to retry without making a second set"),
       }),
     },
-    async ({ imageId, derivedViewId, units, regions, commandId }) => {
+    async ({ imageId, derivedViewId, units, regions, detect, commandId }) => {
       try {
-        const store = regionStore(), entry = await ensureImage(imageId), space = spaceOf(entry, derivedViewId);
-        const map = (points) => sourceNormalized(entry, space, points, units);
-        const record = await store.create({
-          source: { imageId, sourceAssetSha256: String(entry.sourceAssetId ?? "").replace(/^sha256:/, ""), ...(derivedViewId ? { derivedViewId } : {}) },
-          regions: regions.map((r) => ({ ...r, outline: map(r.outline), ...(r.holes ? { holes: r.holes.map(map) } : {}) })),
-          provenance: { engine: "manual", createdAt: new Date().toISOString() }, commandId,
-        });
+        if (!regions === !detect) throw new Error("Pass regions or detect");
+        const store = regionStore(), entry = await ensureImage(imageId), createdAt = new Date().toISOString();
+        const source = { imageId, sourceAssetSha256: String(entry.sourceAssetId ?? "").replace(/^sha256:/, ""), ...(derivedViewId ? { derivedViewId } : {}) };
+        let items, provenance, detection;
+        if (detect) {
+          const res = await runEngine(entry, "regions", { derivedViewId, region: detect.region, sampling: detect.sampling, params: { ...detect.params, contours: true }, maxRegions: REGION_LIMITS.regions });
+          if (res.status !== "ok") throw new Error("The regions engine " + res.status + (res.reasons?.length ? ": " + res.reasons.join("; ") : ""));
+          const { regions: found, skipped, trimmed, trimmedAreaShare } = regionsFromDetections(res.detections);
+          const overLimit = (res.quality?.regions ?? res.detections.length) - res.detections.length;
+          if (!found.length) throw new Error("The engine found no region that can be saved (" + res.detections.length + " detections)");
+          items = found;
+          detection = { saved: found.length, skipped, trimmed, trimmedAreaShare, overLimit, warnings: res.warnings };
+          provenance = { engine: "regions", engineVersion: res.engineVersion, params: detect.params, ...(detect.region ? { region: detect.region } : {}), ...(detect.sampling ? { sampling: detect.sampling } : {}), createdAt };
+        } else {
+          const space = spaceOf(entry, derivedViewId), map = (points) => sourceNormalized(entry, space, points, units);
+          items = regions.map((r) => ({ ...r, outline: map(r.outline), ...(r.holes ? { holes: r.holes.map(map) } : {}) }));
+          provenance = { engine: "manual", createdAt };
+        }
+        // A retry compares the regions, not the provenance, whose time differs.
+        const record = await store.create({ source, regions: items, provenance, origin: detect ? "engine" : "assistant", commandId });
         const summary = summarizeRegionSet(record);
+        const left = detection && [detection.skipped ? detection.skipped + " outline(s) could not be kept" : "", detection.overLimit ? detection.overLimit + " smaller region(s) are over the limit" : "",
+          detection.trimmed ? detection.trimmed + " pinched outline(s) were cut to their main loop" : "", "outer outlines only: holes are not traced"].filter(Boolean).join("; ");
         return {
-          content: [{ type: "text", text: "Saved region set " + record.id + " with " + summary.regions + " region(s) on " + imageId + ", all unverified. Nothing is drawn on the canvas." }],
-          structuredContent: { kind: "estampes.region-set", regionSetId: record.id, ...summary },
+          content: [{ type: "text", text: "Saved region set " + record.id + " with " + summary.regions + " region(s) on " + imageId + ", all unverified. Nothing is drawn on the canvas." + (left ? " " + left + "." : "") }],
+          structuredContent: { kind: "estampes.region-set", regionSetId: record.id, ...summary, ...(detection ? { detection } : {}) },
         };
       } catch (error) { return fail(error); }
     }

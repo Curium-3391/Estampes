@@ -3,8 +3,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import sharp from "sharp";
 import { join } from "node:path";
-import { createRegionStore, summarize, REGION_LIMITS } from "../src/regions/store.js";
+import { createRegionStore, summarize, largestSimpleLoop, regionsFromDetections, REGION_LIMITS } from "../src/regions/store.js";
 import { startCanvasStoreServer } from "./helpers/canvas-store-server.js";
 
 const square = (x, y, s) => [{ x, y }, { x: x + s, y }, { x: x + s, y: y + s }, { x, y: y + s }];
@@ -65,6 +66,37 @@ test("a repeated commandId answers with the first set", async () => {
   assert.equal(a.id, b.id);
   assert.equal(records.map.size, 1);
   await assert.rejects(make(store, { commandId: "c1", regions: [{ outline: square(0, 0, 0.3) }] }), /different change/);
+});
+
+test("a pinched or spurred outline is cut to its main loop, and what cannot be kept is counted", () => {
+  // a square with a one-pixel spur, and the same square pinched to a small second loop
+  const spur = [[0.1, 0.1], [0.5, 0.1], [0.7, 0.1], [0.5, 0.1], [0.5, 0.5], [0.1, 0.5]];
+  assert.deepEqual(largestSimpleLoop(spur), [[0.5, 0.1], [0.5, 0.5], [0.1, 0.5], [0.1, 0.1]]);
+  const pinched = [[0.1, 0.1], [0.5, 0.1], [0.5, 0.3], [0.6, 0.35], [0.6, 0.25], [0.5, 0.3], [0.5, 0.5], [0.1, 0.5]];
+  assert.equal(largestSimpleLoop(pinched).length, 5);
+  assert.equal(largestSimpleLoop([[0, 0], [1, 1], [1, 0], [0, 1]]), null, "edges that cross are not repaired");
+  const poly = (points) => ({ mark: { type: "polyline", points: points.map(([x, y]) => ({ x, y })) } });
+  const r = regionsFromDetections([poly(spur), poly([[0, 0], [1, 1], [1, 0], [0, 1]]), { mark: { type: "rect" } }, {}]);
+  assert.deepEqual([r.regions.length, r.skipped, r.trimmed], [1, 3, 1]);
+});
+
+test("MCP: detect regions and save them as a set", { timeout: 180000 }, async (t) => {
+  const storage = await mkdtemp(join(tmpdir(), "region-legacy-")), beta = await mkdtemp(join(tmpdir(), "region-uva-"));
+  t.after(() => Promise.all([rm(storage, { recursive: true, force: true }), rm(beta, { recursive: true, force: true })]));
+  const s = await startCanvasStoreServer(storage, beta);
+  t.after(() => s.kill());
+  // 120 dark squares on white: more than detect_features lists by default.
+  const dots = Array.from({ length: 120 }, (_, i) => `<rect x="${10 + (i % 12) * 30}" y="${10 + Math.floor(i / 12) * 30}" width="16" height="16" fill="#000"/>`).join("");
+  const data = (await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="380" height="320"><rect width="380" height="320" fill="#fff"/>${dots}</svg>`)).png().toBuffer()).toString("base64");
+  const imageId = (await s.call("upload_visual_image", { total: data.length, offset: 0, data, fileName: "dots.png" })).structuredContent.imageId;
+  const made = (await s.call("create_region_set", { imageId, detect: { params: { polarity: "dark" } }, commandId: "d1" })).structuredContent;
+  assert.deepEqual([made.regions, made.detection.saved, made.detection.skipped, made.detection.overLimit], [120, 120, 0, 0]);
+  const again = (await s.call("create_region_set", { imageId, detect: { params: { polarity: "dark" } }, commandId: "d1" })).structuredContent;
+  assert.equal(again.regionSetId, made.regionSetId);
+  const page = (await s.call("get_region_set", { regionSetId: made.regionSetId, limit: 1 })).structuredContent;
+  assert.equal(page.items[0].origin, "engine");
+  assert.equal(page.provenance.engine, "regions");
+  assert.equal((await s.raw("create_region_set", { imageId })).isError, true);
 });
 
 test("edits apply together under the expected revision, keep ids unique and can be undone step by step", async () => {

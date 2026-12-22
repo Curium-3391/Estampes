@@ -1,6 +1,6 @@
 # RegionSet: editable regions of an image (#116)
 
-Status: **A2a and A2b implemented** (`create_region_set`, `get_region_set`, `edit_region_set`), without `confirm` / `reject`; the rest is proposed. It fixes the direction agreed for #116 (a record of its own, not ordinary marks) and lists what must be true before it ships.
+Status: **A2a, A2b and A3 implemented** (`create_region_set`, `get_region_set`, `edit_region_set`), without `confirm` / `reject`; the rest is proposed. It fixes the direction agreed for #116 (a record of its own, not ordinary marks) and lists what must be true before it ships.
 
 ## Why not marks
 
@@ -60,7 +60,7 @@ A set also has to survive: restart, workspace copy (an independent set, `derived
 2. **A2b** edit operations, revision conflicts, undo. Done, except confirm / reject (moved to A2c).
 3. **A2c** drawing on the canvas and editing in the widget.
 4. **A2d** workspace copy and bundle round trip.
-5. **A3** `detect_features` can save its regions as a set.
+5. **A3** detected regions can be saved as a set. Done as `create_region_set` with `detect`, which runs the `regions` engine itself, so `detect_features` stays read-only and outlines need not pass through the conversation. It takes up to 1000 regions. Only outer outlines are traced (no holes). On 12 ground-truthed grain images (400×300) about 1 to 3 % of the traced outlines pinched or doubled back; they are cut to their main loop (under 0.15 % of the area lost), and 0 to 2 per image whose edges cross are left out and counted in the result.
 
 ## Open questions
 
