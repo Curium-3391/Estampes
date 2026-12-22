@@ -49,6 +49,7 @@ import { measureQuality, clippingMap } from "./src/image/quality.js";
 import { runEngine, listEngines } from "./src/image/engines.js";
 import { pdfAvailable, renderPdfPage, pdfInfo, isPdf, MAX_DPI } from "./src/image/pdf.js";
 import { calibrate, measure, toSpacePixels, spaceToNormalized, defaultSigma, UNITS } from "./src/image/measure.js";
+import { fitFrame, mapFramePoints, FRAME_MODELS, MAX_PAIRS } from "./src/visual/frames.js";
 import {
   overlayGrid, previewImage, cellCenter, rowLabel, displayImage, widgetImage, compactForDisplay, regionTile,
 } from "./src/image-ops.js";
@@ -2695,6 +2696,73 @@ function makeServer() {
     }
   );
 
+  const FrameName = z.string().regex(/^[A-Za-z][A-Za-z0-9_-]{0,31}$/);
+  const MAX_FRAMES_PER_IMAGE = 8;
+  const FramePoint = z.object({ x: z.number().finite(), y: z.number().finite() });
+  const sourceNormalized = (entry, space, points, units) => spaceToNormalized(entry, space, toSpacePixels(entry, space, points, units));
+
+  server.registerTool(
+    "calibrate_frame",
+    {
+      title: "Calibrate a data frame on an image",
+      description: "Tie a picture to the coordinates of what it shows (an oscilloscope screen, a chart, a printed grid, a flat board): give 4 or more matched points, each with its place in the image and its value in data units, and Estampes fits a perspective (homography) map both ways. `affine` (3+ points) is only for a straight-on view. Use grid corners spread over the whole area; 5 or more points also give an independent leave-one-out error. Stored with the image under `frame` (same name replaces it). Curved screens or lens distortion are not modelled. Then use map_frame_points.",
+      inputSchema: z.object({
+        imageId: ImageIdSchema, ...SpaceArgs,
+        frame: FrameName.default("graph").describe("Name of this calibration, per image"),
+        pairs: z.array(z.object({ image: FramePoint.describe("Where the point is, in `units`"), data: FramePoint.describe("Its value in data units") })).min(3).max(MAX_PAIRS),
+        model: z.enum(FRAME_MODELS).default("homography"),
+        dataUnits: z.object({ x: z.string().max(16).optional(), y: z.string().max(16).optional() }).strict().optional().describe("Names of the data units, such as ns and mV; only ones the picture or the user states"),
+      }),
+    },
+    async ({ imageId, derivedViewId, units, frame, pairs, model, dataUnits }) => {
+      try {
+        const entry = await ensureImage(imageId), space = spaceOf(entry, derivedViewId);
+        const image = sourceNormalized(entry, space, pairs.map((p) => p.image), units);
+        const size = { width: entry.sourceInfo?.width ?? entry.width, height: entry.sourceInfo?.height ?? entry.height };
+        const cal = fitFrame({ pairs: pairs.map((p, i) => ({ data: p.data, image: image[i] })), model, size, dataUnits });
+        const frames = (entry.frames ??= new Map());
+        if (!frames.has(frame) && frames.size >= MAX_FRAMES_PER_IMAGE) throw new Error("This image already has " + MAX_FRAMES_PER_IMAGE + " frames; reuse one of: " + [...frames.keys()].join(", "));
+        frames.set(frame, cal);
+        await saveDerived(entry);
+        const held = cal.quality.heldOut;
+        return {
+          content: [{ type: "text", text: "Frame \"" + frame + "\" set (" + model + ", " + cal.pairs + " points). Confidence: " + cal.confidence + " (" + cal.reasons.join("; ") + "). " +
+            (held ? "Held-out error: median " + held.imagePx.median + " px, max " + held.imagePx.max + " px. " : "") + "The fit says where the points you gave map; it does not check that they are right." }],
+          structuredContent: { kind: "estampes.frame", imageId, frame, ...cal },
+        };
+      } catch (error) { return fail(error); }
+    }
+  );
+
+  server.registerTool(
+    "map_frame_points",
+    {
+      title: "Map points between image and data",
+      description: "Convert points through a calibrate_frame calibration, image-to-data or data-to-image. Image points are 0..1 of the image (marks' coordinates); results in the image are the same. A point outside the calibration points is flagged insideCalibrated:false (extrapolated), and one that cannot be mapped is reported, never clamped. Nothing is drawn.",
+      inputSchema: z.object({
+        imageId: ImageIdSchema, ...SpaceArgs,
+        frame: FrameName.default("graph"),
+        direction: z.enum(["image-to-data", "data-to-image"]).default("image-to-data"),
+        points: z.array(FramePoint).min(1).max(200).describe("Image points (in `units`, of the image or derivedViewId) or data points, by direction"),
+      }),
+    },
+    async ({ imageId, derivedViewId, units, frame, direction, points }) => {
+      try {
+        const entry = await ensureImage(imageId), cal = entry.frames?.get(frame);
+        if (!cal) throw new Error("No frame \"" + frame + "\" on " + imageId + "; call calibrate_frame first" + (entry.frames?.size ? " (existing: " + [...entry.frames.keys()].join(", ") + ")" : ""));
+        const input = direction === "image-to-data" ? sourceNormalized(entry, spaceOf(entry, derivedViewId), points, units) : points;
+        const mapped = mapFramePoints(cal, input, direction);
+        const bad = mapped.filter((p) => p.status !== "ok").length, outside = mapped.filter((p) => p.insideCalibrated === false).length;
+        return {
+          content: [{ type: "text", text: mapped.length + " point(s) mapped " + direction + " through \"" + frame + "\" (confidence " + cal.confidence + ")" +
+            (outside ? "; " + outside + " outside the calibration points, so extrapolated" : "") + (bad ? "; " + bad + " could not be mapped" : "") + ". " +
+            mapped.slice(0, 20).map((p) => p.to ? "(" + p.to.x + ", " + p.to.y + ")" : p.status).join(" ") }],
+          structuredContent: { kind: "estampes.frame-points", imageId, frame, direction, confidence: cal.confidence, ...(cal.dataUnits ? { dataUnits: cal.dataUnits } : {}), points: mapped },
+        };
+      } catch (error) { return fail(error); }
+    }
+  );
+
   server.registerTool(
     "render_pdf_page",
     {
@@ -3031,7 +3099,7 @@ const httpServer = createHttpServer((req, res) => {
       visualInputFormat: "mcp-image-content-png",
       visualModelVisibility: "host-dependent-unverified",
       accessKeyRequired: Boolean(ACCESS_KEY),
-      imageTools: ["load_image", "process_image", "overlay_grid", "inspect_image", "get_derived_view", "register_images", "compare_images", "assess_image", "calibrate_scale", "measure_image", "render_pdf_page", "detect_features"],
+      imageTools: ["load_image", "process_image", "overlay_grid", "inspect_image", "get_derived_view", "register_images", "compare_images", "assess_image", "calibrate_scale", "measure_image", "calibrate_frame", "map_frame_points", "render_pdf_page", "detect_features"],
       imageApi: VIEW_API,
       imageInput: ["openai-file-param", "https-url"],
       visualProtocol: VISUAL_PROTOCOL,

@@ -139,6 +139,17 @@ A rectangle read off a rotated or warped view is not a rectangle on the image an
 
 `calibrate_scale` fixes a known length between two points in one measurement space, the source image or one derived view, and stores it with the image. `measure_image` returns distance, path length, area or angle with an uncertainty from point precision and the scale; without a calibration the unit is `px`. Measure on a perspective-rectified view of a flat surface, where distances are uniform; on a tilted photo the tool warns.
 
+## Data frames
+
+`calibrate_frame` ties a picture to the coordinates of what it shows, such as an oscilloscope screen, a chart or a printed grid. You give matched points (`pairs`: where the point is in the image, and its value in data units). `homography` needs 4 or more and handles a tilted photo of a flat surface; `affine` needs 3 or more and suits a straight-on view. `map_frame_points` then converts points in either direction.
+
+- Image coordinates are 0..1 of the oriented source image, the space marks live in. Points given in a processed view (`derivedViewId`) are mapped back to the source first, so one frame serves the image and its views.
+- Exactly four points (three for affine) fit exactly, so the confidence is `unverified`. More points give a leave-one-out error in image pixels, and `high`, `medium` or `low` follows from it and from how much of the image the points cover. It measures consistency, not whether the values you typed are right.
+- Points outside the calibration points are flagged `insideCalibrated: false`; points past the projective horizon are `beyond-horizon`. Nothing is clamped.
+- Lens distortion and curved screens are not modelled.
+- Data units are only the names you pass in `dataUnits`; Estampes does not infer them.
+- A frame is stored with the image (up to 8 per image, kept across restarts when storage is on). It is not part of a mark, a Graph or an `.estampes` bundle yet, and builds older than this one drop it if they rewrite the image's derived record.
+
 ## PDF pages
 
 `render_pdf_page` turns one physical PDF page into an ordinary image (an `imageId`), so everything above, marks and exports included, works on it. PDF support is optional so the core stays small: it needs `pdfjs-dist` and `@napi-rs/canvas`. Install them with `npm i --no-save pdfjs-dist @napi-rs/canvas`, or build the Docker image with `--build-arg ESTAMPES_WITH_PDF=1` (adds about 60 MB, amd64 and arm64). Without them the tool says it is unavailable and nothing else changes.

@@ -4,6 +4,8 @@ The version in `package.json` is the single source of truth. Earlier milestone d
 
 ## Unreleased
 
+- Data frames (#79, first step): new tools `calibrate_frame` and `map_frame_points` fit a perspective (or affine) map between matched image points and data coordinates and convert points both ways, with a leave-one-out error, a confidence and an extrapolation flag. Stored with the image; Graph drawing, marks and `.estampes` bundles are unchanged. Tested on synthetic data only; not run on a real photo or host.
+
 - Loading progress for sandboxed web views (#220): while the files load, the view shows how many parts have arrived out of the total (`3 / 6`) with a progress bar, both when parts are asked for together and after it falls back to one at a time, and the status line says once when it falls back. Display only: how parts are fetched, the 12 s host-call limit and the checks are unchanged. Tested with the scripted host in Chromium; not run on a real host.
 
 - Faster loading of sandboxed web views (#220): `ui.get` can send a file gzipped (new optional `encoding: "gzip"`), the widget asks for up to 6 parts at the same time (one after another if the host cannot do that), and it no longer asks for document changes after every part. The limit per part, the size check and the SHA-256 check on the uncompressed file are unchanged, unpacking stops at the named size, and a browser without `DecompressionStream` gets the files uncompressed as before.
