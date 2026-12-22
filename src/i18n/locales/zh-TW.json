@@ -611,6 +611,7 @@
   "vs.objects.restore": "復原上次刪除的物件",
   "vs.objects.restored": "已復原刪除的物件",
   "vs.regions.summary": "區域集",
+  "vs.regions.summaryCount": "區域集 · {sets} 組 · {unverified} 個未判定",
   "vs.regions.none": "這張圖沒有儲存的區域集。",
   "vs.regions.set": "區域集",
   "vs.regions.setName": "第 {n} 組（{count} 個區域）",

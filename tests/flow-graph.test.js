@@ -41,7 +41,7 @@ test("the shape is checked without any module: ids, limits, edges to nodes that 
 
 test("modules and capabilities must exist, run without a document, and answer at once", () => {
   assert.deepEqual(codes(validateFlow(flow([node("a", "org.example.gone", "x")]), registry)), ["unknown-capability"]);
-  assert.deepEqual(codes(validateFlow(flow([node("a", PLOT, "onpage", { v: 1 })]), registry)), ["unsupported-target"]);
+  assert.deepEqual(codes(validateFlow(flow([node("a", PLOT, "onpage", { v: 1 })]), registry)), ["missing-canvas"]);
 });
 
 test("literals are checked against the input's own schema, and unknown inputs are named", () => {
@@ -51,7 +51,7 @@ test("literals are checked against the input's own schema, and unknown inputs ar
 
 test("an edge needs a typed upstream, real ports, compatible types, one feeder per input, and no literal beside it", () => {
   const base = (edges, nodes = good().nodes) => validateFlow(flow(nodes, edges), registry);
-  assert.deepEqual(codes(base([edge("rc1", "fc", "plot", "fc"), edge("rc1", "tau", "plot", "fc")])).sort(), ["input-fed-twice", "type-mismatch"], "tau has no upper bound, so it does not fit");
+  assert.deepEqual(codes(base([edge("rc1", "fc", "plot", "fc"), edge("rc1", "tau", "plot", "fc")])).sort(), ["input-fed-twice"], "tau has no upper bound; that is checked when its value arrives");
   assert.ok(codes(base([edge("rc1", "nope", "plot", "fc")])).includes("unknown-output"));
   assert.ok(codes(base([edge("rc1", "fc", "plot", "nope")])).includes("unknown-input"));
   const untyped = [node("u", RC, "untyped", { x: 1 }), node("plot", PLOT, "response", { points: 5 })];
@@ -59,7 +59,7 @@ test("an edge needs a typed upstream, real ports, compatible types, one feeder p
   assert.ok(codes(base([edge("rc1", "fc", "plot", "points")])).includes("type-mismatch"), "a number cannot feed an integer");
   const both = [node("rc1", RC, "cutoff", { r: 1, c: 1 }), node("plot", PLOT, "response", { fc: 5 })];
   assert.ok(codes(base([edge("rc1", "fc", "plot", "fc")], both)).includes("literal-and-edge"));
-  // fc here can be 0..1e9 and the plot accepts up to 1e12: fits; the reverse range would not.
+  // fc here can be 0..1e9 and the plot accepts up to 1e12: fits.
   assert.equal(base([edge("rc1", "fc", "plot", "fc")]).ok, true);
 });
 

@@ -14,6 +14,8 @@ import { createNotebooks } from "../src/cas/notebooks.js";
 import * as cas from "../src/builtin-modules/cas/index.js";
 const { configure } = cas;
 import { runFlow, emptyState } from "../src/flow/run.js";
+import { validateManifest, runtimeManifest } from "../src/modules/manifest.js";
+import { declarativeRuntime } from "../src/modules/runtimes/declarative.js";
 import { validateFlow, FLOW_SCHEMA } from "../src/flow/graph.js";
 
 const python = process.env.PYTHON || "python3";
@@ -23,7 +25,7 @@ const obj = (properties, required = []) => ({ type: "object", additionalProperti
 // An invented module that knows nothing about the calculator: it takes a number.
 const other = { schema: "estampes.module/2", id: OTHER, name: "Other", description: "An invented module.", version: "1.0.0", publisher: { name: "Example" }, license: "MPL-2.0", category: "diagram",
   coreCompatibility: ">=0.10.0 <1.0.0", permissions: [], runtime: { kind: "builtin", entry: OTHER, abi: 1 },
-  capabilities: [{ id: "double", title: "Double", description: "Doubles a number.", target: "none", needs: [], inputSchema: obj({ x: { type: "number" } }, ["x"]), outputSchema: obj({ doubled: { type: "number" } }, ["doubled"]) }] };
+  capabilities: [{ id: "double", title: "Double", description: "Doubles a number.", target: "none", needs: [], inputSchema: obj({ x: { type: "number", minimum: 1 } }, ["x"]), outputSchema: obj({ doubled: { type: "number" } }, ["doubled"]) }] };
 let proc, dir, h;
 
 before(async () => {
@@ -86,4 +88,23 @@ test("one solution is a number too, and a result the next step could not read is
   const gamma = await run({ schema: FLOW_SCHEMA, nodes: [node("g", { operation: "integrate", text: "exp(-x)*ln(x)", variable: "x", lower: "0", upper: "oo" })], edges: [] });
   assert.equal(gamma.state.nodes.g.data.text, undefined, JSON.stringify(gamma.state.nodes.g));
   assert.ok(Math.abs(gamma.state.nodes.g.data.value + 0.5772156649) < 1e-6);
+});
+
+test("a calculated number outside the input's range fails that step when it arrives", { skip }, async () => {
+  const out = await run({ schema: FLOW_SCHEMA, nodes: [{ id: "r", module: CAS, capability: "compute_number", params: { operation: "evaluate", text: "1/2" } }, { id: "d", module: OTHER, capability: "double" }], edges: [edge("r", "value", "d", "x")] });
+  assert.deepEqual(out.failed, ["d"]);
+  assert.match(out.state.nodes.d.message, />= 1/);
+});
+
+// A code-free package module (a circuit drawn as text, say): a calculated value is written into its text by the template.
+test("a declarative module composes text from a calculated number and hands it on", { skip }, async () => {
+  const str = { type: "string", maxLength: 200 };
+  const manifest = { schema: "estampes.module/2", id: "org.example.netlist", name: "Netlist", description: "An invented declarative module.", version: "1.0.0", publisher: { name: "Example" }, license: "MPL-2.0",
+    category: "diagram", coreCompatibility: ">=0.10.0 <1.0.0", permissions: [], runtime: { kind: "declarative", entry: "none", abi: 1 },
+    capabilities: [{ id: "resistor", title: "Resistor line", description: "A netlist line.", target: "none", needs: [], inputSchema: obj({ ohms: { type: "number", minimum: 0 } }, ["ohms"]),
+      outputSchema: obj({ line: str }, ["line"]), data: { line: { $concat: ["r 0 0 ", { $param: "ohms" }, "\n"] } } }] };
+  validateManifest(manifest, { coreVersion: "0.18.0", v2: true });
+  const data = await declarativeRuntime.run({ manifest: runtimeManifest(validateManifest(manifest, { coreVersion: "0.18.0", v2: true })) }, "resistor", { ohms: 4700 });
+  assert.deepEqual(data.data, { line: "r 0 0 4700\n" });
+  assert.throws(() => validateManifest({ ...manifest, runtime: { kind: "builtin", entry: "none", abi: 1 } }, { coreVersion: "0.18.0", v2: true, builtin: true }), /data template is only for the declarative runtime/);
 });

@@ -21,14 +21,14 @@ export function createFlowService({ store, registry, router, now = () => new Dat
     const results = {};
     for (const [id, r] of Object.entries(f.results.nodes ?? {})) {
       const data = r.data === undefined ? undefined : JSON.stringify(r.data);
-      results[id] = { status: r.status, revision: r.revision, at: r.at, ...(r.code ? { code: r.code, message: r.message } : {}), ...(r.by ? { by: r.by } : {}),
+      results[id] = { status: r.status, revision: r.revision, at: r.at, ...(r.canvas ? { canvas: r.canvas } : {}), ...(r.code ? { code: r.code, message: r.message } : {}), ...(r.by ? { by: r.by } : {}),
         ...(data === undefined ? {} : data.length <= cut ? { data: r.data } : { dataPreview: data.slice(0, cut), truncated: true }) };
     }
     return { id: f.id, name: f.name, revision: f.revision, updatedAt: f.updatedAt, ...(f.archived ? { archived: true } : {}), flow: f.flow, valid: checked.ok, ...(checked.ok ? { order: checked.order } : { errors: checked.errors.slice(0, 20) }),
       ...(p?.ok ? { plan: p.nodes } : {}), results, running: running.has(f.id) };
   }
 
-  // What a person could add as a step: the capabilities of enabled modules that a flow can run (no document, answers at once), with the
+  // What a person could add as a step: the capabilities of enabled modules that a flow can run (no document, or one they can start themselves; answers at once), with the
   // fields they take and give. Read from the manifests; `exclude` leaves out modules whose capabilities are not meant as steps.
   function steps({ exclude = [] } = {}) {
     const out = [];
@@ -36,7 +36,7 @@ export function createFlowService({ store, registry, router, now = () => new Dat
       if (mod.record.state !== "enabled" || exclude.includes(mod.manifest.id)) continue;
       for (const c of mod.manifest.capabilities) {
         const d = describeNode(registry, { module: mod.manifest.id, capability: c.id });
-        if (!d || d.target !== "none" || d.async) continue;
+        if (!d || d.async || (d.target !== "none" && !d.target.endsWith("-or-new"))) continue;
         out.push({ module: d.module, capability: d.capability, title: c.title,
           inputs: inputPorts(d.inputSchema).map((x) => ({ name: x.name, type: typeOf(x.schema), required: x.required })),
           outputs: outputPorts(d.outputSchema).map((x) => ({ name: x.name, type: typeOf(x.schema), required: x.required })) });
@@ -79,6 +79,10 @@ export function createFlowService({ store, registry, router, now = () => new Dat
       try {
         const out = await runFlow({ flow: cur.flow, router, registry, state: cur.results, signal, now });
         const saved = await store.saveResults({ id, revision: cur.revision, results: out.state });
+        if (saved.status !== "saved") {
+          const drawn = Object.fromEntries(Object.entries(out.state.nodes).filter(([node, r]) => r.canvas && out.ran.includes(node)).map(([node, r]) => [node, { canvas: r.canvas, objects: r.objects ?? [] }]));
+          if (Object.keys(drawn).length) await store.saveDrawn({ id, drawn });
+        }
         const f = await store.read(id);
         return { ok: out.ok, ran: out.ran, reused: out.reused, failed: out.failed, blocked: out.blocked, cancelled: out.cancelled, resultsKept: saved.status === "saved", ...present(f, { brief }) };
       } finally { running.delete(id); }

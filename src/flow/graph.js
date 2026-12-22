@@ -8,6 +8,7 @@ import { assignable, outputPorts, inputPorts } from "../modules/schema-compat.js
 export const FLOW_SCHEMA = "estampes.flow/1";
 export const LIMITS = { nodes: 64, edges: 256, paramBytes: 4096 };
 const NODE_ID = /^[a-z][a-z0-9_-]{0,23}$/, PORT = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
+const DOCUMENT_ID = /^(img|gph):[0-9a-f]{16}(#c[0-9a-f]+)?$/;
 const MODULE_ID = /^[a-z0-9]+(\.[a-z0-9-]+)+$/, CAPABILITY_ID = /^[a-z][a-z0-9_]{0,47}$/;
 
 const err = (path, code, message) => ({ path, code, message });
@@ -41,6 +42,7 @@ export function checkShape(flow) {
     else ids.add(n.id);
     if (typeof n.module !== "string" || !MODULE_ID.test(n.module)) errors.push(err(p + ".module", "shape", "a module id"));
     if (typeof n.capability !== "string" || !CAPABILITY_ID.test(n.capability)) errors.push(err(p + ".capability", "shape", "a capability id"));
+    if (n.canvas !== undefined && (typeof n.canvas !== "string" || !DOCUMENT_ID.test(n.canvas))) errors.push(err(p + ".canvas", "shape", "canvas is a document id (imageId)"));
     if (n.params !== undefined && (!n.params || typeof n.params !== "object" || Array.isArray(n.params))) errors.push(err(p + ".params", "shape", "params is an object of literal inputs"));
     else if (n.params && Buffer.byteLength(JSON.stringify(n.params)) > LIMITS.paramBytes) errors.push(err(p + ".params", "limit", "params are larger than " + LIMITS.paramBytes + " bytes"));
   });
@@ -76,7 +78,8 @@ export function validateFlow(flow, registry) {
     const p = "nodes[" + i + "]", d = describeNode(registry, n);
     if (!d) return errors.push(err(p, "unknown-capability", n.module + " " + n.capability + " is not installed"));
     info.set(n.id, d);
-    if (d.target !== "none") errors.push(err(p, "unsupported-target", n.capability + " works on a document; a flow can only run capabilities that need no document yet"));
+    if (d.target === "none" && n.canvas !== undefined) errors.push(err(p + ".canvas", "unsupported-target", n.capability + " does not work on a document; leave canvas out"));
+    if (d.target !== "none" && !d.target.endsWith("-or-new") && n.canvas === undefined) errors.push(err(p + ".canvas", "missing-canvas", n.capability + " works on an existing document; name it in canvas"));
     if (d.async) errors.push(err(p, "unsupported-async", n.capability + " runs as a background job; a flow runs capabilities that answer at once"));
     for (const [k, v] of Object.entries(n.params ?? {})) {
       const prop = d.inputSchema.properties?.[k];
@@ -100,7 +103,6 @@ export function validateFlow(flow, registry) {
     if (owner.params && Object.hasOwn(owner.params, e.to.port)) errors.push(err(p + ".to", "literal-and-edge", key + " has a literal value and an edge"));
     const fit = assignable(source.schema, target.schema, e.from.node + "." + e.from.port);
     if (!fit.ok) errors.push(err(p, "type-mismatch", "cannot feed " + e.from.node + "." + e.from.port + " into " + key + ": " + fit.reason + " (" + fit.path + ")"));
-    else if (!source.required && target.required) errors.push(err(p, "type-mismatch", e.from.node + "." + e.from.port + " is optional in the result but " + key + " needs it"));
   });
   flow.nodes.forEach((n, i) => {
     const d = info.get(n.id);
