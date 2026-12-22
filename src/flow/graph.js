@@ -31,12 +31,13 @@ export function valueAt(value, path) {
   for (const seg of path) v = v && typeof v === "object" && Object.hasOwn(v, seg) ? v[seg] : undefined;
   return v;
 }
-// An input's schema with the fields that edges fill no longer required, to check the literals around them.
+// An input's schema with what edges fill no longer asked of the literals around it: a fed field is not required, a fed list position counts towards minItems.
 function withoutFed(schema, paths) {
   const copy = structuredClone(schema);
   for (const path of paths) {
     const holder = schemaAt(copy, path.slice(0, -1)), leaf = path[path.length - 1];
     if (holder?.required) holder.required = holder.required.filter((k) => k !== leaf);
+    if (holder?.type === "array" && holder.minItems) holder.minItems--;
   }
   return copy;
 }
@@ -145,6 +146,18 @@ export function validateFlow(flow, registry) {
       if (port.required && !Object.hasOwn(n.params ?? {}, port.name) && !fed.has(n.id + "." + port.name)) errors.push(err("nodes[" + i + "]", "missing-input", n.id + " needs " + port.name + " (a literal or an edge)"));
     }
   });
+  // Edges that add to a list add to its end, one position after another: a gap would reach the capability as an empty item.
+  const lists = new Map();
+  for (const e of flow.edges) {
+    const path = portPath(e.to.port), leaf = path[path.length - 1], list = e.to.node + "." + path.slice(0, -1).join(".");
+    if (path.length < 2 || !/^\d+$/.test(leaf)) continue;
+    const held = valueAt(flow.nodes.find((n) => n.id === e.to.node)?.params ?? {}, path.slice(0, -1));
+    if (Array.isArray(held)) lists.set(list, { from: held.length, at: [...(lists.get(list)?.at ?? []), Number(leaf)] });
+  }
+  for (const [list, { from, at }] of lists) {
+    const gap = at.sort((a, b) => a - b).some((n, i) => n > from + i);
+    if (gap) errors.push(err("edges", "unfilled-position", list + " would be left with an empty position; feed the positions from " + from + " on, one after another"));
+  }
   const sorted = order(flow);
   if (sorted.cycle) errors.push(err("edges", "cycle", "the nodes " + sorted.cycle.join(", ") + " feed each other in a loop; loops are not supported yet"));
   return errors.length ? { ok: false, errors } : { ok: true, errors: [], order: sorted.order };

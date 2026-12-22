@@ -38,3 +38,14 @@ test("a list result shorter than the item asked for fails the step", async () =>
   const run = await runFlow({ flow: f, router, registry });
   assert.equal(run.state.nodes.b.code, "missing-input");
 });
+
+test("positions added to a list count towards its minimum and may not leave a gap", async () => {
+  const list = { type: "array", minItems: 1, maxItems: 4, items: text };
+  const m = { id: "org.example.list", version: "1.0.0", capabilities: [manifest.capabilities[0], { id: "join", target: "none", inputSchema: obj({ values: list }, ["values"]) }], v2: { outputs: { split: manifest.v2.outputs.split } } };
+  const reg = { get: () => ({ manifest: m }) };
+  const f = (...ports) => ({ schema: FLOW_SCHEMA, edges: ports.map((port) => ({ from: { node: "a", port: "parts.0" }, to: { node: "b", port } })),
+    nodes: [{ id: "a", module: m.id, capability: "split", params: { text: "x y" } }, { id: "b", module: m.id, capability: "join", params: { values: [] } }] });
+  assert.deepEqual(validateFlow(f("values.0"), reg).errors, []);
+  assert.deepEqual(validateFlow(f("values.1", "values.0"), reg).errors, []);
+  assert.deepEqual(validateFlow(f("values.2"), reg).errors.map((e) => e.code), ["unfilled-position"]);
+});
