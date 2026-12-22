@@ -61,7 +61,7 @@ Repeat the pull and up commands to update. For a reproducible test, set `ESTAMPE
 
 `docker compose up -d` starts a second container, `cas`, which runs the SymPy calculator ([CAS](CAS.md)) with no network and a read-only filesystem; only Estampes can reach it, through a Unix socket on the `cas-run` volume. Stop it and only calculations stop working. `/healthz` reports whether it is available. Calculator limits are set on that container (see `.env.example`).
 
-PDF page rendering is optional: build with `docker compose build --build-arg ESTAMPES_WITH_PDF=1` (adds about 60 MB). See [PDF pages](IMAGE-PIPELINE.md#pdf-pages).
+PDF page rendering and OCR are optional. To include them, put `ESTAMPES_WITH_PDF=1` (adds about 60 MB, see [PDF pages](IMAGE-PIPELINE.md#pdf-pages)) or `ESTAMPES_WITH_OCR=1` (the `ocr` engine of `detect_features`, tesseract.js) in `.env` and run `docker compose up -d --build`. OCR downloads its English language data over the network when it runs; to keep it offline, mount a folder of uncompressed `.traineddata` files and point `ESTAMPES_OCR_LANG_PATH` at it.
 
 ### Fonts for other languages
 

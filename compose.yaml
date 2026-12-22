@@ -5,7 +5,12 @@
 # and updates, only `docker compose down -v` deletes them. Back up both.
 services:
   estampes:
-    build: .
+    build:
+      context: .
+      # Optional extras, kept across rebuilds when set in .env (1 = include).
+      args:
+        ESTAMPES_WITH_PDF: "${ESTAMPES_WITH_PDF:-0}"
+        ESTAMPES_WITH_OCR: "${ESTAMPES_WITH_OCR:-0}"
     image: estampes:local
     container_name: estampes
     restart: unless-stopped

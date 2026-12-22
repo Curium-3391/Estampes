@@ -532,7 +532,8 @@
           },
           "label": {
             "type": "string",
-            "maxLength": 64
+            "maxLength": 64,
+            "description": "name written at the end of the curve (empty hides it); default follows the formula"
           }
         }
       },
