@@ -172,21 +172,24 @@ async function compute1(p) {
   if (!outcome.result) throw new Error(outcome.error.message);
   const r = outcome.result;
   const solutions = p.operation === "solve" && Array.isArray(r.items) ? r.items.map((x) => x.plain) : null;
-  // A solve that answers with a set (Reals, an interval) has no expression to pass on: "Reals" would read back as a variable.
-  const plain = p.operation === "solve" ? (solutions?.length === 1 ? solutions[0] : null) : r.exact?.plain;
+  // The one expression there is to pass on, if any. None for an undefined result (zoo and nan would read back as variables), and none for a solve
+  // that answers with a set ("Reals" likewise) or with several or no solutions.
+  const one = r.status === "undefined" ? null : p.operation === "solve" ? (solutions?.length === 1 ? r.items[0] : null) : r.exact;
+  // A truth value (x = x evaluates to True) is not an expression either.
+  const plain = one?.plain === "True" || one?.plain === "False" ? undefined : one?.plain;
   const readable = async (text) => {
     if (typeof text !== "string" || !text || text.length > 4096) return false;
     // Parsing alone is not enough: an unknown function name (ceiling(x)) parses but the next step could not work with it.
     return !!(await compute(blank, { operation: "evaluate", text })).result;
   };
-  const real = solutions ? solutions.length === 1 : true;
   // One solution is still approximated as a list: "[2.00000000000000]".
-  const number = real ? Number(solutions ? (r.approx?.plain ?? plain)?.replace(/^\[(.*)\]$/, "$1") : r.approx?.plain ?? plain) : NaN;
-  const latex = r.exact?.latex;
+  const approx = solutions ? r.approx?.plain?.replace(/^\[(.*)\]$/, "$1") : r.approx?.plain;
+  const number = plain ? Number(approx ?? plain) : NaN;
+  const passed = await readable(plain);
   const data = { status: r.status,
-    ...(await readable(plain) ? { text: plain } : {}),
-    ...(typeof latex === "string" && latex.length <= 4096 ? { latex } : {}),
-    ...(plain && Number.isFinite(number) ? { value: number } : {}),
+    ...(passed ? { text: plain } : {}),
+    ...(passed && typeof one.latex === "string" && one.latex.length <= 4096 ? { latex: one.latex } : {}),
+    ...(Number.isFinite(number) ? { value: number } : {}),
     ...(solutions && solutions.length <= 64 && solutions.every((x) => x.length <= 4096) ? { solutions } : {}) };
   return { data, summary: (p.operation + ": " + (r.display?.plain ?? r.exact?.plain)).slice(0, 300) };
 }

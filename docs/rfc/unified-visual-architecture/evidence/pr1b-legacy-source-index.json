@@ -69,7 +69,7 @@
     },
     {
       "path": "src/builtin-modules/cas/index.js",
-      "sha256": "e516535f995c83437d855a9e3437cd912cd703e9e528f375aba38954dc7b7694"
+      "sha256": "72bb2672779742fecb1aac05a05bacf8d0dfa6f8fb75a9754885d8e4b5d1fd97"
     },
     {
       "path": "src/builtin-modules/graph/index.js",
@@ -1082,6 +1082,15 @@
         "src/builtin-modules/cas/index.js"
       ],
       "previousSha256": "699e7a72a18dbf0175c263dcd59933479a780a64371c187064766fe61ac09ecc"
+    },
+    {
+      "date": "2026-12-22",
+      "authorizedBy": "user 「不要硬編碼」「全部繼續」, in the flow-chaining thread",
+      "reason": "#86 review fixes: nothing is passed on from an undefined result; latex follows the single solution",
+      "files": [
+        "src/builtin-modules/cas/index.js"
+      ],
+      "previousSha256": "e516535f995c83437d855a9e3437cd912cd703e9e528f375aba38954dc7b7694"
     }
   ]
 }
