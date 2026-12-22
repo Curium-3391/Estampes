@@ -4,6 +4,8 @@ The version in `package.json` is the single source of truth. Earlier milestone d
 
 ## Unreleased
 
+- Fewer empty cards in chat: `compute_module` runs a module capability like `execute_module` but opens no card (for calculations and intermediate steps). Cards that still have nothing to show (a result with no canvas, a `present: false` run) are now one line. Refresh the connector's tools after updating. Not yet checked in a live host.
+
 - Function plot labels no longer lie on a curve or on each other where there is a clear place along their own curve.
 - Function plot labels (#80): a long auto label (a fitted formula) is shortened on the picture, with rounded numbers, "≈" and "…", so it no longer lies across the curve. The stored expression and custom labels are unchanged.
 
