@@ -296,3 +296,13 @@ test("what a person rejected is remembered, through edits, and does not come bac
   await make(there, { regions: [{ outline: square(0.1, 0.1, 0.2) }] }).then((m) => there.review({ id: m.id, expectedRevision: 1, commandId: "v2", verdicts: [{ id: "r1", verdict: "confirmed" }] }));
   assert.equal((await there.rejectedOutlines(source.imageId)).length, 0, "a later confirmation of the shape wins");
 });
+
+test("undoing the change that drew a rejected region does not forget the rejection", async () => {
+  const store = createRegionStore({ records: fakeRecords() });
+  const made = await make(store, { regions: [{ outline: square(0.1, 0.1, 0.2) }] });
+  await store.edit({ id: made.id, expectedRevision: 1, commandId: "e1", operations: [{ op: "add", outline: square(0.5, 0.5, 0.2) }] });
+  await store.review({ id: made.id, expectedRevision: 2, commandId: "v1", verdicts: [{ id: "r2", verdict: "rejected" }] });
+  await store.undo({ id: made.id, expectedRevision: 3, commandId: "u1" });
+  assert.equal((await store.read(made.id)).regions.length, 1);
+  assert.equal((await store.rejectedOutlines(source.imageId)).length, 1);
+});

@@ -272,6 +272,13 @@ function outlineOverlap(a, b, A = bbox(a), B = bbox(b)) {
   }
   return either ? both / either : 0;
 }
+// A rejected region that a change (or its undo) removes or reshapes is still remembered as rejected.
+function keepTurnedDown(record, next) {
+  const after = new Map(next.regions.map((r) => [r.id, r]));
+  const gone = record.regions.filter((r) => r.verification === "rejected" && after.get(r.id)?.verification !== "rejected").map((r) => r.outline);
+  if (gone.length) next.rejected = [...(record.rejected ?? []), ...gone].slice(-REJECTED_KEPT);
+}
+
 // Which of these regions are outlines a person has already rejected.
 export function withoutRejected(items, rejected) {
   const boxed = rejected.map((outline) => [outline, bbox(outline)]);
@@ -339,10 +346,7 @@ export function createRegionStore({ records, total = REGION_LIMITS.total, now = 
         const at = now(), revision = record.revision + 1;
         const next = { ...record, revision, updatedAt: at, nextRegion: done.next, regions: done.regions,
           history: [...record.history, { revision, commandId, by, at, kind: "edit", sig, before: done.before, added: done.added }] };
-        // A rejected region that this edit removes or changes is still remembered as rejected.
-        const now_ = new Map(done.regions.map((r) => [r.id, r]));
-        const gone = record.regions.filter((r) => r.verification === "rejected" && now_.get(r.id)?.verification !== "rejected").map((r) => r.outline);
-        if (gone.length) next.rejected = [...(record.rejected ?? []), ...gone].slice(-REJECTED_KEPT);
+        keepTurnedDown(record, next);
         fitHistory(next);
         await records.write("regionset", id, next, { line: { kind: "edit", commandId, revision } });
         return { status: "applied", record: clone(next), added: done.added };
@@ -366,6 +370,7 @@ export function createRegionStore({ records, total = REGION_LIMITS.total, now = 
         const at = now(), revision = record.revision + 1;
         const next = { ...record, revision, updatedAt: at, regions: revert(record.regions, target),
           history: [...record.history, { revision, commandId, by, at, kind: "undo", of: target.commandId }] };
+        keepTurnedDown(record, next);
         fitHistory(next);
         await records.write("regionset", id, next, { line: { kind: "undo", commandId, of: target.commandId, revision } });
         return { status: "applied", record: clone(next), undid: target.commandId };
