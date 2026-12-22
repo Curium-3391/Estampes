@@ -172,7 +172,8 @@ async function compute1(p) {
   if (!outcome.result) throw new Error(outcome.error.message);
   const r = outcome.result;
   const solutions = p.operation === "solve" && Array.isArray(r.items) ? r.items.map((x) => x.plain) : null;
-  const plain = solutions ? (solutions.length === 1 ? solutions[0] : null) : r.exact?.plain;
+  // A solve that answers with a set (Reals, an interval) has no expression to pass on: "Reals" would read back as a variable.
+  const plain = p.operation === "solve" ? (solutions?.length === 1 ? solutions[0] : null) : r.exact?.plain;
   const readable = async (text) => {
     if (typeof text !== "string" || !text || text.length > 4096) return false;
     // Parsing alone is not enough: an unknown function name (ceiling(x)) parses but the next step could not work with it.

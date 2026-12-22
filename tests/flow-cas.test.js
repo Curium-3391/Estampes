@@ -77,4 +77,6 @@ test("one solution is a number too, and a result the next step could not read is
   const one = await run({ schema: FLOW_SCHEMA, nodes: [{ id: "n", module: CAS, capability: "compute_number", params: { operation: "solve", text: "x-2" } }, node("c", { operation: "evaluate", text: "ceil(x)" })], edges: [] });
   assert.equal(one.state.nodes.n.data.value, 2);
   assert.equal(one.state.nodes.c.data.text, undefined);
+  const set = await run({ schema: FLOW_SCHEMA, nodes: [node("s", { operation: "solve", text: "x=x", variable: "x", domain: "real" })], edges: [] });
+  assert.equal(set.state.nodes.s.data.text, undefined, "a set of solutions is not an expression");
 });
