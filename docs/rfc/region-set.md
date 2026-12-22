@@ -52,14 +52,14 @@ Builds before this one do not know the `regionset` kind. A2 must run the previou
 
 If any of these fails, A2 stops and the maintainer decides. A canvas must never gain a property that an older build validates strictly: such an object is dropped and lost.
 
-A set also has to survive: restart, workspace copy (an independent set, `derivedFrom` recorded), and `.estampes` export/import. A bundle carrying sets needs an additive entry that older importers either ignore or refuse with a clear message; which of the two happens today has to be checked in A2.
+A set also has to survive restart and `.estampes` export/import. A set belongs to an image, not to one canvas of it, so a workspace copy shows the same sets and makes no second set (this replaces the earlier idea of an independent set per copy). A bundle carries the sets of its images as `regionsets/<n>.json`, without their change history; region ids and verdicts are kept, every region is checked again on import, and a set already there with the same regions is not made twice. Importers from before A2d check those files' hashes and otherwise ignore them: the sets do not arrive there, and nothing says so.
 
 ## Steps
 
 1. **A2a** record, schema validation, create/get, restart, downgrade test. Done.
 2. **A2b** edit operations, revision conflicts, undo. Done, except confirm / reject (moved to A2c).
 3. **A2c** drawing on the canvas and editing in the widget. First part done: `get_region_set` with `picture: true` returns the image with the set outlined and numbered. Done next: confirm / reject in the widget's "Region sets" section (app-only tools `get_region_view`, `review_region_set`, so it rests on the host keeping them from the model). Editing outlines in the widget, `rejected[]` against reruns, and sets on paired views and workspaces are still open.
-4. **A2d** workspace copy and bundle round trip.
+4. **A2d** bundle round trip. Done.
 5. **A3** detected regions can be saved as a set. Done as `create_region_set` with `detect`, which runs the `regions` engine itself, so `detect_features` stays read-only and outlines need not pass through the conversation. It takes up to 1000 regions. Only outer outlines are traced (no holes). On 12 ground-truthed grain images (400×300) about 1 to 3 % of the traced outlines pinched or doubled back; they are cut to their main loop (under 0.15 % of the area lost), and 0 to 2 per image whose edges cross are left out and counted in the result.
 
 ## Open questions
