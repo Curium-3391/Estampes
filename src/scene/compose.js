@@ -40,6 +40,7 @@ export async function composeCanvas(target, source=null, region=full){
       const p=structuredClone(old.props);
       if(p.frame)p.frame=idMap.get(p.frame);
       if(old.type==="axes-2d")p.region=rect(p.region??{x:.08,y:.07,x2:.96,y2:.9});
+      if(old.type==="axes-2d"&&p.quad)p.quad=p.quad.map(([x,y])=>{const q=point(x,y);return [q.x,q.y];});
       if(old.type==="image")p.region=rect(p.region);
       if(old.type==="shape"&&(p.space??"canvas")==="canvas"){
         if(p.x!==undefined)Object.assign(p,point(p.x,p.y));

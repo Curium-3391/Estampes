@@ -44,7 +44,8 @@
     "src/modules/json-schema.js",
     "src/modules/permissions.js",
     "src/mark-render.js",
-    "src/image-store.js"
+    "src/image-store.js",
+    "src/builtin-modules/graph/index.js"
   ],
   "files": [
     {
@@ -1015,6 +1016,15 @@
         "src/surface/service.js"
       ],
       "previousSha256": "db6bbb71c448fd1ffd88d1e00d8ffe954da75a8d057723214ae4c1ff154c44fa"
+    },
+    {
+      "date": "2026-12-22",
+      "authorizedBy": "user decision card 2026-12-22 (\u5408\u4f75\uff0c\u542b\u5c01\u5b58\u4f8b\u5916) adding src/builtin-modules/graph/index.js to authorizedIntegrationSeams",
+      "reason": "#78: set_axes and plot_function accept quad for axes laid on a tilted picture; other legacy source fingerprints stay intact",
+      "files": [
+        "src/builtin-modules/graph/index.js"
+      ],
+      "previousSha256": "5e727dc6603c9ae42ff5b6697f4b883a525d57e188920ac042da04e4616f18eb"
     }
   ]
 }

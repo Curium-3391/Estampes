@@ -8,6 +8,7 @@
 // into a small list of drawing primitives in canvas-normalized
 // coordinates (0..1 of the canvas image, top-left origin). The widget,
 // the SVG export and the preview image all draw those same primitives.
+import { apply, fitTransform, invert } from "../image/transform.js";
 import { z } from "zod";
 import { compileExpression, MAX_EXPRESSION_LENGTH } from "./expression.js";
 
@@ -18,6 +19,13 @@ export const COLOR_NAMES = Object.freeze({
 const ColorSchema = z.union([z.enum(Object.keys(COLOR_NAMES)), z.string().regex(/^#[0-9a-fA-F]{6}$/)]);
 const colorOf = (c, fallback) => COLOR_NAMES[c] ?? (typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c) ? c.toUpperCase() : fallback);
 const Finite = z.number().finite();
+// A convex quadrilateral in canvas space (0..1, a little beyond allowed for a
+// screen or chart cut off by the picture's edge).
+const Corner = z.tuple([z.number().min(-1).max(2), z.number().min(-1).max(2)]);
+const Quad = z.array(Corner).length(4).refine((q) => {
+  const turns = q.map((a, i) => { const b = q[(i + 1) % 4], c = q[(i + 2) % 4]; return (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]); });
+  return turns.every((t) => t > 1e-6) || turns.every((t) => t < -1e-6);
+}, "quad must be a convex quadrilateral with its corners in order (top left, top right, bottom right, bottom left of the plot)");
 const Range = z.tuple([Finite, Finite]).refine(([a, b]) => b > a && b - a < 1e12 && Math.abs(a) < 1e12 && Math.abs(b) < 1e12, "range must be [min, max] with max > min");
 const Region = z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1), x2: z.number().min(0).max(1), y2: z.number().min(0).max(1) })
   .strict().refine((r) => r.x2 - r.x >= 0.05 && r.y2 - r.y >= 0.05, "region must be at least 0.05 wide and tall");
@@ -42,6 +50,7 @@ export const OBJECT_TYPES = {
     props: z.object({
       xRange: Range, yRange: Range,
       region: Region.optional().describe("Part of the canvas the axes occupy; default leaves a margin"),
+      quad: Quad.optional().describe("Four canvas corners of the plot area, for axes laid on a tilted picture: data (xMin,yMax), (xMax,yMax), (xMax,yMin), (xMin,yMin). Replaces region"),
       grid: z.boolean().optional(), xTicks: z.enum(["auto", "pi"]).optional(),
       xLabel: Text.optional(), yLabel: Text.optional(), title: Text.optional(), style: Style.optional(),
     }).strict(),
@@ -121,14 +130,46 @@ export function validateProps(type, props, where = "props") {
 
 // ---- Frames -----------------------------------------------------------------
 const DEFAULT_REGION = { x: 0.08, y: 0.07, x2: 0.96, y2: 0.9 };
+const UNIT_CORNERS = [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }];
+const UNIT_REGION = Object.freeze({ x: 0, y: 0, x2: 1, y2: 1 });
+// The map from the unit square (the flat plot area) onto the axes' quad.
+function quadMap(quad) {
+  const to = fitTransform(UNIT_CORNERS, quad.map(([x, y]) => ({ x, y })), "homography");
+  const back = to && invert(to);
+  if (!back) throw new Error("the axes' quad is degenerate");
+  return { to, back };
+}
 export function frameOf(axes) {
-  const p = axes.props, r = p.region ?? DEFAULT_REGION;
+  const p = axes.props;
   const [x0, x1] = p.xRange, [y0, y1] = p.yRange;
+  if (p.quad) {
+    const { to, back } = quadMap(p.quad), xs = p.quad.map((c) => c[0]), ys = p.quad.map((c) => c[1]);
+    const project = (u, v) => { const q = apply(to, u, v); return [q.x, q.y]; };
+    return {
+      region: { x: Math.min(...xs), y: Math.min(...ys), x2: Math.max(...xs), y2: Math.max(...ys) },
+      quad: p.quad, project, xRange: p.xRange, yRange: p.yRange,
+      toCanvas: (x, y) => project((x - x0) / (x1 - x0), (y1 - y) / (y1 - y0)),
+      toFrame: (cx, cy) => { const q = apply(back, cx, cy); return [x0 + q.x * (x1 - x0), y1 - q.y * (y1 - y0)]; },
+    };
+  }
+  const r = p.region ?? DEFAULT_REGION;
   return {
     region: r, xRange: p.xRange, yRange: p.yRange,
     toCanvas: (x, y) => [r.x + ((x - x0) / (x1 - x0)) * (r.x2 - r.x), r.y2 - ((y - y0) / (y1 - y0)) * (r.y2 - r.y)],
     toFrame: (cx, cy) => [x0 + ((cx - r.x) / (r.x2 - r.x)) * (x1 - x0), y0 + ((r.y2 - cy) / (r.y2 - r.y)) * (y1 - y0)],
   };
+}
+// Tilted axes are drawn flat on the unit square (grid, ticks, sampling,
+// clipping) and then every point is projected onto the quad.
+const flatAxes = (axes) => { const { quad, ...props } = axes.props; return { ...axes, props: { ...props, region: UNIT_REGION } }; };
+function projected(primitives, axes) {
+  const { project } = frameOf(axes);
+  const at = (x, y) => { const [cx, cy] = project(x, y); return [r5(cx), r5(cy)]; };
+  return primitives.map((p) => {
+    if (p.k === "path") return { ...p, pts: p.pts.map(([x, y]) => at(x, y)) };
+    const [x, y] = at(p.x, p.y);
+    return { ...p, x, y };
+  });
 }
 
 // 1, 2, 5 x 10^k steps giving about `target` ticks.
@@ -283,7 +324,7 @@ const styled = (style = {}, fallback, width = 2.5) => ({
   ...(style.opacity && style.opacity < 1 ? { opacity: style.opacity } : {}),
 });
 
-function renderAxes(obj, aspect) {
+function renderAxes(obj, aspect, titleFloor = 0.02) {
   const p = obj.props, frame = frameOf(obj), r = frame.region, out = [];
   const ink = colorOf(p.style?.color, COLOR_NAMES.ink), grid = "#C9D1D8";
   const [x0, x1] = p.xRange, [y0, y1] = p.yRange;
@@ -313,7 +354,7 @@ function renderAxes(obj, aspect) {
   }
   if (p.xLabel) out.push({ k: "text", x: r5(r.x2), y: r5(ax - 0.015), text: p.xLabel, size: 15, anchor: "end", baseline: "auto", fill: ink, weight: 700 });
   if (p.yLabel) out.push({ k: "text", x: r5(ay + 0.008), y: r5(r.y + 0.02), text: p.yLabel, size: 15, anchor: "start", baseline: "hanging", fill: ink, weight: 700 });
-  if (p.title) out.push({ k: "text", x: r5((r.x + r.x2) / 2), y: r5(Math.max(0.02, r.y - 0.035)), text: p.title, size: 18, anchor: "middle", baseline: "middle", fill: ink, weight: 700 });
+  if (p.title) out.push({ k: "text", x: r5((r.x + r.x2) / 2), y: r5(Math.max(titleFloor, r.y - 0.035)), text: p.title, size: 18, anchor: "middle", baseline: "middle", fill: ink, weight: 700 });
   return out;
 }
 
@@ -342,8 +383,8 @@ function renderShape(obj, axes, aspect) {
       return [{ k: "path", pts: p.points.map((q) => pt(map(q))), ...(p.kind === "polygon" ? { closed: true } : {}), ...(p.smooth ? { smooth: true } : {}),
         ...stroke, ...(fill ? { fill } : {}) }];
     case "rect": {
-      const [ax, ay] = map([p.x, p.y]), [bx, by] = map([p.x2, p.y2]);
-      return [{ k: "path", pts: [[ax, ay], [bx, ay], [bx, by], [ax, by]].map(pt), closed: true, ...stroke, ...(fill ? { fill } : {}) }];
+      // Corner by corner, so a rect on tilted axes is the right trapezoid.
+      return [{ k: "path", pts: [[p.x, p.y], [p.x2, p.y], [p.x2, p.y2], [p.x, p.y2]].map((q) => pt(map(q))), closed: true, ...stroke, ...(fill ? { fill } : {}) }];
     }
     case "arrow": {
       const a = map([p.x, p.y]), b = map([p.x2, p.y2]), ang = Math.atan2((b[1] - a[1]) / aspect, b[0] - a[0]), h = 0.018;
@@ -351,6 +392,8 @@ function renderShape(obj, axes, aspect) {
       return [{ k: "path", pts: [pt(a), pt(b)], ...stroke }, { k: "path", pts: [wing(0.45), pt(b), wing(-0.45)], closed: true, ...stroke, fill: stroke.stroke }];
     }
     case "circle": {
+      // On tilted axes a circle is no longer a circle: draw its projection.
+      if (frame?.quad) return [{ k: "path", pts: Array.from({ length: 48 }, (_, i) => pt(map([p.x + p.r * Math.cos((i * Math.PI) / 24), p.y + p.r * Math.sin((i * Math.PI) / 24)]))), closed: true, ...stroke, ...(fill ? { fill } : {}) }];
       // r is in x units of the space; turn it into canvas units (0..1000).
       const rx = frame ? Math.abs(frame.toCanvas(p.x + p.r, p.y)[0] - at[0]) : p.r;
       return [{ k: "circle", x: r5(at[0]), y: r5(at[1]), r: r5(rx * 1000), stroke: stroke.stroke, width: stroke.width, ...(fill ? { fill } : {}) }];
@@ -371,8 +414,12 @@ export function renderObject(obj, { lookup, aspect = 0.625 }) {
   if (needsFrame && axes?.type !== "axes-2d") return { primitives: [], info: { note: "frame " + obj.props.frame + " is not an axes-2d object on this canvas" } };
   try {
     if (obj.type === "info-card") return { primitives: [], info: {} };
-    if (obj.type === "axes-2d") return { primitives: renderAxes(obj, aspect), info: {} };
-    if (obj.type === "function-plot") return renderFunction(obj, axes);
+    if (obj.type === "axes-2d") return { primitives: obj.props.quad ? projected(renderAxes(flatAxes(obj), aspect, -1), obj) : renderAxes(obj, aspect), info: {} };
+    if (obj.type === "function-plot") {
+      if (!axes.props.quad) return renderFunction(obj, axes);
+      const flat = renderFunction(obj, flatAxes(axes));
+      return { ...flat, primitives: projected(flat.primitives, axes) };
+    }
     if (obj.type === "image") return { primitives: [{ k: "image", ...obj.props.region, href: obj.props.png }], info: {} };
     if (obj.type === "shape") return { primitives: renderShape(obj, axes, aspect), info: {} };
   } catch (error) {

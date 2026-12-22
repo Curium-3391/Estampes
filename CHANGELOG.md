@@ -4,6 +4,8 @@ The version in `package.json` is the single source of truth. Earlier milestone d
 
 ## Unreleased
 
+- Graph axes on a tilted picture (#78): `set_axes` and `plot_function` take `quad`, the four image corners of the plot area, and `calibrate_frame` returns a ready `axes` value. Grid, ticks, plots and frame shapes are drawn in perspective. Older builds draw such axes upright and keep the placement (docs/rfc/axes-placement.md). Tested on synthetic data only.
+
 - Data frames (#79, first step): new tools `calibrate_frame` and `map_frame_points` fit a perspective (or affine) map between matched image points and data coordinates and convert points both ways, with a leave-one-out error, a confidence and an extrapolation flag. Stored with the image; Graph drawing, marks and `.estampes` bundles are unchanged. Tested on synthetic data only; not run on a real photo or host.
 
 - Loading progress for sandboxed web views (#220): while the files load, the view shows how many parts have arrived out of the total (`3 / 6`) with a progress bar, both when parts are asked for together and after it falls back to one at a time, and the status line says once when it falls back. Display only: how parts are fetched, the 12 s host-call limit and the checks are unchanged. Tested with the scripted host in Chromium; not run on a real host.

@@ -91,6 +91,7 @@ export function fitFrame({ pairs, model = "homography", size, dataUnits } = {}) 
   if (!pairs.every((p) => finite(p?.image) && finite(p?.data))) throw new Error("every matched point needs finite image and data x/y");
   if (!size || !(size.width > 0) || !(size.height > 0)) throw new Error("size {width, height} of the image is required");
   const image = pairs.map((p) => p.image), data = pairs.map((p) => p.data);
+  if (!image.every((p) => p.x >= -1 && p.x <= 2 && p.y >= -1 && p.y <= 2)) throw new Error("image points are 0..1 of the picture (a little outside is allowed); check `units`");
   if (minDistance(image) < 1e-4) throw new Error("two calibration points sit at the same place in the image");
   const dataScale = Math.max(1e-300, Math.max(...data.map((p) => Math.abs(p.x))), Math.max(...data.map((p) => Math.abs(p.y))));
   if (minDistance(data) < 1e-9 * dataScale) throw new Error("two calibration points have the same data coordinates");
@@ -170,4 +171,15 @@ export function mapFramePoints(cal, points, direction = "image-to-data") {
     if (!toData) out.insideImage = q.x >= 0 && q.x <= 1 && q.y >= 0 && q.y <= 1;
     return out;
   });
+}
+
+// The calibration as axes to lay on the picture: the data ranges (by default
+// those the calibration points span) and the four image corners in the order
+// an axes object's `quad` takes. Null when the map cannot place them.
+export function axesPlacement(cal, xRange, yRange) {
+  const xs = cal.hulls.data.map((p) => p.x), ys = cal.hulls.data.map((p) => p.y);
+  const [x0, x1] = xRange ?? [Math.min(...xs), Math.max(...xs)], [y0, y1] = yRange ?? [Math.min(...ys), Math.max(...ys)];
+  const mapped = mapFramePoints(cal, [{ x: x0, y: y1 }, { x: x1, y: y1 }, { x: x1, y: y0 }, { x: x0, y: y0 }], "data-to-image");
+  if (!mapped.every((p) => p.status === "ok" && p.to.x >= -1 && p.to.x <= 2 && p.to.y >= -1 && p.to.y <= 2)) return null;
+  return { xRange: [x0, x1], yRange: [y0, y1], quad: mapped.map((p) => [p.to.x, p.to.y]) };
 }
