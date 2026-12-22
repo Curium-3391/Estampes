@@ -280,9 +280,11 @@ test("an @font-face with a data: URL becomes a FontFace built from its bytes, so
     await inner(ui).waitForFunction(() => window.__init, null, { timeout: 15000 });
     const r = await inner(ui).evaluate(() => ({
       faces: [...document.fonts].map((f) => f.family.replace(/["']/g, "")),
+      leftInStyle: [...document.querySelectorAll("style")].some((x) => /data:font/.test(x.textContent)),
       rules: [...document.styleSheets].reduce((n, sh) => n + [...sh.cssRules].filter((x) => x.type === 5).length, 0),
     }));
     assert.ok(r.faces.includes("Icons"), JSON.stringify(r));
+    assert.equal(r.leftInStyle, false, "the rule is taken out before the frame parses it, so a blocking host never sees the data: URL (#306)");
     assert.equal(r.rules, 0, "the blocked data: rule is replaced, not left beside the FontFace");
   } finally { await s.close(); }
 });

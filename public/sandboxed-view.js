@@ -16,7 +16,7 @@ const SV_CSP="default-src 'none'; style-src 'unsafe-inline'; img-src data: blob:
 // Always injected. A srcdoc frame inherits the CSP of the page that holds it, and some hosts (ChatGPT web) do not allow font-src data:, so an @font-face with a
 // data: URL (an icon font inlined into the module's CSS) is blocked and every icon is a blank square. A FontFace built from the decoded bytes is not a fetch, so
 // font-src does not apply to it: the rule is replaced by one.
-const SV_DATA_FONTS="(function(){function b64(s){var bin=atob(s),u=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return u.buffer;}\nfunction run(){try{for(var si=0;si<document.styleSheets.length;si++){var sh=document.styleSheets[si],rs;try{rs=sh.cssRules}catch(e){continue}\nfor(var i=rs.length-1;i>=0;i--){var r=rs[i];if(r.type!==5)continue;var m=/url\\(\\s*[\"']?data:[^;,\"')]*;base64,([^\"')\\s]+)[\"']?\\s*\\)/.exec(r.style.getPropertyValue('src'));if(!m)continue;\nvar fam=r.style.getPropertyValue('font-family').replace(/^[\"']|[\"']$/g,''),d={};['weight','style','stretch'].forEach(function(k){var v=r.style.getPropertyValue('font-'+k);if(v)d[k]=v;});var ur=r.style.getPropertyValue('unicode-range');if(ur)d.unicodeRange=ur;\nvar f;try{f=new FontFace(fam,b64(m[1]),d);}catch(e){try{f=new FontFace(fam,b64(m[1]));}catch(e2){continue;}}\ndocument.fonts.add(f);f.load().catch(function(){});sh.deleteRule(i);}}}catch(e){}}\nif(document.readyState==='loading')document.addEventListener('DOMContentLoaded',run);else run();})();";
+const SV_DATA_FONTS="(function(){function b64(s){var bin=atob(s),u=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return u.buffer;}\nfunction face(r){if(r.type!==5)return;var m=/url\\(\\s*[\"']?data:[^;,\"')]*;base64,([^\"')\\s]+)[\"']?\\s*\\)/.exec(r.style.getPropertyValue('src'));if(!m)return;\nvar fam=r.style.getPropertyValue('font-family').replace(/^[\"']|[\"']$/g,''),d={};['weight','style','stretch'].forEach(function(k){var v=r.style.getPropertyValue('font-'+k);if(v)d[k]=v;});var ur=r.style.getPropertyValue('unicode-range');if(ur)d.unicodeRange=ur;\nvar f;try{f=new FontFace(fam,b64(m[1]),d);}catch(e){try{f=new FontFace(fam,b64(m[1]));}catch(e2){return;}}\ndocument.fonts.add(f);f.load().catch(function(){});return 1;}\nfunction run(){try{var el=document.getElementById('estampes-data-fonts');if(el){var list=JSON.parse(el.textContent||'[]'),sh=new CSSStyleSheet();for(var k=0;k<list.length;k++){try{sh.replaceSync(list[k]);}catch(e){continue;}for(var q=0;q<sh.cssRules.length;q++)face(sh.cssRules[q]);}}\nfor(var si=0;si<document.styleSheets.length;si++){var s2=document.styleSheets[si],rs;try{rs=s2.cssRules}catch(e){continue}\nfor(var i=rs.length-1;i>=0;i--){if(face(rs[i]))s2.deleteRule(i);}}}catch(e){}}\nif(document.readyState==='loading')document.addEventListener('DOMContentLoaded',run);else run();})();";
 const SV_SHIMS={
  "no-service-worker":"(function(){try{delete Navigator.prototype.serviceWorker;}catch(e){}try{if('serviceWorker' in navigator)Object.defineProperty(navigator,'serviceWorker',{value:undefined,configurable:true});}catch(e){}})();",
  "memory-storage":"(function(){function mk(){var d={};return{getItem:function(k){return Object.prototype.hasOwnProperty.call(d,k)?d[k]:null;},setItem:function(k,v){d[String(k)]=String(v);},removeItem:function(k){delete d[k];},clear:function(){d={};},key:function(i){var k=Object.keys(d)[i];return k===undefined?null:k;},get length(){return Object.keys(d).length;}};}['localStorage','sessionStorage'].forEach(function(n){try{Object.defineProperty(window,n,{value:mk(),configurable:true});}catch(e){}});})();",
@@ -175,6 +175,10 @@ async function svBuild(def,files){
   if(!bytes){el.remove();continue;}
   const s=doc.createElement("style");s.textContent=svEsc(dec.decode(bytes),"style");el.replaceWith(s);
  }
+ // #306: a data: font rule is taken out of the stylesheet before the frame parses it (a host whose CSP blocks font-src data: would report the
+ // blocked URL otherwise) and handed to the font shim as text, which builds the FontFace from its bytes.
+ const dataFonts=[];
+ for(const el of doc.querySelectorAll("style"))el.textContent=el.textContent.replace(/@font-face\s*\{[^{}]*\}/gi,m=>{if(/url\(\s*["']?data:[^;,"')]*;base64,/i.test(m)){dataFonts.push(m);return "";}return m;});
  for(const el of [...doc.querySelectorAll("img[src]")]){
   const path=resolve(el.getAttribute("src")),bytes=path&&files.get(path),ext=(path||"").split(".").pop();
   if(bytes&&svMime[ext])el.setAttribute("src","data:"+svMime[ext]+";base64,"+svB64(bytes));else el.removeAttribute("src");
@@ -183,6 +187,7 @@ async function svBuild(def,files){
  const add=text=>{const s=doc.createElement("script");s.textContent=text;head.insertBefore(s,first);return s;};
  // Each is put before the module's own first head node, so the order in the document is: CSP, shims, bridge, then the module's own head content.
  for(const name of pl.shims??[])if(SV_SHIMS[name])add(SV_SHIMS[name]);
+ if(dataFonts.length){const j=doc.createElement("script");j.setAttribute("type","application/json");j.id="estampes-data-fonts";j.textContent=svEsc(JSON.stringify(dataFonts),"script");head.insertBefore(j,first);}
  add(SV_DATA_FONTS);
  add(SV_BRIDGE);
  const hashes=[];
