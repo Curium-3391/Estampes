@@ -50,6 +50,7 @@ import { runEngine, listEngines } from "./src/image/engines.js";
 import { pdfAvailable, renderPdfPage, pdfInfo, isPdf, MAX_DPI } from "./src/image/pdf.js";
 import { calibrate, measure, toSpacePixels, spaceToNormalized, defaultSigma, UNITS } from "./src/image/measure.js";
 import { fitFrame, mapFramePoints, axesPlacement, FRAME_MODELS, MAX_PAIRS } from "./src/visual/frames.js";
+import { traceSamples, fitTrace, doublesBack, FIT_MODELS } from "./src/visual/trace.js";
 import {
   overlayGrid, previewImage, cellCenter, rowLabel, displayImage, widgetImage, compactForDisplay, regionTile,
 } from "./src/image-ops.js";
@@ -2765,6 +2766,52 @@ function makeServer() {
   );
 
   server.registerTool(
+    "trace_to_data",
+    {
+      title: "Read a traced line as data",
+      description: "Turn a traced polyline (a mark's id, or points) into data: its vertices are mapped through a calibrate_frame calibration, and `fit` can add a least-squares line, polynomial or sine with its residuals. Without a `frame` the numbers are image-relative (0..1, y up), not measurements. The stroke is not changed and nothing is drawn: to show the result, run org.estampes.graph plot_points (points) or plot_function / update_plot (fit.expression) on axes calibrated to the same frame. A hand-traced line is no more precise than the tracing.",
+      inputSchema: z.object({
+        imageId: ImageIdSchema,
+        markId: z.string().min(1).max(64).optional().describe("A polyline mark on this image"),
+        points: z.array(FramePoint).min(2).max(128).optional().describe("Instead of markId: image points, 0..1"),
+        frame: FrameName.optional().describe("A calibrate_frame calibration of this image"),
+        fit: z.enum(FIT_MODELS).default("none"),
+        degree: z.number().int().min(2).max(6).default(2).describe("For fit: polynomial"),
+      }),
+    },
+    async ({ imageId, markId, points, frame, fit, degree }) => {
+      try {
+        const entry = await ensureImage(imageId);
+        if (!markId === !points) throw new Error("Pass markId or points");
+        let stroke = points;
+        if (markId) {
+          const mark = entry.marks?.get(markId);
+          if (!mark) throw new Error("No mark " + markId + " on " + imageId);
+          if (mark.type !== "polyline") throw new Error(markId + " is a " + mark.type + "; trace with a polyline");
+          stroke = mark.points;
+        }
+        const cal = frame ? entry.frames?.get(frame) : null;
+        if (frame && !cal) throw new Error("No frame \"" + frame + "\" on " + imageId + "; call calibrate_frame first");
+        const { calibrated, samples, skipped, extrapolated } = traceSamples(stroke, cal);
+        const warnings = [];
+        if (!calibrated) warnings.push("no frame: values are positions in the picture (0..1, y up), not measurements");
+        if (skipped) warnings.push(skipped + " point(s) could not be mapped and were left out");
+        if (extrapolated) warnings.push(extrapolated + " point(s) lie outside the calibration points");
+        if (calibrated && cal.confidence !== "high") warnings.push("calibration confidence is " + cal.confidence);
+        if (doublesBack(samples)) warnings.push("the stroke goes back over x, so it is not one y for each x");
+        const fitted = fitTrace(samples, fit, { degree });
+        return {
+          content: [{ type: "text", text: samples.length + " point(s)" + (calibrated ? " in \"" + frame + "\" data units" : " in image-relative units") +
+            (fitted ? ". " + fitted.model + " fit: y = " + fitted.expression + " (RMS residual " + fitted.residual.rms + ", max " + fitted.residual.max + ")" : "") +
+            (warnings.length ? ". " + warnings.join("; ") : "") + "." }],
+          structuredContent: { kind: "estampes.trace", imageId, markId: markId ?? null, frame: frame ?? null, calibrated, ...(cal?.dataUnits ? { dataUnits: cal.dataUnits } : {}),
+            points: samples.map((s) => [s.x, s.y]), ...(fitted ? { fit: fitted } : {}), warnings },
+        };
+      } catch (error) { return fail(error); }
+    }
+  );
+
+  server.registerTool(
     "render_pdf_page",
     {
       title: "Render a PDF page as an image",
@@ -3100,7 +3147,7 @@ const httpServer = createHttpServer((req, res) => {
       visualInputFormat: "mcp-image-content-png",
       visualModelVisibility: "host-dependent-unverified",
       accessKeyRequired: Boolean(ACCESS_KEY),
-      imageTools: ["load_image", "process_image", "overlay_grid", "inspect_image", "get_derived_view", "register_images", "compare_images", "assess_image", "calibrate_scale", "measure_image", "calibrate_frame", "map_frame_points", "render_pdf_page", "detect_features"],
+      imageTools: ["load_image", "process_image", "overlay_grid", "inspect_image", "get_derived_view", "register_images", "compare_images", "assess_image", "calibrate_scale", "measure_image", "calibrate_frame", "map_frame_points", "trace_to_data", "render_pdf_page", "detect_features"],
       imageApi: VIEW_API,
       imageInput: ["openai-file-param", "https-url"],
       visualProtocol: VISUAL_PROTOCOL,
