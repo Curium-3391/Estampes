@@ -13,6 +13,7 @@
 // Memory stays the working copy; disk is what lets an image come back after
 // the cache evicts it or the container restarts. Without a storage dir every
 // function here is a no-op and Estampes behaves as before.
+import { correctionIsReadable } from "./visual/frames.js";
 import { canvasBackground, isSolid } from "./visual/background.js";
 import { syncWorldAnchors } from "./visual/world-anchors.js";
 import { isGraphId, newGraphId, graphSpec, graphEntry, rememberGraph, cachedGraph, GRAPH_COLOR } from "./visual/graph-docs.js";
@@ -61,10 +62,12 @@ const metaOf = (entry) => ({
 });
 const hasDerived = (entry) => Boolean(entry.derivedViews?.size || entry.calibrations?.size || entry.frames?.size);
 // `frames` (calibrate_frame) is written only when there are some, so records
-// without them stay as before.
+// without them stay as before. Frames with a curve correction go under their own
+// key: a build that cannot apply it must report no frame, not uncorrected numbers.
+const framesWith = (entry, curved) => Object.fromEntries([...(entry.frames ?? [])].filter(([, f]) => Boolean(f.correction) === curved));
 const derivedOf = (entry) => (hasDerived(entry)
   ? { version: 1, imageId: entry.imageId, views: [...(entry.derivedViews?.values() ?? [])], calibrations: Object.fromEntries(entry.calibrations ?? []),
-    ...(entry.frames?.size ? { frames: Object.fromEntries(entry.frames) } : {}) } : null);
+    ...Object.fromEntries([["frames", framesWith(entry, false)], ["curvedFrames", framesWith(entry, true)]].filter(([, v]) => Object.keys(v).length)) } : null);
 // One load of an image at a time: callers that arrive meanwhile share it.
 const loading = new Map();
 function once(imageId, job) {
@@ -513,9 +516,10 @@ function restoreDerived(entry, data) {
   if (data?.calibrations && typeof data.calibrations === "object") {
     entry.calibrations = new Map(Object.entries(data.calibrations).filter(([, c]) => c && Number.isFinite(c.unitsPerPixel)));
   }
-  if (data?.frames && typeof data.frames === "object") {
-    entry.frames = new Map(Object.entries(data.frames).filter(([, f]) => Array.isArray(f?.imageToData) && f.imageToData.length === 9 && Array.isArray(f.dataToImage) && Array.isArray(f.hulls?.image)));
-  }
+  const usable = (f) => Array.isArray(f?.imageToData) && f.imageToData.length === 9 && Array.isArray(f.dataToImage) && Array.isArray(f.hulls?.image);
+  const bent = (f) => correctionIsReadable(f?.correction);
+  const frames = [...Object.entries(data?.frames ?? {}).filter(([, f]) => usable(f) && !f.correction), ...Object.entries(data?.curvedFrames ?? {}).filter(([, f]) => usable(f) && bent(f))];
+  if (frames.length) entry.frames = new Map(frames);
   if (!Array.isArray(data?.views)) return;
   entry.derivedViews = new Map(data.views.filter((v) => /^dv:[0-9a-f]{16}$/.test(v?.derivedViewId) && v.imageId === entry.imageId)
     .map((v) => [v.derivedViewId, v]));

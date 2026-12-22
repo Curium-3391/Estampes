@@ -3,13 +3,13 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createServer } from "node:net";
 import { setTimeout as sleep } from "node:timers/promises";
-import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { imageIdOf } from "../src/image-store.js";
-import { fitFrame, mapFramePoints, convexHull, polygonArea } from "../src/visual/frames.js";
+import { fitFrame, mapFramePoints, convexHull, polygonArea, correctionIsReadable } from "../src/visual/frames.js";
 import { apply, invert } from "../src/image/transform.js";
 
 const size = { width: 1200, height: 900 };
@@ -167,4 +167,76 @@ test("MCP: calibrate a frame, map both ways, keep it across a restart, map from 
     const inView = await call(client, "map_frame_points", { imageId, derivedViewId: view.derivedViewId, points: [{ x: 1 - want.x, y: 1 - want.y }] });
     assert.ok(Math.hypot(inView.points[0].to.x - d.x, inView.points[0].to.y - d.y) < 0.05, JSON.stringify(inView.points));
   });
+});
+
+// The tilted photo seen through a lens that bends it: a few tens of pixels at the corners.
+const bend = (d) => {
+  const q = toImage(d), x = q.x - 0.5, y = q.y - 0.5, k = 1 + 0.25 * (x * x + (y * size.height / size.width) ** 2);
+  return { x: 0.5 + x * k, y: 0.5 + y * k };
+};
+const grid = (nx, ny) => Array.from({ length: nx * ny }, (_, i) => ({ x: (i % nx) * 10 / (nx - 1), y: Math.floor(i / nx) * 8 / (ny - 1) }));
+const pxOff = (cal, d, want) => { const [r] = mapFramePoints(cal, [d], "data-to-image"); return Math.hypot((r.to.x - want.x) * size.width, (r.to.y - want.y) * size.height); };
+
+test("twelve or more points on a curved picture correct the curve, both ways", () => {
+  const cal = fitFrame({ pairs: grid(5, 4).map((d) => ({ data: d, image: bend(d) })), size });
+  assert.equal(cal.correction.kind, "smooth-1");
+  assert.ok(cal.reasons.some((r) => /distortion was corrected/.test(r)));
+  assert.ok(cal.quality.heldOut.imagePx.median < 1, "held out " + cal.quality.heldOut.imagePx.median);
+  const between = { x: 3.7, y: 2.9 };
+  assert.ok(pxOff(cal, between, bend(between)) < 0.5);
+  const [back] = mapFramePoints(cal, [bend(between)], "image-to-data");
+  assert.ok(Math.hypot(back.to.x - between.x, back.to.y - between.y) < 0.01);
+  // Too few points to tell: the same picture stays a plain homography and says what would help.
+  const few = fitFrame({ pairs: grid(3, 3).map((d) => ({ data: d, image: bend(d) })), size });
+  assert.equal(few.correction, undefined);
+  assert.ok(few.reasons.some((r) => /12 or more points/.test(r)));
+});
+
+test("scatter in the points of a flat picture is not taken for a curve", () => {
+  let seed = 7;
+  const noise = () => (((seed = (seed * 48271) % 2147483647) / 2147483647) - 0.5) * 8;
+  for (let run = 0; run < 20; run++) {
+    const pairs = grid(5, 4).map((d) => { const q = toImage(d); return { data: d, image: { x: q.x + noise() / size.width, y: q.y + noise() / size.height } }; });
+    assert.equal(fitFrame({ pairs, size }).correction, undefined, "run " + run);
+  }
+});
+
+test("MCP: a corrected frame survives a restart and is stored where an older build reports no frame", { timeout: 120000 }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), "estampes-curve-mcp-"));
+  const bytes = await sharp({ create: { width: size.width, height: size.height, channels: 3, background: "#654" } }).png().toBuffer();
+  const imageId = imageIdOf(bytes), folder = join(dir, "images", imageId.slice(4));
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, "source"), bytes);
+  const d = { x: 3.7, y: 2.9 };
+  const where = async (client) => (await client.callTool({ name: "map_frame_points", arguments: { imageId, direction: "data-to-image", points: [d] } })).structuredContent.points[0].to;
+  let first;
+  await withServer(dir, async (client) => {
+    const r = await client.callTool({ name: "calibrate_frame", arguments: { imageId, pairs: grid(5, 4).map((p) => ({ data: p, image: bend(p) })) } });
+    assert.match(r.content[0].text, /with curve correction/);
+    const bentPoints = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((x) => bend({ x, y: 1 + 0.6 * x }));
+    const traced = await client.callTool({ name: "trace_to_data", arguments: { imageId, frame: "graph", fit: "linear", points: bentPoints } });
+    const curve = traced.structuredContent.fit.imagePoints;
+    assert.equal(curve.length, 128);
+    assert.ok(Math.hypot((curve[0][0] - bentPoints[0].x) * size.width, (curve[0][1] - bentPoints[0].y) * size.height) < 2, "drawn where the picture has it");
+    first = await where(client);
+  });
+  const found = readdirSync(dir, { recursive: true }).filter((f) => String(f).endsWith(".json")).map((f) => readFileSync(join(dir, String(f)), "utf8")).filter((t) => t.includes("curvedFrames"));
+  assert.ok(found.length, "stored under curvedFrames");
+  assert.ok(found.every((t) => !t.includes('"frames"')), "not where an older build would read it");
+  await withServer(dir, async (client) => { assert.deepEqual(await where(client), first); });
+});
+
+test("uneven bending with 20 or more points takes the thin-plate spline, and the frame keeps its points", () => {
+  const warp = (d) => { const q = toImage(d); return { x: q.x + 0.012 * Math.sin(5 * q.y) * q.x, y: q.y + 0.012 * Math.sin(6 * q.x) }; };
+  const cal = fitFrame({ pairs: grid(6, 4).map((d) => ({ data: d, image: warp(d) })), size });
+  assert.equal(cal.correction.kind, "tps-1");
+  assert.equal(cal.correction.centres.length, 24);
+  assert.equal(cal.points.length, 24);
+  assert.ok(cal.points.every((p) => p.residualPx < 1));
+  const between = { x: 4.3, y: 3.1 };
+  assert.ok(pxOff(cal, between, warp(between)) < 1.5, "off by " + pxOff(cal, between, warp(between)));
+  const [back] = mapFramePoints(cal, [warp(between)], "image-to-data");
+  assert.ok(Math.hypot(back.to.x - between.x, back.to.y - between.y) < 0.05);
+  assert.equal(correctionIsReadable(cal.correction), true);
+  assert.equal(correctionIsReadable({ ...cal.correction, kind: "tps-2" }), false, "a kind this build does not know");
 });
