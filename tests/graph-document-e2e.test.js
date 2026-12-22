@@ -104,7 +104,7 @@ const TAKES_GRAPH = ["get_derived_bindings.canvas", "update_derived.canvas", "co
   "load_visual_canvas.imageId", "present_visual.imageId", "render_canvas.imageId", "review_gesture_group.imageId", "review_visual_finding.imageId",
   "review_visual_link.imageId", "validate_visual_annotations.imageId"];
 // Pixel tools and paired views (the right side is an image).
-const IMAGE_ONLY = ["add_image_layer.imageId", "add_image_layer.sourceImageId", "assess_image.imageId", "calibrate_frame.imageId", "calibrate_scale.imageId", 
+const IMAGE_ONLY = ["add_image_layer.imageId", "add_image_layer.sourceImageId", "assess_image.imageId", "calibrate_frame.imageId", "create_region_set.imageId", "get_region_set.imageId", "calibrate_scale.imageId", 
   "detect_features.imageId", "edit_visual_canvas.pairImageId", "get_derived_view.imageId",
   "get_visual_state.pairImageId", "inspect_image.imageId", "load_visual_canvas.pairImageId", "load_visual_pixels.imageId", "load_visual_region.imageId",
   "map_frame_points.imageId", "measure_image.imageId", "overlay_grid.imageId", "present_visual.pairImageId", "process_image.imageId",
