@@ -213,12 +213,13 @@ math{font-family:"STIX Two Math","Cambria Math","Latin Modern Math",serif}
 @media(max-width:599px){body{padding:6px}main{padding:10px}#wb.mobile #wb-area{min-height:60vh}}
 @media(prefers-reduced-motion:no-preference){.wb-panel{transition:box-shadow .15s}}
 #upload-empty{display:none}
-.background-run>*:not(.background-note){display:none!important}.background-note{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px 12px;border:1px dashed #8aa4c8;border-radius:10px;font-size:.88rem;color:GrayText}
-body.estampes-background #wb-bar,body.estampes-background #wb-help{display:none!important}
+.background-run>*:not(.background-note){display:none!important}.background-note{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:2px 8px;font-size:.82rem;color:GrayText}.background-note button{padding:2px 10px}
+body.estampes-background #wb-bar,body.estampes-background #wb-help,.data-only #wb-bar,.data-only #wb-help{display:none!important}
+/* A card with nothing to show is one line: the host still draws its own title row, so keep ours as small as it can be. */
+body.estampes-background,body.data-only{padding:4px}body.estampes-background main,.data-only main{border:0;padding:0}
 .awaiting-upload #upload-empty{display:flex;flex-direction:column;align-items:center;gap:10px;padding:48px 16px;border:2px dashed #8aa4c8;border-radius:12px;text-align:center}
 #data-only{display:none}
-.data-only #data-only{display:block;padding:16px;border:1px dashed #8aa4c8;border-radius:12px;font-size:.9rem;color:GrayText}
-.data-only #upload,.data-only #surface,.data-only #caption,.data-only #edit-tools,.data-only #style-tools,.data-only #zoom-tools,.data-only .view-tabs,.data-only #context-details,.data-only .actions:not(#extra-actions){display:none}
+.data-only main>*:not(#data-only){display:none!important}.data-only #data-only{display:block;padding:2px 8px;font-size:.82rem;color:GrayText}
 .awaiting-upload #upload,.awaiting-upload #surface,.awaiting-upload #caption,.awaiting-upload #edit-tools,.awaiting-upload #style-tools,.awaiting-upload #zoom-tools,.awaiting-upload .view-tabs,.awaiting-upload #context-details,.awaiting-upload .actions:not(#extra-actions){display:none}
 </style></head><body><div id="wb" class="solo"><div id="wb-bar"></div><p id="wb-help" hidden data-i18n="vs.wb-help.text"></p><div id="wb-area"><template id="viewer-tpl"><main id="panel-canvas">
 <header><h2>Estampes · Visual Surface</h2><small>v__ESTAMPES_VERSION__</small></header>
@@ -1731,7 +1732,7 @@ function applyHostResult(result){
  const r=result?.structuredContent;
  // A module result with no canvas (models.get, a calculation) opens this widget too, because execute_module declares it
  // statically. With nothing loaded there is nothing to show: say so, not the sample picture (#304).
- if(r?.kind==="estampes.module_result"){if(!gotResult&&!imageId&&!pair&&!ws)rootEl.classList.add("data-only");return;}
+ if(r?.kind==="estampes.module_result"){if(!gotResult&&!imageId&&!pair&&!ws){rootEl.classList.add("data-only");}return;}
  if(r?.kind!=="estampes.visual_surface")return;
  const meta=result?._meta??window.openai?.toolResponseMetadata??{};
  const key=JSON.stringify([r,meta]);
@@ -1747,13 +1748,13 @@ function showBackground(result,key){
  rootEl.classList.add("background-run");document.body.classList.add("estampes-background");
  let note=rootEl.querySelector(":scope > .background-note");
  if(!note){note=el("div",{className:"background-note",role:"status"});rootEl.prepend(note);}
- const r=result.structuredContent,open=el("button",{textContent:t("vs.background.show"),dataset:{act:"show-background"}});
+ const open=el("button",{textContent:t("vs.background.show"),dataset:{act:"show-background"}});
  open.addEventListener("click",()=>{
    const b=backgroundResult;backgroundResult=null;backgroundShown=true;note.remove();
    rootEl.classList.remove("background-run");document.body.classList.remove("estampes-background");
    if(b){applyResult(b.result);hostResultKey=b.key;if(ready&&imageId&&!photo)syncCanvas(false);}
  });
- note.replaceChildren(el("span",{textContent:t("vs.background.note",{id:r.imageId?t("vs.paren",{text:r.imageId}):""})}),open);
+ note.replaceChildren(el("span",{textContent:t("vs.background.note")}),open);
 }
 function applyResult(result){
  const r=result?.structuredContent;if(r?.kind!=="estampes.visual_surface")return;

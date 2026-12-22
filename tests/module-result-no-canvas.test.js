@@ -15,6 +15,11 @@ test("browser: a module result with no canvas shows an empty state, not the samp
     await frame.locator("#data-only").waitFor({ state: "visible", timeout: 15000 });
     assert.equal(await frame.locator("#surface").isVisible(), false, "no sample picture");
     assert.equal(await frame.locator("#upload-empty").isVisible(), false);
+    // The card holds one line: no header, help text or buttons around it.
+    assert.equal(await frame.locator("header").first().isVisible(), false);
+    assert.equal(await frame.locator("#extra-actions").first().isVisible(), false);
+    const height = await frame.locator("body").evaluate((b) => b.getBoundingClientRect().height);
+    assert.ok(height < 80, "compact card, got " + height + "px");
     assert.deepEqual(ui.errors, []);
   } finally { await s.close(); }
 });
