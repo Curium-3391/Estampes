@@ -39,7 +39,8 @@ const r5 = (v) => Number(v.toFixed(5));
 // (`derivedViewId`). Failure is a result, not a thrown error:
 // { status: "failed", reasons } keeps the shape the same for GPT. A wrong,
 // unknown or stale view is a thrown error: the call itself is mistaken.
-export async function runEngine(entry, id, { region, sampling, params = {}, derivedViewId } = {}) {
+// maxRegions: how many regions a caller that stores them (create_region_set) may take, above what a reply lists.
+export async function runEngine(entry, id, { region, sampling, params = {}, derivedViewId, maxRegions } = {}) {
   const engine = registry.get(id);
   if (!engine) throw new Error("Unknown engine " + id + "; available: " + [...registry.keys()].join(", "));
   const base = { apiVersion: ENGINE_API, engine: id, engineVersion: engine.version, kind: engine.kind, imageId: entry.imageId, sourceAssetId: entry.sourceAssetId ?? null };
@@ -47,7 +48,7 @@ export async function runEngine(entry, id, { region, sampling, params = {}, deri
   const avail = await engine.available();
   if (!avail.ok) return { ...base, ...target.envelope, status: "unavailable", reasons: [avail.reason], detections: [] };
   try {
-    const out = await engine.run({ img: target.img, toNormalized: target.toNormalized, params, region: target.region, entry, scale: target.scale });
+    const out = await engine.run({ img: target.img, toNormalized: target.toNormalized, params, region: target.region, entry, scale: target.scale, maxRegions });
     const detections = (out.detections ?? []).map((d, i) => ({ id: id + "-" + (i + 1), ...d }));
     const mapped = target.finish ? target.finish(detections) : { detections, warnings: [] };
     return {
@@ -445,7 +446,7 @@ registerEngine({
     fillHoles: "true|false (default false)", minArea: "px (default 20)", excludeBorder: "true|false (default false): drop regions cut by the frame",
     maxCount: "regions returned, largest first (default 80; statistics cover all)", contours: "true|false (default true): outline polygons", maxVertices: "per outline (default 16, max 64)", tolerance: "outline simplification in px (default 1)",
   },
-  async run({ img, toNormalized, params, scale }) {
+  async run({ img, toNormalized, params, scale, maxRegions }) {
     const bin = await binaryMask(img, params);
     const { width, height, threshold } = bin;
     if (width * height > MAX_REGION_PIXELS) throw new Error("region of " + width + "x" + height + " px is too large to segment (limit " + MAX_REGION_PIXELS + " px); use a smaller region or working sampling");
@@ -479,7 +480,7 @@ registerEngine({
       all.push(st);
     }
     all.sort((a, b) => b.area - a.area || a.label - b.label);
-    const maxCount = Math.max(1, Math.min(300, params.maxCount ?? 80));
+    const maxCount = Math.max(1, Math.min(maxRegions ?? 300, params.maxCount ?? maxRegions ?? 80));
     const withContours = params.contours !== false;
     const maxVertices = Math.max(4, Math.min(64, params.maxVertices ?? 16));
     if (all.length > maxCount) warnings.push(all.length + " regions; the largest " + maxCount + " returned (quality covers all " + all.length + ")");
