@@ -482,6 +482,25 @@ test("loading shows how many parts arrived, also after it falls back to one part
       assert.equal(await ui.frame.locator(".sv-status").textContent(), "", "the status line is cleared when the frame is ready");
     } finally { await s.close(); }
   }
+  // A browser without DecompressionStream asks for the files uncompressed, so the total is counted from the uncompressed sizes.
+  {
+    const raw = Object.values(FILES).reduce((n, b) => n + Math.max(1, Math.ceil(b.length / 97)), 0);
+    assert.notEqual(raw, total, "the two totals differ, so the check tells them apart");
+    const s = await startStack({ cas: false });
+    try {
+      let release; const gate = new Promise((r) => { release = r; });
+      const sc = script({ gzip: true, together: true, hold: { after: 4, gate } });
+      const ui = await openIt(s, sc, { init: () => { delete globalThis.DecompressionStream; } });
+      await ui.frame.locator(".sv-load:not([hidden]) .sv-count", { hasText: "4 / " + raw }).waitFor({ timeout: 30000 });
+      assert.equal(await ui.frame.locator(".sv-meter").getAttribute("max"), String(raw));
+      release();
+      await ui.frame.locator("iframe.sv-frame").waitFor({ timeout: 30000 });
+      const asked = gets(sc);
+      assert.ok(asked.every((p) => p.encoding === undefined), "every part was asked for uncompressed");
+      assert.equal(asked.length, raw, "the total matches the calls made");
+      assert.equal(await ui.frame.locator(".sv-load").count(), 0);
+    } finally { await s.close(); }
+  }
   // Without a part size from the server the total is not known, so no count is shown.
   {
     const s = await startStack({ cas: false });
