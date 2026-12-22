@@ -48,7 +48,7 @@ function svDispose(id){
  s.gen++;clearTimeout(s.timer);s.timer=null;s.flushQueued=false;clearTimeout(s.watchdog);
  try{s.port?.close();}catch{}
  s.frame?.remove();
- s.frame=null;s.port=null;s.ready=false;s.phase="idle";s.report=null;s.root=null;s.status=null;s.queue=0;s.chain=Promise.resolve();
+ s.frame=null;s.port=null;s.ready=false;s.fail=null;s.failBox=null;s.syncing=false;s.phase="idle";s.report=null;s.root=null;s.status=null;s.queue=0;s.chain=Promise.resolve();
 }
 const svHex=buf=>[...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,"0")).join("");
 // SHA-256 of bytes as a Uint8Array. The browser's own implementation when the host page has one (it needs a secure context); otherwise a plain one, so a
@@ -214,6 +214,16 @@ async function svBuild(def,files){
  return "<!doctype html>"+doc.documentElement.outerHTML;
 }
 function svSay(id,text,kind){const s=svState(id);s.msg=text;if(s.status){s.status.textContent=text;s.status.dataset.kind=kind||"";}}
+// A transient failure of this view: "read" goes away with the next good read, "write" when a report gets through or the person deals with it.
+function svFail(id,kind,err,retry){
+ const s=svState(id);
+ if(s.fail&&s.fail.kind==="write"&&kind!=="write")return; // an unsaved report is not hidden behind a failed read
+ s.fail={kind};svSay(id,"","");
+ s.failBox?.replaceChildren(wbFail(err,()=>{svClearFail(id,kind);retry();}));
+}
+function svClearFail(id,kind){const s=sv.get(id);if(!s?.fail||s.fail.kind!==kind)return;s.fail=null;s.failBox?.replaceChildren();}
+// An error of this view that is not about the connection keeps its own text.
+const svError=(id,err)=>svSay(id,t("wb.view.failed",{message:String(err.message||err)}),"error");
 function svSend(s,type,body){try{s.port?.postMessage({schema:"estampes.ui/1",id:"h"+Math.random().toString(16).slice(2,10),type,...body});}catch{}}
 const svModel=def=>def.renderer.payload.state?.model??def.reads[0]??null;
 async function svRead(p,def){
@@ -223,12 +233,20 @@ async function svRead(p,def){
  const i=r.data?.instance;return i?{id:i.id,revision:i.revision,value:i.value}:null;
 }
 // Reads the bound instance and tells the frame when it changed (own: the change came from this frame's own action or report).
-async function svSync(id){
+// tick: the timer, which skips its turn while a read is running. Anyone else (after a write, a retry) waits for that read and then
+// reads again, because the running one may have started before the write.
+async function svSync(id,tick){
  const s=sv.get(id),p=svPanel(id),def=wb.moduleViews?.[id];
  if(!s||!s.ready||!p||!def||def.unavailable||p.moduleState!=="enabled")return;
- const gen=s.gen;let inst;
- try{inst=await svRead(p,def);}catch(err){if(err.code!=="stale")svSay(id,t("wb.view.failed",{message:String(err.message||err)}),"error");return;}
+ const gen=s.gen;// taken before waiting: a frame replaced meanwhile must not be handed this caller's old binding
+ while(s.syncing){if(tick)return;await s.syncing;}
+ if(s.gen!==gen||!s.ready)return;
+ let inst,done;s.syncing=new Promise(r=>{done=r;});
+ try{inst=await svRead(p,def);}
+ catch(err){if(s.gen===gen&&err.code!=="stale"){if(err.transient)svFail(id,"read",err,()=>svSync(id));else svError(id,err);}return;}
+ finally{if(s.gen===gen)s.syncing=null;done();}
  if(s.gen!==gen)return;
+ svClearFail(id,"read");
  if((inst?.revision??null)===(s.inst?.revision??null)&&(inst?.id??null)===(s.inst?.id??null))return;
  s.inst=inst;s.basis=inst?{id:inst.id,revision:inst.revision}:null;svSend(s,"changed",{revision:inst?.revision??null,data:inst?.value??null,own:s.own});s.own=false;
 }
@@ -261,7 +279,7 @@ function svAction(id,m){
    wrote=true;
    const data=r.data!==undefined&&JSON.stringify(r.data).length<=SV.resultBytes?r.data:undefined;
    if(live())svSend(s,"result",{replyTo:m.id,...(data!==undefined?{data}:{})});
-  }catch(err){if(err.code!=="stale"&&live())svSend(s,"error",{replyTo:m.id,code:String(err.code||"failed"),message:String(err.message||err).slice(0,300)});}
+  }catch(err){if(err.code!=="stale"&&live())svSend(s,"error",{replyTo:m.id,code:String(err.code||(err.transient?"unavailable":"failed")),message:String(err.message||err).slice(0,300)});}
   if(live())await svRefreshAfter(id,wrote);
  },()=>svDeny(id,s,m,"busy","too many actions waiting"));
 }
@@ -293,8 +311,8 @@ function svFlushReport(id){
   if(basis){params.id=basis.id;params.revision=basis.revision;}
   if(JSON.stringify(params).length>SV.paramBytes*2){svDrop(s,"size");return;}
   let wrote=false;
-  try{await wbCall("execute_module",{module:p.module,capability:rp.action,params});wrote=true;}
-  catch(err){if(err.code!=="stale"&&live())svSay(id,t("wb.view.failed",{message:String(err.message||err)}),"error");}
+  try{await wbCall("execute_module",{module:p.module,capability:rp.action,params});wrote=true;svClearFail(id,"write");}
+  catch(err){if(err.code!=="stale"&&live()){if(err.transient)svFail(id,"write",err,()=>svResend(id,data,basis,err));else svError(id,err);}}
   // Only this write moves a waiting report on. It was checked against basis.revision, so if the instance is now exactly the next revision nothing else has written since;
   // a later or different revision means somebody else did, and the waiting report stays on its old revision and is refused as stale. Actions do not move reports on.
   if(wrote&&live()&&s.report){
@@ -310,6 +328,21 @@ function svFlushReport(id){
  },()=>{ // the queue is full: the report stays pending and is tried again shortly
   s.flushQueued=false;clearTimeout(s.timer);s.timer=setTimeout(()=>{s.timer=null;svFlushReport(id);},500);
  });
+}
+// The person asked to retry a report that may or may not have been stored. It is sent again only if the stored data is still what it
+// was based on (the action then checks the revision too); otherwise the frame is given what is stored and nothing is overwritten.
+async function svResend(id,data,basis,failure){
+ const s=sv.get(id),p=svPanel(id);if(!s||!p)return;
+ if(s.report)return;// a newer report is waiting and will be written in its turn
+ const gen=s.gen,again=err=>{if(s.gen===gen)svFail(id,"write",err,()=>svResend(id,data,basis,failure));};let now;
+ try{
+  // With no instance yet, only a fresh read of the bindings can say whether the first write made one. Without it nothing is sent.
+  if(!basis&&!(await wbLoad()))return again(failure);
+  now=await svRead(p,wb.moduleViews?.[id]);
+ }catch(err){if(err.transient)again(err);return;}
+ if(s.gen!==gen||s.report)return;
+ if(basis?now?.id===basis.id&&now.revision===basis.revision:!now){s.report={data,basis};svFlushReport(id);}
+ else{await svSync(id);svSay(id,t("wb.net.changed"),"");}
 }
 function svOnMessage(id,ev){
  const s=sv.get(id),def=wb.moduleViews?.[id];if(!s||!def||ev.target!==s.port)return;
@@ -346,12 +379,13 @@ async function svStart(id){
  // at a time is said once in the status line. Shown only when the total is known.
  const meter=h("progress",{class:"sv-meter",max:"1",value:"0","aria-label":t("wb.sv.loading")}),count=h("span",{class:"sv-count","aria-hidden":"true"});
  const load=h("div",{class:"sv-load",hidden:true},meter,count);let saidInTurn=false;
+ s.failBox=h("div",{class:"sv-fail"});s.fail=null;s.syncing=false;
  const progress=g=>{
   if(s.gen!==gen)return;
   if(g.total>0){const total=Math.max(g.total,g.done);load.hidden=false;meter.max=total;meter.value=g.done;count.textContent=t("wb.sv.parts",{done:g.done,total});}
   if(g.inTurn&&!saidInTurn){saidInTurn=true;svSay(id,t("wb.sv.loadingInTurn"),"");}
  };
- s.root=h("div",{class:"sv"},bar,s.status,load);
+ s.root=h("div",{class:"sv"},bar,s.status,s.failBox,load);
  body.replaceChildren(s.root);
  try{
   const files=await svLoadFiles(p,def,progress).finally(()=>{if(s.gen===gen)load.remove();});
@@ -379,7 +413,8 @@ async function svStart(id){
   s.watchdog=setTimeout(()=>{if(s.gen===gen&&!s.ready){svSay(id,t("wb.sv.noReady"),"error");}},SV.readyMs);
  }catch(err){
   if(s.gen!==gen)return;
-  s.phase="failed";svSay(id,t("wb.view.failed",{message:String(err.message||err)}),"error");
+  s.phase="failed";
+  if(err.transient)svFail(id,"load",err,()=>{svDispose(id);svStart(id);});else svError(id,err);
  }
 }
 function svDraw(id){

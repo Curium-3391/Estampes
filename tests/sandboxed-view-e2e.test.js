@@ -516,3 +516,91 @@ test("loading shows how many parts arrived, also after it falls back to one part
     } finally { await s.close(); }
   }
 });
+
+// What a gateway answers when it cannot reach the server, as the host passes it on.
+const BAD_GATEWAY = 'Error POSTing to endpoint: {"title":"Error 502: Bad gateway","status":502,"retryable":true}';
+// Fails the module calls of one capability while down.n > 0; a lost answer is one where the server had done the work before the gateway failed.
+function flaky(sc, down) {
+  return async (params, call) => {
+    if (params.name === "execute_module" && params.arguments.capability === down.capability && down.n > 0) {
+      down.n--;
+      if (down.lost) await sc.intercept(params, call); else sc.calls.push([down.capability, params.arguments.params]);
+      throw new Error(BAD_GATEWAY);
+    }
+    return sc.intercept(params, call);
+  };
+}
+
+test("a read that meets a 502 is repeated; one that keeps failing shows a sentence, the raw text folded away, and a retry", { skip: noBrowser, timeout: 180000 }, async () => {
+  const s = await startStack({ cas: false });
+  try {
+    const sc = script(), down = { capability: "ui.get", n: 1000 };
+    const ui = await openIt(s, sc, { intercept: flaky(sc, down) });
+    const box = ui.frame.locator(".sv-fail .wb-fail");
+    await box.waitFor({ timeout: 60000 });
+    assert.doesNotMatch(await box.locator("> span").textContent(), /502|\{/);
+    assert.equal(await box.locator("details").getAttribute("open"), null, "the raw text is folded");
+    assert.match(await box.locator("pre").textContent(), /Bad gateway/);
+    down.n = 1; // one more failure, which the automatic retry gets past
+    await box.locator(".wb-retry").click();
+    await ui.frame.locator("iframe.sv-frame").waitFor({ timeout: 30000 });
+    await inner(ui).waitForFunction(() => window.__init, null, { timeout: 15000 });
+    assert.equal(await ui.frame.locator(".wb-fail").count(), 0);
+  } finally { await s.close(); }
+});
+
+test("a save that meets a 502 is never sent again by itself, and retry does not repeat one that had in fact been stored", { skip: noBrowser, timeout: 180000 }, async () => {
+  for (const lost of [false, true]) {
+    const s = await startStack({ cas: false });
+    try {
+      const sc = script({ interval: 500 }), down = { capability: "save", n: 0, lost };
+      const ui = await openIt(s, sc, { intercept: flaky(sc, down) });
+      await ui.frame.locator("iframe.sv-frame").waitFor({ timeout: 30000 });
+      const f = inner(ui);
+      await f.waitForFunction(() => window.__init, null, { timeout: 15000 });
+      down.n = 1;
+      await f.evaluate(() => estampes.report({ text: "kept" }));
+      const box = ui.frame.locator(".sv-fail .wb-fail");
+      await box.waitFor({ timeout: 15000 });
+      await ui.page.waitForTimeout(6000); // past every retry delay and a refresh
+      const saves = () => sc.calls.filter(([c]) => c === "save").length;
+      assert.equal(saves(), 1, "lost=" + lost + ": not repeated");
+      assert.equal(await box.count(), 1, "a good read does not hide an unsaved report");
+      await box.locator(".wb-retry").click();
+      await ui.page.waitForTimeout(2000);
+      assert.equal(sc.inst.value.text, "kept");
+      assert.equal(sc.inst.revision, 2, "stored exactly once");
+      assert.equal(saves(), lost ? 1 : 2);
+      assert.equal(await ui.frame.locator(".wb-fail").count(), 0);
+    } finally { await s.close(); }
+  }
+});
+
+test("retrying the first save of an empty view sends nothing while it cannot be checked whether that save made the instance", { skip: noBrowser, timeout: 180000 }, async () => {
+  const s = await startStack({ cas: false });
+  try {
+    const sc = script({ empty: true, interval: 500 }), down = { capability: "save", n: 0, lost: true }, gate = { down: false };
+    const failing = flaky(sc, down);
+    const ui = await openIt(s, sc, { intercept: async (params, call) => {
+      if (gate.down && params.name === "surface_get_state") throw new Error(BAD_GATEWAY);
+      return failing(params, call);
+    } });
+    await ui.frame.locator("iframe.sv-frame").waitFor({ timeout: 30000 });
+    const f = inner(ui);
+    await f.waitForFunction(() => window.__init, null, { timeout: 15000 });
+    down.n = 1; gate.down = true; // the answer is lost and the surface cannot be read either
+    await f.evaluate(() => estampes.report({ text: "A" }));
+    const box = ui.frame.locator(".sv-fail .wb-fail");
+    await box.waitFor({ timeout: 30000 });
+    const saves = () => sc.calls.filter(([c]) => c === "save").length;
+    await box.locator(".wb-retry").click();
+    await ui.page.waitForTimeout(8000);
+    assert.equal(saves(), 1, "not sent again while unverified");
+    assert.equal(await box.count(), 1);
+    gate.down = false;
+    await box.locator(".wb-retry").click();
+    await ui.page.waitForTimeout(3000);
+    assert.equal(saves(), 1, "the instance is found, so nothing is sent");
+    assert.equal(sc.inst.revision, 1);
+  } finally { await s.close(); }
+});

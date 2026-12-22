@@ -8,7 +8,7 @@ const fv=new Map();// panelId -> { flows, id, seen, data, busy, msg, kind, sel, 
 const fvState=id=>{let s=fv.get(id);if(!s){s={flows:[],id:null,seen:"",data:null,busy:false,msg:"",kind:"",sel:null,last:null,loaded:false,steps:null,adding:false,pick:"",showArchived:false};fv.set(id,s);}return s;};
 const fvCmd=()=>"ui_"+Math.random().toString(16).slice(2,14);
 async function fvCall(p,def,key,params){
- const r=await wbCall("execute_module",{module:p.module,capability:def.renderer.payload.actions[key],params});
+ const r=await wbCall("execute_module",{module:p.module,capability:def.renderer.payload.actions[key],params},{read:key==="list"||key==="get"||key==="steps"});
  return r.data;
 }
 // Which flow a panel shows is remembered per viewer (a convenience: without storage the newest flow is shown), with the newest change the
@@ -59,14 +59,16 @@ async function fvLoad(p){
   if(s.sel&&!s.data?.flow.nodes.some(n=>n.id===s.sel))s.sel=null;
   s.loaded=true;
   if(s.kind==="error")s.msg="";
-  if(changed)fvDraw(p);
- }catch(err){if(err.code==="stale")return;s.msg=t("wb.view.failed",{message:String(err.message||err)});s.kind="error";fvDraw(p);}
+  const recovered=s.fail?.kind==="read";
+  if(recovered)s.fail=null;
+  if(changed||recovered)fvDraw(p);
+ }catch(err){if(err.code==="stale")return;if(err.transient){if(!s.fail){s.fail={kind:"read",err};fvDraw(p);}return;}s.msg=t("wb.view.failed",{message:String(err.message||err)});s.kind="error";fvDraw(p);}
 }
 async function fvDo(p,def,fn,ok){
  const s=fvState(p.panelId);if(s.busy)return;
- s.busy=true;s.msg="";s.kind="";fvDraw(p);
+ s.busy=true;s.msg="";s.kind="";s.fail=null;fvDraw(p);
  try{const r=await fn();s.msg=ok?ok(r):"";s.kind="";}
- catch(err){if(err.code!=="stale"){s.msg=t("wb.view.failed",{message:String(err.message||err)});s.kind="error";}}
+ catch(err){if(err.transient)s.fail={kind:"write",err};else if(err.code!=="stale"){s.msg=t("wb.view.failed",{message:String(err.message||err)});s.kind="error";}}
  s.busy=false;s.forceDraw=true;try{await fvLoad(p);}finally{s.forceDraw=false;}fvDraw(p);
 }
 function fvEdit(p,def,ops){
@@ -183,6 +185,7 @@ function fvDraw(p){
   }
  }
  parts.push(h("p",{class:"wb-note mv-note","data-kind":s.kind,role:"status","aria-live":"polite"},s.msg));
+ if(s.fail)parts.push(wbFail(s.fail.err,()=>{s.fail=null;s.forceDraw=true;fvDraw(p);fvLoad(p).finally(()=>{s.forceDraw=false;});},s.fail.kind==="write"?t("wb.net.reread"):undefined));
  body.replaceChildren(h("div",{class:"mv fv","aria-busy":String(s.busy)},parts));
 }
 function renderFlowView(p){
