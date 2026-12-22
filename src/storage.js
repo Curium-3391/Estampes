@@ -59,8 +59,12 @@ const metaOf = (entry) => ({
   original: entry.original, sourceInfo: entry.sourceInfo, ...(entry.page ? { page: entry.page } : {}),
   working: { width: entry.width, height: entry.height }, storedAt: new Date().toISOString(),
 });
-const derivedOf = (entry) => ((entry.derivedViews?.size || entry.calibrations?.size)
-  ? { version: 1, imageId: entry.imageId, views: [...(entry.derivedViews?.values() ?? [])], calibrations: Object.fromEntries(entry.calibrations ?? []) } : null);
+const hasDerived = (entry) => Boolean(entry.derivedViews?.size || entry.calibrations?.size || entry.frames?.size);
+// `frames` (calibrate_frame) is written only when there are some, so records
+// without them stay as before.
+const derivedOf = (entry) => (hasDerived(entry)
+  ? { version: 1, imageId: entry.imageId, views: [...(entry.derivedViews?.values() ?? [])], calibrations: Object.fromEntries(entry.calibrations ?? []),
+    ...(entry.frames?.size ? { frames: Object.fromEntries(entry.frames) } : {}) } : null);
 // One load of an image at a time: callers that arrive meanwhile share it.
 const loading = new Map();
 function once(imageId, job) {
@@ -509,6 +513,9 @@ function restoreDerived(entry, data) {
   if (data?.calibrations && typeof data.calibrations === "object") {
     entry.calibrations = new Map(Object.entries(data.calibrations).filter(([, c]) => c && Number.isFinite(c.unitsPerPixel)));
   }
+  if (data?.frames && typeof data.frames === "object") {
+    entry.frames = new Map(Object.entries(data.frames).filter(([, f]) => Array.isArray(f?.imageToData) && f.imageToData.length === 9 && Array.isArray(f.dataToImage) && Array.isArray(f.hulls?.image)));
+  }
   if (!Array.isArray(data?.views)) return;
   entry.derivedViews = new Map(data.views.filter((v) => /^dv:[0-9a-f]{16}$/.test(v?.derivedViewId) && v.imageId === entry.imageId)
     .map((v) => [v.derivedViewId, v]));
@@ -517,14 +524,13 @@ function restoreDerived(entry, data) {
 // Processed-view recipes, rewritten whole (they are small and bounded).
 export function saveDerived(entry) {
   if (canvases) {
-    if (!(entry.derivedViews?.size || entry.calibrations?.size)) return Promise.resolve();
+    if (!hasDerived(entry)) return Promise.resolve();
     return canvases.write(entry.imageId, { derived: derivedOf(entry) }).then(() => undefined)
       .catch((error) => log("error", "[storage] derived save failed", { imageId: entry.imageId, error: String(error?.message || error) }));
   }
-  if (!root || !(entry.derivedViews?.size || entry.calibrations?.size)) return Promise.resolve();
+  if (!root || !hasDerived(entry)) return Promise.resolve();
   const dir = folder(entry.imageId);
-  const body = JSON.stringify({ version: 1, imageId: entry.imageId, views: [...(entry.derivedViews?.values() ?? [])],
-    calibrations: Object.fromEntries(entry.calibrations ?? []) });
+  const body = JSON.stringify(derivedOf(entry));
   return queued(entry.imageId, async () => {
     await mkdir(dir, { recursive: true });
     await atomicWrite(join(dir, "derived.json"), body);
