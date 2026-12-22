@@ -52,7 +52,8 @@ export function run(capability, params, { canvas }) {
   if (capability === "plot_function") {
     const fn = compileExpression(params.expression);
     const axes = pickAxes(canvas, params.frame);
-    if (axes && params.quad) throw new Error("this canvas already has axes; move them with set_axes { quad }");
+    // The same quad as the axes have asks for no change (a step run again on the axes it made).
+    if (axes && params.quad && JSON.stringify(params.quad) !== JSON.stringify(axes.quad)) throw new Error("this canvas already has axes; move them with set_axes { quad }");
     const ops = axes ? [] : [newAxes(params, fn)];
     ops.push({
       op: "object.create", type: "function-plot",

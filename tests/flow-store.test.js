@@ -135,7 +135,7 @@ test("an invalid flow does not run; a failing node blocks what needs it and the 
   assert.match(bad.content[0].text, /cannot run/);
   assert.equal(s.calls.length, 0, "nothing ran");
   const cycle = await s.tool("edit_flow", { action: "edit", id, expectedRevision: 2, ops: [{ op: "connect", ...edge("plot", "peak", "rc1", "r") }] });
-  assert.ok(cycle.structuredContent.errors.some((e) => e.code === "cycle" || e.code === "type-mismatch"));
+  assert.ok(cycle.structuredContent.errors.some((e) => e.code === "cycle" || e.code === "literal-and-edge"));
   const wrong = await s.tool("edit_flow", { action: "edit", id, expectedRevision: 3, ops: [{ op: "remove_node", id: "ghost" }] });
   assert.equal(wrong.isError, true);
 });

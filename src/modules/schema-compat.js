@@ -23,17 +23,18 @@ export function assignable(from, to, path = "value", depth = 0) {
   if (to.enum) return no(path, "the target accepts only " + to.enum.length + " listed value(s) and the source is not limited to them");
   const t = from.type;
   if (t !== to.type && !(t === "integer" && to.type === "number")) return no(path, "the source is " + t + " but the target wants " + to.type);
+  // A numeric range is checked when the value arrives (every call validates its input), so only ranges that can never meet are refused here:
+  // a computed number has no declared range, and requiring a proof would keep it from any input that has one.
   if (NUMERIC.has(t)) {
-    for (const [lo, hi] of [["minimum", "maximum"]]) {
-      if (to[lo] !== undefined && !(from[lo] !== undefined && from[lo] >= to[lo])) return no(path, "the source may be below " + to[lo]);
-      if (to[hi] !== undefined && !(from[hi] !== undefined && from[hi] <= to[hi])) return no(path, "the source may be above " + to[hi]);
-    }
-    for (const k of ["exclusiveMinimum", "exclusiveMaximum"]) if (to[k] !== undefined && !(from[k] !== undefined && (k === "exclusiveMinimum" ? from[k] >= to[k] : from[k] <= to[k]))) return no(path, "the source is not proven within " + k + " " + to[k]);
+    const low = (s) => Math.max(s.minimum ?? -Infinity, s.exclusiveMinimum ?? -Infinity), high = (s) => Math.min(s.maximum ?? Infinity, s.exclusiveMaximum ?? Infinity);
+    const openEnd = (a, b, v) => a.exclusiveMinimum === v || a.exclusiveMaximum === v || b.exclusiveMinimum === v || b.exclusiveMaximum === v;
+    const lo = Math.max(low(from), low(to)), hi = Math.min(high(from), high(to));
+    if (lo > hi || (lo === hi && openEnd(from, to, lo))) return no(path, "the source range and the target range do not meet");
     return OK;
   }
   if (t === "string") {
-    if (to.maxLength !== undefined && !(from.maxLength !== undefined && from.maxLength <= to.maxLength)) return no(path, "the source may be longer than " + to.maxLength);
-    if (to.minLength !== undefined && !((from.minLength ?? 0) >= to.minLength)) return no(path, "the source may be shorter than " + to.minLength);
+    // Lengths, like numeric ranges, are checked when the value arrives: only lengths that can never meet are refused.
+    if (Math.max(from.minLength ?? 0, to.minLength ?? 0) > Math.min(from.maxLength ?? Infinity, to.maxLength ?? Infinity)) return no(path, "the source length and the target length do not meet");
     if (to.pattern !== undefined && from.pattern !== to.pattern) return no(path, "the target requires the pattern " + to.pattern);
     return OK;
   }
