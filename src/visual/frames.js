@@ -179,7 +179,7 @@ export function fitFrame({ pairs, model = "homography", size, dataUnits } = {}) 
   let heldOut = pairs.length > need ? leaveOneOut((ps) => fit(ps, model)) : null, curve = null;
   if (model === "homography" && pairs.length >= CURVE_MIN_PAIRS && heldOut?.imagePx.median > 1.5) {
     const bent = fitCurved(pairs, size), out = bent && leaveOneOut((ps) => fitCurved(ps, size));
-    if (out && !out.failedFits && out.imagePx.median < 0.6 * heldOut.imagePx.median) {
+    if (out && !out.failedFits && out.imagePx.median < 0.7 * heldOut.imagePx.median) {
       curve = { plainMedianPx: heldOut.imagePx.median };
       f = bent; heldOut = out;
     }

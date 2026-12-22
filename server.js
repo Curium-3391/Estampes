@@ -3044,7 +3044,7 @@ function makeServer() {
       inputSchema: z.object({
         imageId: ImageIdSchema,
         markId: z.string().min(1).max(64).optional().describe("A polyline mark on this image"),
-        points: z.array(FramePoint).min(2).max(128).optional().describe("Instead of markId: image points, 0..1"),
+        points: z.array(FramePoint).min(2).max(1000).optional().describe("Instead of markId: image points, 0..1 (up to 1000)"),
         frame: FrameName.optional().describe("A calibrate_frame calibration of this image"),
         fit: z.enum(FIT_MODELS).default("none"),
         degree: z.number().int().min(2).max(6).default(2).describe("For fit: polynomial"),
