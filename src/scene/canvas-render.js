@@ -7,7 +7,7 @@ import { regionToPixels, pixelsToRegion } from "../image-ops.js";
 import { canvasMarks, canvasLayers, isScratchLayer } from "../canvas-state.js";
 import { buildRenderPlan } from "../visual/render-plan.js";
 import { planSvg } from "../visual/render-svg.js";
-import { renderedObjects } from "./scene-ops.js";
+import { placedObjects } from "./scene-ops.js";
 import { primitivesSvg } from "./objects.js";
 
 const canonical = (v) => Array.isArray(v) ? v.map(canonical) : v && typeof v === "object"
@@ -42,7 +42,7 @@ export async function renderCanvas(entry, { region, maxSide = 1600, format = "pn
   // Snapshot all drawing inputs before the first await: concurrent edits cannot
   // mix a new annotation state into an older revision's pixels.
   const layers = canvasLayers(entry), hidden = new Set([...hiddenLayers, ...layers.filter(l => l.visible === false || (l.scratch && !scratch)).map(l => l.id)]);
-  const objects = renderedObjects(entry).filter((r) => (scratch || r.object.visibility === "public") && !hidden.has(r.object.layer));
+  const objects = placedObjects(entry, (r) => (scratch || r.object.visibility === "public") && !hidden.has(r.object.layer));
   // A world-anchored mark whose place is outside the axes range is kept but not drawn.
   const marks = canvasMarks(entry).filter((m) => !hidden.has(m.layer) && m.anchorStatus !== "outside" && (scratch || !isScratchLayer(entry, m.layer)));
   const px = regionToPixels(region, entry.width, entry.height);
