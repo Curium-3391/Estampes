@@ -473,6 +473,7 @@
   "vs.err.code.HISTORY_CONFLICT": "那一步之後內容已經變了，無法復原或重做。",
   "vs.err.code.LAYER_LOCKED": "這個圖層已鎖定，請先在圖層清單解除鎖定。",
   "vs.err.code.RECOVERY_REQUIRED": "伺服器的儲存需要復原，目前無法儲存變更。",
+  "vs.err.code.RESULT_TOO_LARGE": "內容太大，聊天程式無法一次傳送，所以這裡顯示不了。",
   "vs.err.code.SAVE_FAILED": "伺服器無法儲存，請再試一次。",
   "vs.err.code.STALE_CANVAS": "畫布在這期間有變動，請重新查看後再試。",
   "vs.err.code.STORAGE_UNAVAILABLE": "伺服器的儲存無法使用，目前無法儲存變更。",
