@@ -4,6 +4,8 @@ The version in `package.json` is the single source of truth. Earlier milestone d
 
 ## Unreleased
 
+- Module panels and connection errors: a 5xx, timeout or dropped connection is now shown as one sentence with a retry button and the original text folded under "Details", not as raw JSON. Reads (and `surface_apply`, which carries an idempotency key) are retried automatically; other writes are never sent again by themselves. Tested with the scripted host in Chromium; not run on a real host.
+
 - Function plot labels no longer lie on a curve or on each other where there is a clear place along their own curve.
 - Function plot labels (#80): a long auto label (a fitted formula) is shortened on the picture, with rounded numbers, "≈" and "…", so it no longer lies across the curve. The stored expression and custom labels are unchanged.
 

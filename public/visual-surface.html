@@ -163,6 +163,10 @@ body:not(.fullscreen) #wb:not(.windows) #surface{height:var(--wb-h,auto);max-hei
 @media (pointer:coarse){.mv input[type=checkbox]{width:28px;height:28px}.mv input[type=number],.mv select,.mv-btn,.mv .wb-mini{min-height:44px;min-width:44px}.mv-row{min-height:44px}}
 @media (max-width:520px){.mv-stack[data-dir="row"]{grid-auto-flow:row;grid-auto-columns:auto}}
 .mv-note[data-kind="error"]{color:#C0392B}
+.wb-fail{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;font-size:.84rem;color:#C0392B}
+.wb-fail .wb-retry{color:CanvasText}
+.wb-fail details{flex-basis:100%;color:GrayText}
+.wb-fail pre{margin:4px 0 0;max-height:8em;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.75rem}
 /* Flow view (#86 F2) */
 .fv-bar{justify-content:flex-start;flex-wrap:wrap;gap:6px}
 .fv-cols{display:flex;gap:14px;align-items:flex-start;overflow-x:auto;padding:4px 0}
