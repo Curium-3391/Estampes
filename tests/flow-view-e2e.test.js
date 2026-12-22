@@ -105,6 +105,8 @@ test("a flow is drawn in columns by dependency; a person changes an input and ru
     assert.match(await ui.frame.locator('.fv-node[data-node="label"] .fv-out').textContent(), /peak 1/);
     await ui.frame.locator("button.mv-btn").filter({ hasText: /Undo|復原/ }).click();
     await ui.page.waitForFunction(() => document.querySelector("iframe").contentDocument.querySelector('.fv-node[data-node="rc1"]'), null, { timeout: 10000 });
+    // The wait above passes at once (the node is already drawn), so wait for the call itself.
+    for (let i = 0; i < 100 && !sc.st.calls.some(([c]) => c === "flow_undo"); i++) await ui.page.waitForTimeout(100);
     assert.ok(sc.st.calls.some(([c, p]) => c === "flow_undo" && p.of === edit[1].commandId), "undo names the edit it undoes");
     assert.deepEqual(ui.errors, []);
   } finally { await s.close(); }
