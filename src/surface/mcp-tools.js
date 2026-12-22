@@ -49,6 +49,12 @@ export function registerSurfaceTools(server, deps) {
     return rows.length ? { views: rows } : {};
   };
 
+  // Which stored data each open module view shows, so the assistant can check what the user is looking at.
+  const loaded = (views = []) => {
+    const rows = views.flatMap((v) => Object.entries(v.bound ?? {}).map(([model, id]) => v.panelId + " (" + v.module + ") " + (id ? "shows " + model + " " + id : "has no " + model + " stored yet, so it shows none")));
+    return rows.length ? " Loaded data: " + rows.join("; ") + ". Read an instance with read_module_data({module, model, id}) before saying what it contains." : "";
+  };
+
   registerAppTool(server, "surface_get_state", {
     title: "Read the surface",
     description: "Panels, layouts and open calculator notebooks of the Visual Surface, for the Estampes widget.",
@@ -170,7 +176,7 @@ export function registerSurfaceTools(server, deps) {
   registerAppTool(server, "manage_surface_panels", {
     title: "Open or close a panel on the user's surface",
     description: "Open or close a panel (for example the scientific calculator) on the user's Visual Surface and show it. Use it when the user asks to open the calculator, or to show the calculator beside a canvas: pass the imageId of the canvas they are looking at (omit it to start a blank canvas). " +
-      "After running org.estampes.cas through execute_module, pass that result's notebookId as `notebook` so the user sees the same cells. Opening never enables a module: if it is disabled the user enables it in the Store first. Panels: get_surface_state lists what is available.",
+      "After running org.estampes.cas through execute_module, pass that result's notebookId as `notebook` so the user sees the same cells. Opening never enables a module: if it is disabled the user enables it in the Store first. Panels: get_surface_state lists what is available; module or panel may be left out when only one panel fits, and a call that cannot tell lists the choices. For a module's view the result names the stored instance it shows.",
     inputSchema: z.object({
       ...Where, action: z.enum(["open", "close"]),
       module: z.string().max(100).optional().describe("open: module id, e.g. org.estampes.cas"),
@@ -182,7 +188,7 @@ export function registerSurfaceTools(server, deps) {
     _meta: { ui: { resourceUri: deps.visualUri } },
   }, async ({ imageId, workspaceId, action, module, panel, panelId, notebook }) => {
     try {
-      if (action === "open" && (!module || !panel)) throw new SurfaceError("open needs module and panel");
+      if (action === "open") ({ module, panel } = service.resolvePanel(module, panel));
       if (action === "close" && !panelId) throw new SurfaceError("close needs panelId");
       let entry = null, made = false;
       if (imageId) entry = await ensureImage(imageId);
@@ -199,8 +205,9 @@ export function registerSurfaceTools(server, deps) {
         if (mine) view = await service.apply(keyOf({ imageId: entry.imageId }), { ops: ["desktop", "tablet", "mobile"].flatMap((profile) => [
           { op: "layout", profile, layout: { op: "focus", panelId: mine.panelId } }, { op: "layout", profile, layout: { op: "maximize", panelId: mine.panelId } }]) });
       }
-      const base = { content: [{ type: "text", text: (action === "open" ? "Opened " : "Closed ") + "panel" + (made ? " on a new blank canvas " + entry.imageId : "") + ". " + text(view) + "." + (entry ? " The user sees it on canvas " + entry.imageId + "." : " Use present_visual with the workspaceId to show the workspace.") }],
-        structuredContent: { kind: "estampes.surface_state", surfaceId: view.surfaceId, revision: view.revision, panels: view.panels.map((p) => ({ panelId: p.panelId, kind: p.kind, open: p.open, notebook: p.notebook })), ...(entry ? { imageId: entry.imageId } : {}) } };
+      const shown = await viewsBrief(view);
+      const base = { content: [{ type: "text", text: (action === "open" ? "Opened " : "Closed ") + "panel" + (made ? " on a new blank canvas " + entry.imageId : "") + ". " + text(view) + "." + (entry ? " The user sees it on canvas " + entry.imageId + "." : " Use present_visual with the workspaceId to show the workspace.") + loaded(shown.views) }],
+        structuredContent: { kind: "estampes.surface_state", surfaceId: view.surfaceId, revision: view.revision, panels: view.panels.map((p) => ({ panelId: p.panelId, kind: p.kind, open: p.open, notebook: p.notebook })), ...shown, ...(entry ? { imageId: entry.imageId } : {}) } };
       if (!entry || !deps.canvasPayload) return base;
       const payload = await deps.canvasPayload(entry);
       return { content: base.content, structuredContent: { ...payload.structuredContent, surface: base.structuredContent }, _meta: payload._meta };

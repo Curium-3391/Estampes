@@ -59,8 +59,20 @@ export function createSurfaceService({ store, registry, notebooks, models = () =
     };
   }
 
+  // The panel a caller means by a module id, a panel id, or only one of them: the single offered panel that fits. Anything else is
+  // refused with the choices, so the caller does not have to look them up first.
+  function resolvePanel(module, panel) {
+    const all = offered();
+    const fits = all.filter((o) => (!module || o.module === module) && (!panel || o.panel.id === panel));
+    if ((module || panel) && fits.length === 1) return { module: fits[0].module, panel: fits[0].panel.id };
+    const names = (fits.length ? fits : all).slice(0, 30)
+      .map((o) => "module " + o.module + " panel " + o.panel.id + (o.moduleState === "enabled" ? "" : " (" + o.moduleState + ")"));
+    const why = !module && !panel ? "open needs module and panel" : (fits.length ? "more than one panel fits " : "no panel fits ") + [module, panel].filter(Boolean).join("/");
+    throw new SurfaceError(why + "; " + (names.length ? "available: " + names.join("; ") : "no module offers a panel"));
+  }
+
   return {
-    view,
+    view, resolvePanel,
     async state(canvasKey) { return view(await store.forCanvas(canvasKey)); },
     async apply(canvasKey, { ops, expectedRevision, idempotencyKey }) {
       const parsed = ApplySchema.safeParse({ ops });

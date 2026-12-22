@@ -45,7 +45,10 @@
     "src/modules/permissions.js",
     "src/mark-render.js",
     "src/image-store.js",
-    "src/builtin-modules/graph/index.js"
+    "src/builtin-modules/graph/index.js",
+    "src/builtin-modules/cas/index.js",
+    "src/surface/mcp-tools.js",
+    "src/surface/service.js"
   ],
   "files": [
     {
@@ -66,7 +69,7 @@
     },
     {
       "path": "src/builtin-modules/cas/index.js",
-      "sha256": "614b80599e3bf725c0a3a1f37db73f4cbba8b09267b05349db5968c04ef4e365"
+      "sha256": "e516535f995c83437d855a9e3437cd912cd703e9e528f375aba38954dc7b7694"
     },
     {
       "path": "src/builtin-modules/graph/index.js",
@@ -442,7 +445,7 @@
     },
     {
       "date": "2026-11-16",
-      "authorizedBy": "User explicitly authorized (2026-11-16 thread \u88dc\u5f37\u7b2c\u4e09\u65b9\u6a21\u7d44\u6e2c\u8a66\u8207\u767c\u884c) adding the src/modules files touched by third-party module hardening to authorizedIntegrationSeams",
+      "authorizedBy": "User explicitly authorized (2026-11-16 thread 補強第三方模組測試與發行) adding the src/modules files touched by third-party module hardening to authorizedIntegrationSeams",
       "reason": "Third-party module hardening: example mockResponse/expect in the manifest, one response mapping shared by real calls and self-tests, self-test reports, fixtures hidden from the model, and declarative template additions needed by the external-developer acceptance; other legacy source fingerprints stay intact",
       "files": [
         "src/modules/manifest.js",
@@ -454,7 +457,7 @@
     },
     {
       "date": "2026-11-16",
-      "authorizedBy": "User explicitly authorized (2026-11-16 thread \u88dc\u5f37\u7b2c\u4e09\u65b9\u6a21\u7d44\u6e2c\u8a66\u8207\u767c\u884c) adding the src/modules files touched by third-party module hardening to authorizedIntegrationSeams",
+      "authorizedBy": "User explicitly authorized (2026-11-16 thread 補強第三方模組測試與發行) adding the src/modules files touched by third-party module hardening to authorizedIntegrationSeams",
       "reason": "WebAssembly modules can refuse a call with a readable {\"error\": message} reply, found by the external-developer acceptance; other legacy source fingerprints stay intact",
       "files": [
         "src/modules/runtimes/wasm.js"
@@ -462,7 +465,7 @@
     },
     {
       "date": "2026-11-16",
-      "authorizedBy": "User explicitly authorized (2026-11-16 thread \u88dc\u5f37\u7b2c\u4e09\u65b9\u6a21\u7d44\u6e2c\u8a66\u8207\u767c\u884c) adding the src/modules files touched by third-party module hardening to authorizedIntegrationSeams",
+      "authorizedBy": "User explicitly authorized (2026-11-16 thread 補強第三方模組測試與發行) adding the src/modules files touched by third-party module hardening to authorizedIntegrationSeams",
       "reason": "Gap fixes from the external-developer acceptance: http modules that declare a multipart canvas-image file receive the target canvas's original image reader (asset.read.selected only); other legacy source fingerprints stay intact",
       "files": [
         "src/modules/router.js"
@@ -470,7 +473,7 @@
     },
     {
       "date": "2026-11-18",
-      "authorizedBy": "User explicitly authorized (2026-11-18 thread \u4fee\u5fa9\u7b2c\u4e09\u65b9\u6a21\u7d44\u9a57\u6536\u554f\u984c\u4e26\u5be9\u67e5\u64f4\u5145\u76f8\u5bb9\u6027, decision card) adding src/modules/lifecycle.js and public/module-store.html to authorizedIntegrationSeams",
+      "authorizedBy": "User explicitly authorized (2026-11-18 thread 修復第三方模組驗收問題並審查擴充相容性, decision card) adding src/modules/lifecycle.js and public/module-store.html to authorizedIntegrationSeams",
       "reason": "#195: asking again for the same pending plan returns it, so a reloaded Store widget keeps the administrator's approval; the Store's approve command no longer assumes Docker; other legacy source fingerprints stay intact",
       "files": [
         "src/modules/lifecycle.js",
@@ -479,7 +482,7 @@
     },
     {
       "date": "2026-11-18",
-      "authorizedBy": "User approved the UVA Phase 4A plan (2026-11-18, \u300c\u7167\u4f60\u8aaa\u7684\u505a\u300d), which lists amendment records for sealed files touched by each 4A PR, graph/index.js included",
+      "authorizedBy": "User approved the UVA Phase 4A plan (2026-11-18, 「照你說的做」), which lists amendment records for sealed files touched by each 4A PR, graph/index.js included",
       "reason": "UVA Phase 4A-3: the graph module reads axes and function plots through the plot context adapter (src/modules/plot-context.js) instead of the raw object list; capabilities, parser and sampler unchanged",
       "files": [
         "src/builtin-modules/graph/index.js"
@@ -488,7 +491,7 @@
     },
     {
       "date": "2026-11-19",
-      "authorizedBy": "User explicitly authorized (2026-11-19 thread \u4fee\u5fa9\u7b2c\u4e09\u65b9\u6a21\u7d44\u9a57\u6536\u554f\u984c\u4e26\u5be9\u67e5\u64f4\u5145\u76f8\u5bb9\u6027) adding these three files to authorizedIntegrationSeams",
+      "authorizedBy": "User explicitly authorized (2026-11-19 thread 修復第三方模組驗收問題並審查擴充相容性) adding these three files to authorizedIntegrationSeams",
       "reason": "Wording only: schema messages say '1 character'/'1 item', and the admin approve and access-key hints no longer assume Docker; other legacy source fingerprints stay intact",
       "files": [
         "src/modules/admin.js",
@@ -498,7 +501,7 @@
     },
     {
       "date": "2026-11-19",
-      "authorizedBy": "User chose \u300c\u53e6\u958b PR \u4fee\u5fa9\u300d on 2026-11-19 (thread UVA Phase 4A) for the module audit read race",
+      "authorizedBy": "User chose 「另開 PR 修復」 on 2026-11-19 (thread UVA Phase 4A) for the module audit read race",
       "reason": "Fix: read() awaits the pending appends before reading audit.jsonl, so entries recorded just before a read are not missed (intermittent tests/packages.test.js failure); nothing else in the file changes",
       "files": [
         "src/modules/audit.js"
@@ -507,7 +510,7 @@
     },
     {
       "date": "2026-11-19",
-      "authorizedBy": "User approved the UVA Phase 4A plan (2026-11-18, \u300c\u7167\u4f60\u8aaa\u7684\u505a\u300d), which lists amendment records for sealed files touched by each 4A PR, and asked to continue 4A-4 (\u300c\u76f4\u63a5\u958b4A\u300d)",
+      "authorizedBy": "User approved the UVA Phase 4A plan (2026-11-18, 「照你說的做」), which lists amendment records for sealed files touched by each 4A PR, and asked to continue 4A-4 (「直接開4A」)",
       "reason": "UVA Phase 4A-4: the surface tools take a Graph document id (gph:) as the canvas, so the calculator panel opens beside a Graph and plots onto it; only the id pattern changes",
       "files": [
         "src/surface/mcp-tools.js"
@@ -516,7 +519,7 @@
     },
     {
       "date": "2026-11-19",
-      "authorizedBy": "User approved the UVA Phase 4A plan (2026-11-18, \u300c\u7167\u4f60\u8aaa\u7684\u505a\u300d), which lists amendment records for sealed files touched by each 4A PR, and asked to continue 4A-4 (\u300c\u76f4\u63a5\u958b4A\u300d)",
+      "authorizedBy": "User approved the UVA Phase 4A plan (2026-11-18, 「照你說的做」), which lists amendment records for sealed files touched by each 4A PR, and asked to continue 4A-4 (「直接開4A」)",
       "reason": "UVA Phase 4A-4: a new blank canvas is a Graph document by default; only the newCanvas description changes to say so",
       "files": [
         "src/modules/mcp-tools.js"
@@ -525,7 +528,7 @@
     },
     {
       "date": "2026-11-19",
-      "authorizedBy": "User accepted the i18n RFC recommendations D1\u2013D10 (2026-11-18, \u300c\u7167\u5efa\u8b70\u300d), including D9's phased string extraction, and started Phase 1 once UVA 4A was done (2026-11-19, \u300c4A\u5b8c\u6210\u300d)",
+      "authorizedBy": "User accepted the i18n RFC recommendations D1–D10 (2026-11-18, 「照建議」), including D9's phased string extraction, and started Phase 1 once UVA 4A was done (2026-11-19, 「4A完成」)",
       "reason": "i18n Phase 1-4: permission descriptions come from the zh-TW and en catalogs; the zh/en fields, risk levels and ids are unchanged",
       "files": [
         "src/modules/permissions.js"
@@ -534,7 +537,7 @@
     },
     {
       "date": "2026-11-19",
-      "authorizedBy": "User accepted the i18n RFC recommendations D1\u2013D10 (2026-11-18, \u300c\u7167\u5efa\u8b70\u300d), including D9's phased string extraction, and started Phase 1 once UVA 4A was done (2026-11-19, \u300c4A\u5b8c\u6210\u300d)",
+      "authorizedBy": "User accepted the i18n RFC recommendations D1–D10 (2026-11-18, 「照建議」), including D9's phased string extraction, and started Phase 1 once UVA 4A was done (2026-11-19, 「4A完成」)",
       "reason": "i18n Phase 1-4: an i18n-ignore marker on the stale-calculator note, which names a zh-TW button for the model (class T3, Phase 2); no behaviour change",
       "files": [
         "src/surface/bundle-extras.js"
@@ -543,7 +546,7 @@
     },
     {
       "date": "2026-11-19",
-      "authorizedBy": "User accepted the i18n RFC recommendations D1\u2013D10 (2026-11-18, \u300c\u7167\u5efa\u8b70\u300d), including D9's phased string extraction, and started Phase 1 once UVA 4A was done (2026-11-19, \u300c4A\u5b8c\u6210\u300d)",
+      "authorizedBy": "User accepted the i18n RFC recommendations D1–D10 (2026-11-18, 「照建議」), including D9's phased string extraction, and started Phase 1 once UVA 4A was done (2026-11-19, 「4A完成」)",
       "reason": "i18n Phase 1-4b: the legacy number-line widget's text comes from the catalog (data-i18n markers and t()), lang from the served locale; the ui/message text sent as the user's words (class T2) is fenced for Phase 3; the zh-TW text shown is unchanged",
       "files": [
         "public/number-line.html"
@@ -552,7 +555,7 @@
     },
     {
       "date": "2026-11-19",
-      "authorizedBy": "User accepted the i18n RFC recommendations D1\u2013D10 (2026-11-18, \u300c\u7167\u5efa\u8b70\u300d), including D9's phased string extraction, and started Phase 1 once UVA 4A was done (2026-11-19, \u300c4A\u5b8c\u6210\u300d)",
+      "authorizedBy": "User accepted the i18n RFC recommendations D1–D10 (2026-11-18, 「照建議」), including D9's phased string extraction, and started Phase 1 once UVA 4A was done (2026-11-19, 「4A完成」)",
       "reason": "i18n Phase 1-4b: the legacy evidence viewer's text comes from the catalog (data-i18n markers and t()), lang from the served locale; the zh-TW text shown is unchanged",
       "files": [
         "public/visual-evidence.html"
@@ -561,7 +564,7 @@
     },
     {
       "date": "2026-11-19",
-      "authorizedBy": "User accepted the i18n RFC recommendations D1\u2013D10 (2026-11-18, \u300c\u7167\u5efa\u8b70\u300d) and asked to start Phase 2 (2026-11-19, \u300c\u597d\u300d)",
+      "authorizedBy": "User accepted the i18n RFC recommendations D1–D10 (2026-11-18, 「照建議」) and asked to start Phase 2 (2026-11-19, 「好」)",
       "reason": "i18n Phase 2-2: pass the host's locale from ui/initialize to the i18n runtime (i18nHost) so the widget follows the chat app's language; no other change",
       "files": [
         "public/number-line.html"
@@ -570,7 +573,7 @@
     },
     {
       "date": "2026-11-19",
-      "authorizedBy": "User accepted the i18n RFC recommendations D1\u2013D10 (2026-11-18, \u300c\u7167\u5efa\u8b70\u300d) and asked to start Phase 2 (2026-11-19, \u300c\u597d\u300d)",
+      "authorizedBy": "User accepted the i18n RFC recommendations D1–D10 (2026-11-18, 「照建議」) and asked to start Phase 2 (2026-11-19, 「好」)",
       "reason": "i18n Phase 2-2: pass the host's locale from ui/initialize to the i18n runtime (i18nHost) so the widget follows the chat app's language; no other change",
       "files": [
         "public/visual-evidence.html"
@@ -579,7 +582,7 @@
     },
     {
       "date": "2026-11-19",
-      "authorizedBy": "User accepted the i18n RFC recommendations D1\u2013D10 (2026-11-18, \u300c\u7167\u5efa\u8b70\u300d) and asked to start Phase 2 (2026-11-19, \u300c\u597d\u300d)",
+      "authorizedBy": "User accepted the i18n RFC recommendations D1–D10 (2026-11-18, 「照建議」) and asked to start Phase 2 (2026-11-19, 「好」)",
       "reason": "i18n Phase 2-3: the evidence view titles become a lookup table read in the current language (i18nMap), so a language change in the widget also renames them. No behaviour change in the pinned zh-TW locale.",
       "files": [
         "public/visual-evidence.html"
@@ -588,7 +591,7 @@
     },
     {
       "date": "2026-11-19",
-      "authorizedBy": "User accepted the i18n RFC recommendations D1\u2013D10 (2026-11-18, \u300c\u7167\u5efa\u8b70\u300d) and asked to start Phase 3 (2026-11-19, \u300c\u4f86\u300d)",
+      "authorizedBy": "User accepted the i18n RFC recommendations D1–D10 (2026-11-18, 「照建議」) and asked to start Phase 3 (2026-11-19, 「來」)",
       "reason": "i18n Phase 3-2: the message the number line posts as the person becomes a sentence in their language plus an English block for the assistant (RFC D4); the pointed value and annotation payload are unchanged",
       "files": [
         "public/number-line.html"
@@ -597,7 +600,7 @@
     },
     {
       "date": "2026-11-20",
-      "authorizedBy": "User asked to close #228 and do the Graph panel work in UVA Phase 4B in this thread (2026-11-20, \u300c\u4e0d\u7136\u5148\u544a\u8a34\u8ca0\u8cac\uff03228\u7684agent\u95dc\u9589\u5206\u652f \u7531\u4f60\u9019\u908a4b\u5be6\u4f5c\u300d), after asking whether 4B could start (\u300ci18n\u5b8c\u6210\u6aa2\u67e5\u662f\u5426\u80fd\u9032\u51654b\u300d)",
+      "authorizedBy": "User asked to close #228 and do the Graph panel work in UVA Phase 4B in this thread (2026-11-20, 「不然先告訴負責＃228的agent關閉分支 由你這邊4b實作」), after asking whether 4B could start (「i18n完成檢查是否能進入4b」)",
       "reason": "UVA Phase 4B-1 (from #228): opening the Graph module's graph panel brings the canvas panel forward instead of adding an empty window; empty graph windows saved by older versions are dropped",
       "files": [
         "src/surface/service.js"
@@ -606,7 +609,7 @@
     },
     {
       "date": "2026-11-23",
-      "authorizedBy": "User chose document-resident derived bindings by decision card on 2026-11-23 (\u300c\u5b58\u9032 UVA \u6587\u4ef6,\u540c\u6b65\u6642\u4fdd\u7559\u300d), in the 5B thread",
+      "authorizedBy": "User chose document-resident derived bindings by decision card on 2026-11-23 (「存進 UVA 文件,同步時保留」), in the 5B thread",
       "reason": "UVA 5B-2a: a canvas carries derived bindings next to its links; a copy starts without them",
       "files": [
         "src/storage.js",
@@ -615,7 +618,7 @@
     },
     {
       "date": "2026-11-23",
-      "authorizedBy": "User chose the producer contract (v2 manifest derives.refresh, output fields, two tools) by decision card on 2026-11-23 (\u300cA \u6e05\u55ae\u6b04\u4f4d\u52a0\u5169\u500b\u5de5\u5177(\u5efa\u8b70)\u300d), and agreed that modules broadcast source changes, in the 5B thread",
+      "authorizedBy": "User chose the producer contract (v2 manifest derives.refresh, output fields, two tools) by decision card on 2026-11-23 (「A 清單欄位加兩個工具(建議)」), and agreed that modules broadcast source changes, in the 5B thread",
       "reason": "5B-2b-2: modules declare derives.refresh and may report derived objects and broadcasts",
       "files": [
         "src/modules/manifest.js",
@@ -625,7 +628,7 @@
     },
     {
       "date": "2026-11-23",
-      "authorizedBy": "User chose module/2 for built-in modules by decision card on 2026-11-23 (\u300cA \u8a08\u7b97\u6a5f\u5347\u7d1a\u6210 v2 \u6a21\u7d44(\u5efa\u8b70)\u300d) and the core index for broadcasts (\u300cA \u6838\u5fc3\u8a18\u7d22\u5f15(\u5efa\u8b70)\u300d), in the 5B thread",
+      "authorizedBy": "User chose module/2 for built-in modules by decision card on 2026-11-23 (「A 計算機升級成 v2 模組(建議)」) and the core index for broadcasts (「A 核心記索引(建議)」), in the 5B thread",
       "reason": "5B-2b-3a: built-in modules may use a module/2 manifest; a broadcast reaches every document the core's index lists for that module",
       "files": [
         "src/modules/index.js",
@@ -637,7 +640,7 @@
     },
     {
       "date": "2026-11-23",
-      "authorizedBy": "User chose to upgrade the calculator to a module/2 module by decision card on 2026-11-23 (\u300cA \u8a08\u7b97\u6a5f\u5347\u7d1a\u6210 v2 \u6a21\u7d44(\u5efa\u8b70)\u300d), in the 5B thread",
+      "authorizedBy": "User chose to upgrade the calculator to a module/2 module by decision card on 2026-11-23 (「A 計算機升級成 v2 模組(建議)」), in the 5B thread",
       "reason": "5B-2b-3b: the calculator is a module/2 built-in with derives.refresh (refresh_plot), derived output and broadcast; the derives check allows a canvas-or-new maker",
       "files": [
         "src/builtin-modules/cas/index.js",
@@ -646,7 +649,7 @@
     },
     {
       "date": "2026-11-23",
-      "authorizedBy": "User chose preview plus one-time token for overwriting a person's edit by decision card on 2026-11-24 (\u300cA \u9810\u89bd\u52a0\u6191\u8b49(\u5efa\u8b70)\u300d), in the 5B thread",
+      "authorizedBy": "User chose preview plus one-time token for overwriting a person's edit by decision card on 2026-11-24 (「A 預覽加憑證(建議)」), in the 5B thread",
       "reason": "5B-3a: a preview (dry run) of a derived refresh and a one-time token that overwrite must carry; the derived flow state lives on the host",
       "files": [
         "src/modules/index.js",
@@ -656,7 +659,7 @@
     },
     {
       "date": "2026-11-23",
-      "authorizedBy": "User approved the 5B design on a decision card (2026-11-21) and told the 5B thread to continue with 5B-3 on 2026-11-24 (\u300c\u7e7c\u7e8c\u300d); the unresolved-on-import default was announced to the user, who did not object",
+      "authorizedBy": "User approved the 5B design on a decision card (2026-11-21) and told the 5B thread to continue with 5B-3 on 2026-11-24 (「繼續」); the unresolved-on-import default was announced to the user, who did not object",
       "reason": "UVA 5B-3b: bundle import reads each set's derived bindings, keeps those whose object arrives with them, and brings them in as unresolved",
       "files": [
         "src/bundle.js"
@@ -665,7 +668,7 @@
     },
     {
       "date": "2026-11-23",
-      "authorizedBy": "User approved the 5B design on a decision card (2026-11-21), chose preview plus one-time token for overwrite (2026-11-24), and said \u300c\u597d\u300d to the widget buttons as the next step (2026-11-24)",
+      "authorizedBy": "User approved the 5B design on a decision card (2026-11-21), chose preview plus one-time token for overwrite (2026-11-24), and said 「好」 to the widget buttons as the next step (2026-11-24)",
       "reason": "UVA 5B-3c: the objects panel shows a derived object's state and offers update, preview, overwrite (after a preview), reattach and stop-following",
       "files": [
         "public/visual-surface.html"
@@ -674,7 +677,7 @@
     },
     {
       "date": "2026-11-23",
-      "authorizedBy": "User said \u300c\u597d\u300d to the widget buttons as the next step (2026-11-24); Codex review findings fixed",
+      "authorizedBy": "User said 「好」 to the widget buttons as the next step (2026-11-24); Codex review findings fixed",
       "reason": "UVA 5B-3c: review fixes (overwrite only for a conflict; bindings read again by the page)",
       "files": [
         "public/visual-surface.html"
@@ -683,7 +686,7 @@
     },
     {
       "date": "2026-11-23",
-      "authorizedBy": "User said \u300c\u597d\u300d to the widget buttons as the next step (2026-11-24); Codex review findings fixed",
+      "authorizedBy": "User said 「好」 to the widget buttons as the next step (2026-11-24); Codex review findings fixed",
       "reason": "UVA 5B-3c: review fixes (keep the last binding list and retry on failure; do not rebuild the panel over unapplied typing)",
       "files": [
         "public/visual-surface.html"
@@ -692,7 +695,7 @@
     },
     {
       "date": "2026-11-23",
-      "authorizedBy": "User said \u300c\u597d\u300d to the widget buttons as the next step (2026-11-24); Codex review findings fixed",
+      "authorizedBy": "User said 「好」 to the widget buttons as the next step (2026-11-24); Codex review findings fixed",
       "reason": "UVA 5B-3c: review fixes (clear the refresh timer on dispose; show the whole preview the server returned)",
       "files": [
         "public/visual-surface.html"
@@ -701,7 +704,7 @@
     },
     {
       "date": "2026-11-23",
-      "authorizedBy": "User said \u300c\u597d\u300d to the widget buttons as the next step (2026-11-24); Codex review finding fixed",
+      "authorizedBy": "User said 「好」 to the widget buttons as the next step (2026-11-24); Codex review finding fixed",
       "reason": "UVA 5B-3c: review fix (a removed binding shows again when its object is restored, so it can be linked again)",
       "files": [
         "public/visual-surface.html"
@@ -720,7 +723,7 @@
     },
     {
       "date": "2026-11-23",
-      "authorizedBy": "user \u6388\u6b0a\u5168\u57df\u81ea\u52d5\u5408\u4f75 / UVA 5B-4 (\u300c\u7e7c\u7e8c\u300d)",
+      "authorizedBy": "user 授權全域自動合併 / UVA 5B-4 (「繼續」)",
       "reason": "5B-4a review: roll back an unsaved adoption; keep bound through notebook import",
       "files": [
         "src/cas/notebooks.js",
@@ -729,7 +732,7 @@
     },
     {
       "date": "2026-11-23",
-      "authorizedBy": "user \u6388\u6b0a\u5168\u57df\u81ea\u52d5\u5408\u4f75 / UVA 5B-4",
+      "authorizedBy": "user 授權全域自動合併 / UVA 5B-4",
       "reason": "5B-4a review: capacity counts only new bindings; adoption finalization failure propagates",
       "files": [
         "src/modules/router.js"
@@ -738,7 +741,7 @@
     },
     {
       "date": "2026-11-23",
-      "authorizedBy": "user \u6388\u6b0a\u5168\u57df\u81ea\u52d5\u5408\u4f75 / UVA 5B-4",
+      "authorizedBy": "user 授權全域自動合併 / UVA 5B-4",
       "reason": "5B-4a review: adoption only of objects the module made",
       "files": [
         "src/modules/router.js"
@@ -747,7 +750,7 @@
     },
     {
       "date": "2026-11-23",
-      "authorizedBy": "user \u6388\u6b0a\u5168\u57df\u81ea\u52d5\u5408\u4f75 / UVA 5B-4",
+      "authorizedBy": "user 授權全域自動合併 / UVA 5B-4",
       "reason": "5B-4a review: adoption batches drain after a finalization retry",
       "files": [
         "src/modules/router.js"
@@ -756,7 +759,7 @@
     },
     {
       "date": "2026-11-23",
-      "authorizedBy": "user \u6388\u6b0a\u5168\u57df\u81ea\u52d5\u5408\u4f75 / UVA 5B-4",
+      "authorizedBy": "user 授權全域自動合併 / UVA 5B-4",
       "reason": "5B-4a review: adopt a plot for its latest draw",
       "files": [
         "src/builtin-modules/cas/index.js"
@@ -765,7 +768,7 @@
     },
     {
       "date": "2026-11-23",
-      "authorizedBy": "user \u300c\u958b\u59cb\u300d 5B-4b, \u6388\u6b0a\u5168\u57df\u81ea\u52d5\u5408\u4f75",
+      "authorizedBy": "user 「開始」 5B-4b, 授權全域自動合併",
       "reason": "5B-4b-1: refresh_links/autoRefresh redraw plots through the core's derived refresh",
       "files": [
         "src/surface/refresh.js"
@@ -774,7 +777,7 @@
     },
     {
       "date": "2026-11-23",
-      "authorizedBy": "user \u300c\u958b\u59cb\u300d 5B-4b, \u6388\u6b0a\u5168\u57df\u81ea\u52d5\u5408\u4f75",
+      "authorizedBy": "user 「開始」 5B-4b, 授權全域自動合併",
       "reason": "5B-4b-1 review: keep plot domain, no starvation, complete binding list",
       "files": [
         "src/builtin-modules/cas/index.js",
@@ -783,7 +786,7 @@
     },
     {
       "date": "2026-11-23",
-      "authorizedBy": "user \u300c\u958b\u59cb\u300d 5B-4b, \u6388\u6b0a\u5168\u57df\u81ea\u52d5\u5408\u4f75",
+      "authorizedBy": "user 「開始」 5B-4b, 授權全域自動合併",
       "reason": "5B-4b-1 review: reconcile stale links into bindings; retry error bindings",
       "files": [
         "src/surface/refresh.js"
@@ -792,7 +795,7 @@
     },
     {
       "date": "2026-11-23",
-      "authorizedBy": "user \u300c\u958b\u59cb\u300d 5B-4b, \u6388\u6b0a\u5168\u57df\u81ea\u52d5\u5408\u4f75",
+      "authorizedBy": "user 「開始」 5B-4b, 授權全域自動合併",
       "reason": "5B-4b-1 review: waiting plots only; deletion from notebook record",
       "files": [
         "src/surface/refresh.js"
@@ -801,7 +804,7 @@
     },
     {
       "date": "2026-11-23",
-      "authorizedBy": "user \u300c\u958b\u59cb\u300d 5B-4b, \u6388\u6b0a\u5168\u57df\u81ea\u52d5\u5408\u4f75",
+      "authorizedBy": "user 「開始」 5B-4b, 授權全域自動合併",
       "reason": "5B-4b-1 review: paused documents do not use the refresh budget",
       "files": [
         "src/surface/refresh.js"
@@ -810,7 +813,7 @@
     },
     {
       "date": "2026-11-23",
-      "authorizedBy": "Curium (\u300c\u958b\u59cb\u300d 5B-4b-2, \u300c\u597d\u300d)",
+      "authorizedBy": "Curium (「開始」 5B-4b-2, 「好」)",
       "reason": "5B-4b-2: calculator links drop their own status",
       "files": [
         "src/builtin-modules/cas/index.js",
@@ -820,7 +823,7 @@
     },
     {
       "date": "2026-11-23",
-      "authorizedBy": "Curium (\u300c\u597d\u300d 5B-4b-2)",
+      "authorizedBy": "Curium (「好」 5B-4b-2)",
       "reason": "5B-4b-2: calculator links drop their own status (read from the cell)",
       "files": [
         "src/cas/notebooks.js",
@@ -829,7 +832,7 @@
     },
     {
       "date": "2026-11-23",
-      "authorizedBy": "Curium (\u300c\u53ef\u4ee5\u7e7c\u7e8c\u505a\u6709\u554f\u984c\u518d\u554f\u6211\u6c92\u6709\u5c31\u7e7c\u7e8c\u300d)",
+      "authorizedBy": "Curium (「可以繼續做有問題再問我沒有就繼續」)",
       "reason": "5B-4b-3: server.js no longer names the calculator module (afterRunNote moved to surface/refresh.js)",
       "files": [
         "server.js",
@@ -838,7 +841,7 @@
     },
     {
       "date": "2026-11-23",
-      "authorizedBy": "Curium (\u300c\u597d\u300d 5C, 5C-1 starts without a decision)",
+      "authorizedBy": "Curium (「好」 5C, 5C-1 starts without a decision)",
       "reason": "5C-1: router discards a module's answer that arrives after the module or the refreshed object changed",
       "files": [
         "src/modules/router.js"
@@ -847,7 +850,7 @@
     },
     {
       "date": "2026-11-23",
-      "authorizedBy": "Curium (\u300c\u597d\u300d 5C; keep going unless a question)",
+      "authorizedBy": "Curium (「好」 5C; keep going unless a question)",
       "reason": "5C-2: a recompute whose cell changed while it ran does not write its late answer",
       "files": [
         "src/builtin-modules/cas/index.js"
@@ -905,7 +908,7 @@
     },
     {
       "date": "2026-11-23",
-      "authorizedBy": "Curium (2026-11-25, 12:56 Taipei: '174-4\u7b4985\u505a\u5b8c\u5f8c\u7e7c\u7e8c'; 05:44 UTC: finish everything)",
+      "authorizedBy": "Curium (2026-11-25, 12:56 Taipei: '174-4等85做完後繼續'; 05:44 UTC: finish everything)",
       "reason": "#174-4: optional built-in module hooks init/health; the calculator's start-up and health wiring moved out of server.js",
       "files": [
         "server.js",
@@ -915,7 +918,7 @@
     },
     {
       "date": "2026-11-23",
-      "authorizedBy": "Curium (2026-11-25 17:21 Taipei: '\u597d\u7e7c\u7e8c' to V2)",
+      "authorizedBy": "Curium (2026-11-25 17:21 Taipei: '好繼續' to V2)",
       "reason": "#85 V2-1: the declarative renderer's payload is validated against the view's reads, actions and the model schemas",
       "files": [
         "src/modules/manifest.js"
@@ -924,7 +927,7 @@
     },
     {
       "date": "2026-11-23",
-      "authorizedBy": "user: \u597d\u7e7c\u7e8c (#85 V2)",
+      "authorizedBy": "user: 好繼續 (#85 V2)",
       "reason": "#85 V2-2/V2-3: module views offered and drawn on the surface",
       "files": [
         "src/modules/manifest.js",
@@ -938,7 +941,7 @@
     },
     {
       "date": "2026-11-23",
-      "authorizedBy": "user: \u597d\u7e7c\u7e8c (#85 V2)",
+      "authorizedBy": "user: 好繼續 (#85 V2)",
       "reason": "#85 V2-2: surface service reads module model instances",
       "files": [
         "server.js"
@@ -947,7 +950,7 @@
     },
     {
       "date": "2026-11-23",
-      "authorizedBy": "user: \u7e7c\u7e8c (#85 V3; option C recommended, card pending)",
+      "authorizedBy": "user: 繼續 (#85 V3; option C recommended, card pending)",
       "reason": "#85 V3-C: module-view focus ring, touch targets, narrow-screen layout",
       "files": [
         "public/visual-surface.html"
@@ -956,7 +959,7 @@
     },
     {
       "date": "2026-11-23",
-      "authorizedBy": "user: \u90fd\u505a (#85 V3 A+B+C)",
+      "authorizedBy": "user: 都做 (#85 V3 A+B+C)",
       "reason": "#85 V3-A: broadcast may accompany models",
       "files": [
         "src/modules/router.js"
@@ -965,7 +968,7 @@
     },
     {
       "date": "2026-11-23",
-      "authorizedBy": "user: \u90fd\u505a (#85 V3 A+B+C)",
+      "authorizedBy": "user: 都做 (#85 V3 A+B+C)",
       "reason": "#85 V3-B: bundles carry model instances",
       "files": [
         "server.js",
@@ -974,7 +977,7 @@
     },
     {
       "date": "2026-11-23",
-      "authorizedBy": "user: \u597d (#86 F0/F1 started)",
+      "authorizedBy": "user: 好 (#86 F0/F1 started)",
       "reason": "#86 F1-1: optional outputSchema, enforced in the router",
       "files": [
         "src/modules/manifest.js",
@@ -984,7 +987,7 @@
     },
     {
       "date": "2026-11-23",
-      "authorizedBy": "user 2026-11-25 \u300c\u505a\u300d (start Flow F2, Flow View on the #85 view contract)",
+      "authorizedBy": "user 2026-11-25 「做」 (start Flow F2, Flow View on the #85 view contract)",
       "reason": "Register the built-in Flow module (org.estampes.flow) in the built-in module list (#86 F2)",
       "files": [
         "server.js",
@@ -994,7 +997,7 @@
     },
     {
       "date": "2026-11-27",
-      "authorizedBy": "user decision card 2026-11-27 (\u6388\u6b0a\u52a0\u5165) adding src/modules/permissions.js to authorizedIntegrationSeams",
+      "authorizedBy": "user decision card 2026-11-27 (授權加入) adding src/modules/permissions.js to authorizedIntegrationSeams",
       "reason": "U3 sandboxed-web renderer: the new high-risk permission ui.sandboxed-frame is listed in src/modules/permissions.js; other legacy source fingerprints stay intact",
       "files": [
         "src/modules/permissions.js"
@@ -1002,7 +1005,7 @@
     },
     {
       "date": "2026-12-08",
-      "authorizedBy": "user decision card 2026-12-08 (\u6388\u6b0a\u52a0\u5165\u6574\u5408\u7e2b) adding src/image-store.js to authorizedIntegrationSeams",
+      "authorizedBy": "user decision card 2026-12-08 (授權加入整合縫) adding src/image-store.js to authorizedIntegrationSeams",
       "reason": "downloadImage sent no User-Agent so Wikimedia answered 403 (#302); add a generic User-Agent header to image downloads; other legacy source fingerprints stay intact",
       "files": [
         "src/image-store.js"
@@ -1010,7 +1013,7 @@
     },
     {
       "date": "2026-12-08",
-      "authorizedBy": "User chose the decision card option \"\u6388\u6b0a\u4e26\u66f4\u65b0\u5c01\u5b58\u7d00\u9304\" (2026-12-08, thread \u4fee\u5fa9\u6a21\u7d44\u5171\u7528 view id \u885d\u7a81)",
+      "authorizedBy": "User chose the decision card option \"授權並更新封存紀錄\" (2026-12-08, thread 修復模組共用 view id 衝突)",
       "reason": "#305: surface panel instance ids were counted per module, so two modules declaring the same view id got the same instance id; the number is now the first one free across the whole surface",
       "files": [
         "src/surface/service.js"
@@ -1019,12 +1022,39 @@
     },
     {
       "date": "2026-12-22",
-      "authorizedBy": "user decision card 2026-12-22 (\u5408\u4f75\uff0c\u542b\u5c01\u5b58\u4f8b\u5916) adding src/builtin-modules/graph/index.js to authorizedIntegrationSeams",
+      "authorizedBy": "user decision card 2026-12-22 (合併，含封存例外) adding src/builtin-modules/graph/index.js to authorizedIntegrationSeams",
       "reason": "#78: set_axes and plot_function accept quad for axes laid on a tilted picture; other legacy source fingerprints stay intact",
       "files": [
         "src/builtin-modules/graph/index.js"
       ],
       "previousSha256": "5e727dc6603c9ae42ff5b6697f4b883a525d57e188920ac042da04e4616f18eb"
+    },
+    {
+      "date": "2026-12-22",
+      "authorizedBy": "User chose the decision card option \"加例外並合併\" (2026-12-22, thread 改善 AI 試用回饋的卡點)",
+      "reason": "plot_result ignored the label it was given and wrote long formulas as custom labels that are never shortened; other legacy source fingerprints stay intact",
+      "files": [
+        "src/builtin-modules/cas/index.js"
+      ],
+      "previousSha256": "f5cf5f48622f400d608a26b1a0517b785b2aa648cd73791672babc4f424a0fbb"
+    },
+    {
+      "date": "2026-12-22",
+      "authorizedBy": "User chose the decision card option \"加例外並合併\" (2026-12-22, thread 改善 AI 試用回饋的卡點)",
+      "reason": "manage_surface_panels did not list the panels when refused, nor say which stored instance an opened module view shows; other legacy source fingerprints stay intact",
+      "files": [
+        "src/surface/mcp-tools.js"
+      ],
+      "previousSha256": "8482723d6c2f8a981b6b2ed369489f881c98eb856de84f6557c3a2b6c3db957a"
+    },
+    {
+      "date": "2026-12-22",
+      "authorizedBy": "User chose the decision card option \"加例外並合併\" (2026-12-22, thread 改善 AI 試用回饋的卡點)",
+      "reason": "one place resolves the panel a caller means by a module id or panel id alone; other legacy source fingerprints stay intact",
+      "files": [
+        "src/surface/service.js"
+      ],
+      "previousSha256": "c7a2c9ca9820a124cd007c455763014ab6f36e3ec86a3a70177e39391b2fbf10"
     },
     {
       "date": "2026-12-22",
