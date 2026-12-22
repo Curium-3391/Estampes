@@ -400,9 +400,15 @@ export function createRegionStore({ records, total = REGION_LIMITS.total, now = 
       });
     },
 
-    // Outlines a person rejected on this image, less any that now stand confirmed. `except`: the set a command made, so its retry reads the same.
-    async rejectedOutlines(imageId, { except } = {}) {
-      const sets = (await all()).filter((r) => r.source.imageId === imageId && !(except && r.history[0]?.commandId === except));
+    // The set a create command made, if it did: a retry is answered with it before anything is detected again.
+    async madeBy(commandId) {
+      const found = (await all()).find((r) => r.history[0]?.commandId === commandId);
+      return found ? clone(found) : null;
+    },
+
+    // Outlines a person rejected on this image, less any that now stand confirmed.
+    async rejectedOutlines(imageId) {
+      const sets = (await all()).filter((r) => r.source.imageId === imageId);
       const regions = sets.flatMap((r) => r.regions);
       const confirmed = regions.filter((r) => r.verification === "confirmed").map((r) => r.outline);
       const rejected = [...regions.filter((r) => r.verification === "rejected").map((r) => r.outline), ...sets.flatMap((r) => r.rejected ?? [])];

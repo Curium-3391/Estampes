@@ -2830,16 +2830,23 @@ function makeServer() {
         const store = regionStore(), entry = await ensureImage(imageId), createdAt = new Date().toISOString();
         const source = { imageId, sourceAssetSha256: String(entry.sourceAssetId ?? "").replace(/^sha256:/, ""), ...(derivedViewId ? { derivedViewId } : {}) };
         let items, provenance, detection;
+        // A retry of a detection is answered with the set it made: verdicts given since would otherwise change what is detected.
+        const requestSig = detect && createHash("sha256").update(JSON.stringify([source, detect])).digest("hex").slice(0, 32);
+        const made = detect && commandId ? await store.madeBy(commandId) : null;
+        if (made && made.provenance?.requestSig === requestSig) {
+          const summary = summarizeRegionSet(made);
+          return { content: [{ type: "text", text: "Already saved as region set " + made.id + " with " + summary.regions + " region(s) on " + imageId + "." }], structuredContent: { kind: "estampes.region-set", regionSetId: made.id, ...summary } };
+        }
         if (detect) {
           const res = await runEngine(entry, "regions", { derivedViewId, seeds: detect.seeds, region: detect.region, sampling: detect.sampling, params: { ...detect.params, contours: true }, maxRegions: REGION_LIMITS.regions });
           if (res.status !== "ok") throw new Error("The regions engine " + res.status + (res.reasons?.length ? ": " + res.reasons.join("; ") : ""));
           const traced = regionsFromDetections(res.detections), { skipped, trimmed, trimmedAreaShare } = traced;
-          const { kept: found, dropped } = detect.keepRejected ? { kept: traced.regions, dropped: 0 } : withoutRejected(traced.regions, await store.rejectedOutlines(imageId, { except: commandId }));
+          const { kept: found, dropped } = detect.keepRejected ? { kept: traced.regions, dropped: 0 } : withoutRejected(traced.regions, await store.rejectedOutlines(imageId));
           const overLimit = (res.quality?.regions ?? res.detections.length) - res.detections.length;
           if (!found.length) throw new Error("The engine found no region that can be saved (" + res.detections.length + " detections" + (dropped ? ", " + dropped + " of them rejected by a person before; keepRejected: true saves them" : "") + ")");
           items = found;
           detection = { saved: found.length, rejectedBefore: dropped, skipped, trimmed, trimmedAreaShare, overLimit, warnings: res.warnings };
-          provenance = { engine: "regions", engineVersion: res.engineVersion, params: detect.params, ...(detect.seeds ? { seeds: detect.seeds.length } : {}), ...(detect.region ? { region: detect.region } : {}), ...(detect.sampling ? { sampling: detect.sampling } : {}), createdAt };
+          provenance = { engine: "regions", engineVersion: res.engineVersion, params: detect.params, ...(detect.seeds ? { seeds: detect.seeds.length } : {}), ...(detect.region ? { region: detect.region } : {}), ...(detect.sampling ? { sampling: detect.sampling } : {}), requestSig, createdAt };
         } else {
           const space = spaceOf(entry, derivedViewId), map = (points) => sourceNormalized(entry, space, points, units);
           items = regions.map((r) => ({ ...r, outline: map(r.outline), ...(r.holes ? { holes: r.holes.map(map) } : {}) }));
