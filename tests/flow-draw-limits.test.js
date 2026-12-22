@@ -11,6 +11,8 @@ import { canvasObjects } from "../src/scene/scene-ops.js";
 import { ensureImage } from "../src/storage.js";
 import { runFlow, emptyState } from "../src/flow/run.js";
 import { FLOW_SCHEMA } from "../src/flow/graph.js";
+import { createFlowStore } from "../src/flow/store.js";
+import { createFlowService } from "../src/flow/service.js";
 
 const MARKS = "org.example.marks";
 const manifest = { schema: "estampes.module/2", id: MARKS, name: "Marks", description: "An invented module that draws dots.", version: "1.0.0", publisher: { name: "Example" }, license: "MPL-2.0",
@@ -58,4 +60,23 @@ test("axes a step drew with its own plot go with it on the next run", async () =
   const left = canvasObjects(await ensureImage(b.state.nodes.d.canvas));
   assert.deepEqual(left.map((o) => o.type).sort(), ["axes-2d", "function-plot"]);
   assert.deepEqual(left.find((o) => o.type === "axes-2d").props.xRange, [0, 6]);
+});
+
+test("a drawing made while the flow was edited is still the step's own on the next run", async () => {
+  const records = new Map();
+  const store = createFlowStore({ records: { read: async (_k, id) => records.get(id) ?? null, list: async () => [...records.keys()], writeMany: async (all) => { for (const w of all) records.set(w.id, structuredClone(w.value)); } } });
+  const step = (count) => ({ schema: FLOW_SCHEMA, nodes: [{ id: "d", module: MARKS, capability: "dots", params: { count } }], edges: [] });
+  let during = null;
+  const router = { execute: async (request) => { const done = await h.router.execute(request); await during?.(); return done; } };
+  const service = createFlowService({ store, router, registry: h.registry });
+  const { id } = await store.create({ name: "Dots", flow: step(3) });
+  during = () => store.edit({ id, commandId: "c1", expectedRevision: 1, flow: step(4) });
+  const first = await service.run({ id });
+  assert.equal(first.resultsKept, false);
+  const { canvas } = first.results.d;
+  during = null;
+  const second = await service.run({ id });
+  assert.equal(second.resultsKept, true);
+  assert.equal(second.results.d.canvas, canvas);
+  assert.equal(canvasObjects(await ensureImage(canvas)).length, 4);
 });

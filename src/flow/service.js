@@ -79,6 +79,10 @@ export function createFlowService({ store, registry, router, now = () => new Dat
       try {
         const out = await runFlow({ flow: cur.flow, router, registry, state: cur.results, signal, now });
         const saved = await store.saveResults({ id, revision: cur.revision, results: out.state });
+        if (saved.status !== "saved") {
+          const drawn = Object.fromEntries(Object.entries(out.state.nodes).filter(([node, r]) => r.canvas && out.ran.includes(node)).map(([node, r]) => [node, { canvas: r.canvas, objects: r.objects ?? [] }]));
+          if (Object.keys(drawn).length) await store.saveDrawn({ id, drawn });
+        }
         const f = await store.read(id);
         return { ok: out.ok, ran: out.ran, reused: out.reused, failed: out.failed, blocked: out.blocked, cancelled: out.cancelled, resultsKept: saved.status === "saved", ...present(f, { brief }) };
       } finally { running.delete(id); }
