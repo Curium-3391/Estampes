@@ -1,0 +1,113 @@
+// Plain drawing (present_visual `shapes`): the assistant draws figures that
+// are not claims about the picture, so they have no label, note or review.
+// Each becomes an ordinary scene `shape` object. Ellipses, arcs and Bézier
+// paths are flattened to points here, so the stored format stays as it was.
+import { z } from "zod";
+
+export const MAX_SHAPES_PER_CALL = 60;
+export const DRAW_KINDS = Object.freeze(["line", "polyline", "polygon", "rect", "circle", "ellipse", "arc", "arrow", "path", "point", "dots", "text"]);
+const MAX_PATH_POINTS = 2000, CURVE_STEPS = 16, ROUND_STEPS = 64;
+
+const N = z.number().finite().min(-1e6).max(1e6);
+const Radius = z.number().positive().max(1e6);
+const Point = z.array(N).length(2);
+export const ShapeInputSchema = z.object({
+  id: z.string().regex(/^o\d{1,6}$/).optional().describe("Edit this shape you drew; omit to draw a new one"),
+  kind: z.enum(DRAW_KINDS).optional().describe("Required unless only restyling an id"),
+  points: z.array(Point).max(MAX_PATH_POINTS).optional().describe("[[x,y],...]: polyline, polygon, dots; path = cubic Béziers [start, control, control, end, control, control, end, ...]"),
+  x: N.optional(), y: N.optional(), x2: N.optional(), y2: N.optional(),
+  r: Radius.optional().describe("circle, arc: radius in x units"),
+  rx: Radius.optional(), ry: Radius.optional(),
+  start: z.number().finite().min(-360).max(360).optional().describe("arc: degrees, counter-clockwise from the right"),
+  end: z.number().finite().min(-360).max(720).optional(),
+  closed: z.boolean().optional().describe("path: join and allow a fill"),
+  smooth: z.boolean().optional().describe("polyline, polygon: curve through the points"),
+  text: z.string().max(80).optional(), size: z.number().min(6).max(64).optional(),
+  frame: z.string().min(1).max(64).optional().describe("id of an axes-2d object: coordinates are then axis units, y up"),
+  color: z.string().max(16).optional().describe("gold (default), blue, red, green, yellow, magenta, cyan, white, black, gray, ink or #rrggbb"),
+  fill: z.string().max(16).optional().describe("same colours; drawn translucent (opaque for point, dots and text)"),
+  width: z.number().min(0.2).max(12).optional().describe("line width, canvas 1000 wide (default 2.5)"),
+  dash: z.enum(["solid", "dashed", "dotted"]).optional(), opacity: z.number().min(0.1).max(1).optional(),
+}).strict();
+
+const need = (shape, ...keys) => {
+  const missing = keys.filter((k) => shape[k] === undefined);
+  if (missing.length) throw new Error(shape.kind + " needs " + missing.join(", "));
+};
+
+function bezier(points, closed) {
+  if (points.length < 4 || (points.length - 1) % 3) throw new Error("path needs 4, 7, 10, ... points (start, then control, control, end for each curve)");
+  const curves = (points.length - 1) / 3;
+  const steps = Math.min(CURVE_STEPS, Math.floor((MAX_PATH_POINTS - 1) / curves));
+  const out = [points[0]];
+  for (let c = 0; c < curves; c++) {
+    const [a, b, d, e] = points.slice(c * 3, c * 3 + 4);
+    for (let i = 1; i <= steps; i++) {
+      const t = i / steps, u = 1 - t;
+      out.push([0, 1].map((k) => u * u * u * a[k] + 3 * u * u * t * b[k] + 3 * u * t * t * d[k] + t * t * t * e[k]));
+    }
+  }
+  // A closed path that already ends where it began needs no repeated point.
+  if (closed && out.length > 3 && out.at(-1)[0] === out[0][0] && out.at(-1)[1] === out[0][1]) out.pop();
+  return out;
+}
+
+// The geometry of one input as shape props. `aspect` is canvas height / width:
+// canvas x and y are fractions of different lengths, while axis units are not.
+function geometry(shape, aspect) {
+  const space = shape.frame ? { space: "frame", frame: shape.frame } : { space: "canvas" };
+  const stretch = shape.frame ? 1 : 1 / aspect, up = shape.frame ? 1 : -1;
+  const round = (cx, cy, rx, ry, from, sweep, steps) => Array.from({ length: steps }, (_, i) => {
+    const a = ((from + (sweep * i) / (sweep === 360 ? steps : steps - 1)) * Math.PI) / 180;
+    return [cx + rx * Math.cos(a), cy + up * ry * Math.sin(a)];
+  });
+  const pick = (kind, ...keys) => ({ kind, ...space, ...Object.fromEntries(keys.filter((k) => shape[k] !== undefined).map((k) => [k, shape[k]])) });
+  switch (shape.kind) {
+    case "line":
+      need(shape, "x", "y", "x2", "y2");
+      return { kind: "polyline", ...space, points: [[shape.x, shape.y], [shape.x2, shape.y2]], smooth: false };
+    case "polyline": case "polygon": return { ...pick(shape.kind, "points"), smooth: shape.smooth === true };
+    case "dots": return pick("dots", "points");
+    case "rect": case "arrow": return pick(shape.kind, "x", "y", "x2", "y2");
+    case "point": return pick("point", "x", "y");
+    case "text": return pick("text", "x", "y", "text", "size");
+    case "circle":
+      // On axes a circle is a circle in the data, whatever the axes' scales.
+      if (!shape.frame) return pick("circle", "x", "y", "r");
+      need(shape, "x", "y", "r");
+      return { kind: "polygon", ...space, points: round(shape.x, shape.y, shape.r, shape.r, 0, 360, ROUND_STEPS), smooth: false };
+    case "ellipse":
+      need(shape, "x", "y", "rx", "ry");
+      return { kind: "polygon", ...space, points: round(shape.x, shape.y, shape.rx, shape.ry, 0, 360, ROUND_STEPS), smooth: false };
+    case "arc": {
+      need(shape, "x", "y", "start", "end");
+      const rx = shape.rx ?? shape.r, ry = shape.ry ?? (shape.r === undefined ? undefined : shape.r * stretch);
+      if (rx === undefined || ry === undefined) throw new Error("arc needs r, or rx and ry");
+      const sweep = ((shape.end - shape.start) % 360 + 360) % 360 || 360;
+      return { kind: "polyline", ...space, points: round(shape.x, shape.y, rx, ry, shape.start, Math.min(sweep, 359.999), Math.ceil(sweep / 6) + 2), smooth: false };
+    }
+    case "path":
+      need(shape, "points");
+      return { kind: shape.closed ? "polygon" : "polyline", ...space, points: bezier(shape.points, shape.closed), smooth: false };
+  }
+}
+
+// Scene operations for one call's shapes and removals. `existing` looks up an
+// object by id, to keep the style an edit does not restate.
+export function drawOperations(shapes, removals, { aspect, existing, visibility }) {
+  const ops = shapes.map((shape, i) => {
+    try {
+      const { color, width, dash, opacity, fill, id, kind } = shape;
+      const style = Object.fromEntries(Object.entries({ color, width, dash, opacity }).filter(([, v]) => v !== undefined));
+      const hasGeometry = ["points", "x", "y", "x2", "y2", "r", "rx", "ry", "start", "end", "closed", "smooth", "text", "size", "frame"].some((k) => shape[k] !== undefined);
+      if (!kind && (!id || hasGeometry)) throw new Error("kind is required to draw or reshape");
+      const old = id ? existing(id) : null;
+      if (id && !old) throw new Error("no object " + id + " on this canvas");
+      if (old && old.type !== "shape") throw new Error(id + " is not a shape (it is " + old.type + ")");
+      const props = { ...(kind ? geometry(shape, aspect) : {}), ...(fill !== undefined ? { fill } : {}) };
+      if (Object.keys(style).length) props.style = { ...old?.props.style, ...style };
+      return id ? { op: "object.update", id, props } : { op: "object.create", type: "shape", props, visibility };
+    } catch (error) { throw new Error("shapes[" + i + "]: " + error.message); }
+  });
+  return [...ops, ...removals.map((id) => ({ op: "object.delete", id }))];
+}

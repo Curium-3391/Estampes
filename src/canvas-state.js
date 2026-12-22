@@ -49,6 +49,14 @@ export const isScratchLayer = (entry, id) => !!id && findLayerIn(layersOf(entry)
 export const publicMarks = (entry) => canvasMarks(entry).filter((m) => !isScratchLayer(entry, m.layer));
 export const scratchMarks = (entry) => canvasMarks(entry).filter((m) => isScratchLayer(entry, m.layer));
 
+// The layer one drawing call puts its shapes in (present_visual `shapes`):
+// the named one, shared with that call's marks, or a new one.
+export function drawingLayer(entry, name, scratch = false) {
+  const layer = layerFor(entry, "assistant", name, scratch);
+  if (layer.locked) throw new Error("layer " + layer.id + " is locked by the user; draw into another layer");
+  return layer;
+}
+
 // Objects a module adds go into a layer of their own, named after the
 // module (or what the caller asked for); the same name re-uses the layer.
 export function moduleLayer(entry, name, module) {

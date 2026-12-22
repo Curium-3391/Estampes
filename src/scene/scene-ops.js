@@ -80,7 +80,7 @@ export class SceneOpsError extends Error {
 
 // source: { author: "module"|"user"|"assistant", module?, moduleVersion?, capability?, method? }
 // options: { expectedRevision, visibility (default for creates), layer (layer name), now, maxOps (the core's own, for a batch it added to) }
-export function applySceneOps(entry, operations, source, { expectedRevision, visibility = "public", layer: layerName, now = new Date().toISOString(), maxOps = MAX_OPS } = {}) {
+export function applySceneOps(entry, operations, source, { expectedRevision, visibility = "public", layer: layerName, into = null, now = new Date().toISOString(), maxOps = MAX_OPS } = {}) {
   const parsed = (maxOps === MAX_OPS ? OperationsSchema : z.array(OpSchema).max(maxOps)).safeParse(operations);
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
@@ -96,7 +96,7 @@ export function applySceneOps(entry, operations, source, { expectedRevision, vis
   const saved = { objects: new Map(map), layers: (entry.layers ?? []).map((l) => ({ ...l })), seq: entry.objectSeq, rev: entry.sceneRevision, deleted: entry.deletedObjectBatches };
   const restore = () => { entry.objects = saved.objects; entry.layers = saved.layers; entry.objectSeq = saved.seq; entry.sceneRevision = saved.rev; entry.deletedObjectBatches = saved.deleted; };
   const refs = new Map(), result = { created: [], updated: [], deleted: [], published: [], refs: {} };
-  let intoLayer = null;
+  let intoLayer = into;
   const resolveId = (id, i) => {
     if (id.startsWith("$")) {
       const real = refs.get(id.slice(1));
@@ -117,6 +117,11 @@ export function applySceneOps(entry, operations, source, { expectedRevision, vis
     if (obj.layer && layerById(entry, obj.layer)?.locked) throw new SceneOpsError("object " + obj.id + " is in a layer the user locked; cannot " + verb + " it", { index: i, code: "locked" });
     if (source.author === "user") return;
     if (source.author === "module" && obj.provenance?.module === source.module) return;
+    // Shapes the assistant drew itself (present_visual `shapes`) stay its to redraw or remove, until the user edits one.
+    if (source.author === "assistant" && obj.type === "shape" && obj.provenance?.author === "assistant" && !obj.provenance.module && (verb === "update" || verb === "delete")) {
+      if (verb === "update" && obj.provenance.editedByUser) throw new SceneOpsError("the user edited " + obj.id + "; leave it, or draw a new shape", { index: i, code: "user-edited" });
+      return;
+    }
     // The assistant's own working notes: it may publish or discard a scratch object whoever drew it, never change or remove a public one.
     if (source.author === "assistant" && obj.visibility === "scratch" && (verb === "publish" || verb === "delete")) return;
     throw new SceneOpsError("object " + obj.id + " was made by " + (obj.provenance?.module ?? obj.provenance?.author ?? "someone else") +
