@@ -2978,7 +2978,7 @@ function makeServer() {
         return {
           content: [{ type: "image", data: drawn.data, mimeType: drawn.mimeType }],
           structuredContent: { kind: "estampes.region-view", imageId, sets, regionSetId: id, ...summarizeRegionSet(record),
-            selected: selected ? { id: selected.id, verification: selected.verification, ...(selected.class ? { class: selected.class } : {}) } : null },
+            selected: selected ? { id: selected.id, verification: selected.verification, outline: selected.outline, ...(selected.class ? { class: selected.class } : {}) } : null },
         };
       } catch (error) { return fail(error); }
     }
@@ -3000,6 +3000,27 @@ function makeServer() {
       try {
         const { status, record } = await regionStore().review({ id: args.regionSetId, expectedRevision: args.expectedRevision, commandId: args.commandId, verdicts: args.verdicts });
         return { content: [{ type: "text", text: "Recorded." }], structuredContent: { kind: "estampes.region-review", regionSetId: record.id, status, revision: record.revision } };
+      } catch (error) { return fail(error); }
+    }
+  );
+
+  registerAppTool(
+    server,
+    "reshape_region",
+    {
+      title: "Move a region's outline",
+      description: "Save the outline the person dragged in the widget. The region becomes unverified, like any changed region.",
+      inputSchema: z.object({
+        regionSetId: RegionSetId, expectedRevision: z.number().int().min(1), commandId: z.string().min(1).max(64), regionId: z.string().max(12),
+        outline: z.array(z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) })).min(3).max(REGION_LIMITS.outlinePoints),
+      }),
+      _meta: { ui: { visibility: ["app"] } },
+    },
+    async (args) => {
+      try {
+        const { status, record } = await regionStore().edit({ id: args.regionSetId, expectedRevision: args.expectedRevision, commandId: args.commandId,
+          operations: [{ op: "update", id: args.regionId, outline: args.outline }], by: "user" });
+        return { content: [{ type: "text", text: "Saved." }], structuredContent: { kind: "estampes.region-shape", regionSetId: record.id, status, revision: record.revision } };
       } catch (error) { return fail(error); }
     }
   );

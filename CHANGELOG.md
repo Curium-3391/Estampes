@@ -4,6 +4,7 @@ The version in `package.json` is the single source of truth. Earlier milestone d
 
 ## Unreleased
 
+- Region sets in the widget (#116): "Edit outline" drags the selected region's vertices, or a mid-edge dot to add one, and saves it as an unverified change that can be undone.
 - Region sets remember rejections (#116): a rerun of `create_region_set` with `detect` leaves out what a person rejected on that image (`keepRejected: true` to save it anyway).
 - Seeded segmentation (#117): the `regions` engine of `detect_features`, and `create_region_set` `detect`, take `seeds`, one point per grain or cell, and return one region per seed, bounded where neighbouring floods meet on the boundary lines.
 - Flow steps can pass calculator results on: new `org.estampes.cas` capability `compute` declares an `outputSchema` (`text`, `value`, `solutions`, `status`) and `compute_number` promises a number (`value`), so a function can be written once, differentiated and solved by connected steps, and a value can feed another module's input. A step connected to a field its upstream result does not have now fails with that reason. The Flow panel switches to a flow made, edited or run since it last looked. Tested in-process with real SymPy and with the scripted host; not run on a real host.
