@@ -43,6 +43,7 @@ export const TOOL_ANNOTATIONS = {
   edit_scene_object: W(true, false, false, "app-only; changes, deletes or restores a scene object; restore and relative edits are not repeatable"),
   edit_canvas_text: W(true, false, false, "app-only; creates, updates, deletes or undoes text; create adds one each time"),
   inspect_visual: R("legacy demo SVG crops"),
+  draw_on_canvas: W(true, false, false, "adds, changes or removes marks like present_visual, without opening a card; reset and remove delete marks"),
   present_visual_evidence: R("legacy 3-PNG viewer, renders only"),
 
   // Images

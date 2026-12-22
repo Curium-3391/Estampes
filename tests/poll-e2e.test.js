@@ -36,7 +36,7 @@ for (const kind of ["image", "graph"]) test("polling shows another author's chan
     const view = await inner.evaluate(() => document.querySelector("#surface").getAttribute("viewBox"));
 
     // Another author (the model, through the server) adds a mark with a note.
-    const r = await s.call("present_visual", { imageId: id, annotations: [{ id: "ai-1", type: "rect", x: 0.2, y: 0.2, x2: 0.4, y2: 0.4, label: "A" }], findings: [{ id: "ai-1", note: "check this", status: "inspected" }] });
+    const r = await s.quietPresent({ imageId: id, annotations: [{ id: "ai-1", type: "rect", x: 0.2, y: 0.2, x2: 0.4, y2: 0.4, label: "A" }], findings: [{ id: "ai-1", note: "check this", status: "inspected" }] });
     assert.notEqual(r.isError, true, JSON.stringify(r.content));
     await inner.evaluate(() => window.estampesSurface.pollNow());
     const second = await rev();
@@ -49,7 +49,7 @@ for (const kind of ["image", "graph"]) test("polling shows another author's chan
     assert.deepEqual(await rev(), second);
 
     // The scheduler runs on its own (about every 2 s).
-    await s.call("present_visual", { imageId: id, annotations: [{ id: "ai-2", type: "rect", x: 0.5, y: 0.5, x2: 0.6, y2: 0.6, label: "B" }], findings: [{ id: "ai-2", note: "and this" }] });
+    await s.quietPresent({ imageId: id, annotations: [{ id: "ai-2", type: "rect", x: 0.5, y: 0.5, x2: 0.6, y2: 0.6, label: "B" }], findings: [{ id: "ai-2", note: "and this" }] });
     await wait(5000);
     assert.equal(await rows(), 2, "the poll timer picked up the second change");
   } finally { await s.close(); }

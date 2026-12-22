@@ -52,7 +52,7 @@ test("a Graph document (gph:) opens in the widget on its colour, with its marks,
     await ui.frame.locator("#surface").first().waitFor({ timeout: 20000 });
     const inner = ui.page.frames().find((f) => f !== ui.page.mainFrame());
     await inner.waitForFunction(() => document.querySelector('#surface rect[data-base="solid"]'), null, { timeout: 20000 });
-    await s.call("present_visual", { imageId: id, annotations: [{ id: "g1", type: "rect", x: .2, y: .2, x2: .4, y2: .4, label: "g1" }], findings: [{ id: "g1", note: "on a Graph" }] });
+    await s.quietPresent({ imageId: id, annotations: [{ id: "g1", type: "rect", x: .2, y: .2, x2: .4, y2: .4, label: "g1" }], findings: [{ id: "g1", note: "on a Graph" }] });
     for (let i = 0; i < 40 && !(await inner.evaluate(() => document.querySelectorAll(".finding-row").length)); i++) {
       await inner.evaluate(() => window.estampesSurface?.pollNow?.());
       await new Promise((ok) => setTimeout(ok, 150));
