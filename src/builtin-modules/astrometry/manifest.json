@@ -1,5 +1,5 @@
 {
-  "schema": "estampes.module/1",
+  "schema": "estampes.module/2",
   "id": "org.estampes.astrometry",
   "name": "Plate solving (Astrometry.net)",
   "nameI18n": {
@@ -20,7 +20,8 @@
   "coreCompatibility": ">=0.10.0 <1.0.0",
   "runtime": {
     "kind": "builtin",
-    "entry": "astrometry"
+    "entry": "astrometry",
+    "abi": 1
   },
   "permissions": [
     "canvas.write",
@@ -55,7 +56,14 @@
         "zh-TW": "解算星場"
       },
       "description": "Upload the canvas's image to Astrometry.net and find where in the sky it points. Runs in the background (30 s to a few minutes): returns a job id, check it with get_module_job. When done, named objects are marked on the canvas and the job holds centre RA/Dec, scale, rotation and radius. Scale or position hints help.",
-      "target": "canvas",
+      "target": "document",
+      "needs": [
+        "canvas.write",
+        "asset.read.selected",
+        "network.request.approved",
+        "module.secrets",
+        "workspace.write"
+      ],
       "async": true,
       "inputSchema": {
         "type": "object",
@@ -102,6 +110,130 @@
             "description": "Show the result fact sheet (centre, size, scale, links) open to the user (default true). false keeps it folded away; the user can bring it back from the canvas panel. Use false when the user only wants the marks."
           }
         }
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "solved": {
+            "type": "boolean"
+          },
+          "submission": {
+            "type": "integer"
+          },
+          "job": {
+            "type": "integer"
+          },
+          "hint": {
+            "type": "string",
+            "maxLength": 400
+          },
+          "raDeg": {
+            "type": "number"
+          },
+          "decDeg": {
+            "type": "number"
+          },
+          "raHms": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "decDms": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "arcsecPerPixel": {
+            "type": "number"
+          },
+          "rotationDeg": {
+            "type": "number"
+          },
+          "radiusDeg": {
+            "type": "number"
+          },
+          "parity": {
+            "type": "number"
+          },
+          "fieldWidthDeg": {
+            "type": "number"
+          },
+          "fieldHeightDeg": {
+            "type": "number"
+          },
+          "tags": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "string",
+              "maxLength": 80
+            }
+          },
+          "objectsInField": {
+            "type": "array",
+            "maxItems": 30,
+            "items": {
+              "type": "string",
+              "maxLength": 60
+            }
+          },
+          "objects": {
+            "type": "array",
+            "maxItems": 30,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "maxLength": 60
+                },
+                "type": {
+                  "type": "string",
+                  "maxLength": 2000
+                },
+                "x": {
+                  "type": "integer"
+                },
+                "y": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "links": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "result": {
+                "type": "string",
+                "maxLength": 600
+              },
+              "wcs": {
+                "type": "string",
+                "maxLength": 600
+              },
+              "newImage": {
+                "type": "string",
+                "maxLength": 600
+              },
+              "correspondences": {
+                "type": "string",
+                "maxLength": 600
+              },
+              "legacySurveys": {
+                "type": "string",
+                "maxLength": 600
+              }
+            }
+          },
+          "link": {
+            "type": "string",
+            "maxLength": 600
+          }
+        },
+        "required": [
+          "solved"
+        ]
       },
       "examples": [
         {
@@ -192,8 +324,8 @@
         "zh-TW": "畫出視野在全天的位置"
       },
       "description": "Draw an all-sky map (RA/Dec grid) with the solved field outlined, from the centre and size a solve returned. Needs no network. Without a canvas a new blank canvas is made. The outline is approximate: it ignores lens distortion and image flipping.",
-      "target": "canvas-or-new",
-      "permissions": [
+      "target": "document-or-new",
+      "needs": [
         "canvas.write",
         "workspace.write"
       ],
@@ -241,6 +373,19 @@
             "maxLength": 80
           }
         }
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "footprint": {
+            "type": "string",
+            "maxLength": 20
+          }
+        },
+        "required": [
+          "footprint"
+        ]
       },
       "examples": [
         {

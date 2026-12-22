@@ -173,8 +173,9 @@ test("graph: plot_points and set_axes on a canvas", async () => {
 test("capability profile: network use must be declared, local work must not claim to leave, jobs are not instant, text must match", async () => {
   const { validateManifest } = await import("../src/modules/manifest.js");
   const astro = JSON.parse(await readFile(new URL("../src/builtin-modules/astrometry/manifest.json", import.meta.url), "utf8"));
-  const bad = (edit, pattern) => { const m = structuredClone(astro); edit(m); assert.throws(() => validateManifest(m), pattern); };
-  validateManifest(astro);
+  const asBuiltin = { v2: true, builtin: true };
+  const bad = (edit, pattern) => { const m = structuredClone(astro); edit(m); assert.throws(() => validateManifest(m, asBuiltin), pattern); };
+  validateManifest(astro, asBuiltin);
   bad((m) => { delete m.capabilities[0].profile; delete m.capabilities[0].profileI18n; }, /must say what it sends/);
   bad((m) => { m.capabilities[0].profile.dataFlow.leavesServer = false; }, /must say what it sends/);
   bad((m) => { m.capabilities[1].profile.dataFlow.leavesServer = true; delete m.capabilities[1].profileI18n; }, /no network\.request\.approved/);
