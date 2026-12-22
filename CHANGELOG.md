@@ -4,6 +4,7 @@ The version in `package.json` is the single source of truth. Earlier milestone d
 
 ## Unreleased
 
+- A flow connection can fill a value inside a field (`subs.0.value`) or take one item of a list result (`solutions.0`), so a computed result can be substituted into the next expression.
 - Background steps in a flow (plate solving): `run` starts the job once and the steps that need it wait; the run after it finished takes its result. A capability that runs as a job may now declare an `outputSchema`, checked when it finishes, and `solve_field` declares its result (centre, scale, rotation and the rest), so later steps such as the sky map can be connected to it. The plate-solving module is now `module/2`. Tested with invented modules and a fake Astrometry.net; not run against the real service or a real host.
 - Check image tab: a large verification image no longer fails to load with a broken picture and the 145,000-character message. The widget now gets a preview that fits the host limit and then fetches the full image in slices; other results that exceed the limit are explained in the person's language. Tested with a fake host; not run on a real host.
 - Calibration (#79): from 20 points a thin-plate spline is also tried for uneven bending. A frame keeps the points given with each one's residual, and `trace_to_data` returns a fitted curve as picture points on a corrected frame.

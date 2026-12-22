@@ -3,15 +3,43 @@
 // well formed, type correct and acyclic, and in what order would it run". It names no module; every fact about a node comes from the module's own
 // manifest (its inputSchema, outputSchema and target) through the registry.
 import { validateValue } from "../modules/json-schema.js";
-import { assignable, outputPorts, inputPorts } from "../modules/schema-compat.js";
+import { assignable, inputPorts } from "../modules/schema-compat.js";
 
 export const FLOW_SCHEMA = "estampes.flow/1";
 export const LIMITS = { nodes: 64, edges: 256, paramBytes: 4096 };
-const NODE_ID = /^[a-z][a-z0-9_-]{0,23}$/, PORT = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
+// A port names a field, or a value inside one: `subs.0.value` is the `value` of the first item of `subs`.
+const NODE_ID = /^[a-z][a-z0-9_-]{0,23}$/, PORT = /^[A-Za-z_][A-Za-z0-9_]{0,63}(\.([A-Za-z_][A-Za-z0-9_]{0,63}|0|[1-9]\d?)){0,3}$/;
 const DOCUMENT_ID = /^(img|gph):[0-9a-f]{16}(#c[0-9a-f]+)?$/;
 const MODULE_ID = /^[a-z0-9]+(\.[a-z0-9-]+)+$/, CAPABILITY_ID = /^[a-z][a-z0-9_]{0,47}$/;
 
 const err = (path, code, message) => ({ path, code, message });
+
+export const portPath = (port) => port.split(".");
+// The schema at a path below a capability's schema, or null when it declares no such place.
+export function schemaAt(schema, path) {
+  let s = schema;
+  for (const seg of path) {
+    if (s?.type === "object" && s.properties && Object.hasOwn(s.properties, seg)) s = s.properties[seg];
+    else if (s?.type === "array" && /^\d+$/.test(seg) && Number(seg) < (s.maxItems ?? Infinity)) s = s.items;
+    else return null;
+  }
+  return s ?? null;
+}
+// The value at a path, undefined when the value has no such place.
+export function valueAt(value, path) {
+  let v = value;
+  for (const seg of path) v = v && typeof v === "object" && Object.hasOwn(v, seg) ? v[seg] : undefined;
+  return v;
+}
+// An input's schema with the fields that edges fill no longer required, to check the literals around them.
+function withoutFed(schema, paths) {
+  const copy = structuredClone(schema);
+  for (const path of paths) {
+    const holder = schemaAt(copy, path.slice(0, -1)), leaf = path[path.length - 1];
+    if (holder?.required) holder.required = holder.required.filter((k) => k !== leaf);
+  }
+  return copy;
+}
 
 // What a node's capability offers, read from the manifest: null when there is no such module or capability.
 export function describeNode(registry, node) {
@@ -83,7 +111,8 @@ export function validateFlow(flow, registry) {
     for (const [k, v] of Object.entries(n.params ?? {})) {
       const prop = d.inputSchema.properties?.[k];
       if (!prop) { errors.push(err(p + ".params." + k, "unknown-input", n.capability + " has no input " + k)); continue; }
-      try { validateValue(prop, v, k); } catch (e) { errors.push(err(p + ".params." + k, "bad-literal", e.message)); }
+      const inside = flow.edges.filter((e) => e.to.node === n.id && e.to.port.startsWith(k + ".")).map((e) => portPath(e.to.port).slice(1));
+      try { validateValue(inside.length ? withoutFed(prop, inside) : prop, v, k); } catch (e) { errors.push(err(p + ".params." + k, "bad-literal", e.message)); }
     }
   });
   const fed = new Map();
@@ -91,16 +120,22 @@ export function validateFlow(flow, registry) {
     const p = "edges[" + i + "]", from = info.get(e.from.node), to = info.get(e.to.node);
     if (e.from.node === e.to.node) errors.push(err(p, "self-edge", "a node cannot feed itself"));
     if (!from || !to) return;
-    const source = outputPorts(from.outputSchema).find((x) => x.name === e.from.port), target = inputPorts(to.inputSchema).find((x) => x.name === e.to.port);
     if (!from.outputSchema) return errors.push(err(p + ".from", "untyped-upstream", from.capability + " does not declare an outputSchema, so nothing can be connected to its results"));
+    const out = portPath(e.from.port), into = portPath(e.to.port);
+    const source = schemaAt(from.outputSchema, out), target = schemaAt(to.inputSchema, into);
     if (!source) return errors.push(err(p + ".from.port", "unknown-output", from.capability + " has no output " + e.from.port));
     if (!target) return errors.push(err(p + ".to.port", "unknown-input", to.capability + " has no input " + e.to.port));
     const key = e.to.node + "." + e.to.port;
     if (fed.has(key)) errors.push(err(p + ".to", "input-fed-twice", key + " is already fed by edge " + fed.get(key)));
     fed.set(key, i);
     const owner = flow.nodes.find((n) => n.id === e.to.node);
-    if (owner.params && Object.hasOwn(owner.params, e.to.port)) errors.push(err(p + ".to", "literal-and-edge", key + " has a literal value and an edge"));
-    const fit = assignable(source.schema, target.schema, e.from.node + "." + e.from.port);
+    if (into.length > 1) {
+      // The rest of the object or list around the value is typed in the node; the edge fills the one place left out.
+      const holder = valueAt(owner.params ?? {}, into.slice(0, -1));
+      if (!holder || typeof holder !== "object") errors.push(err(p + ".to", "missing-container", key + " fills a field of " + into.slice(0, -1).join(".") + ", which the node's params must hold without it"));
+    }
+    if (valueAt(owner.params ?? {}, into) !== undefined) errors.push(err(p + ".to", "literal-and-edge", key + " has a literal value and an edge"));
+    const fit = assignable(source, target, e.from.node + "." + e.from.port);
     if (!fit.ok) errors.push(err(p, "type-mismatch", "cannot feed " + e.from.node + "." + e.from.port + " into " + key + ": " + fit.reason + " (" + fit.path + ")"));
   });
   flow.nodes.forEach((n, i) => {
