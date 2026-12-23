@@ -1331,7 +1331,7 @@ function renderView(){
  svg.classList.toggle("panning",mode==="pan"&&zoomable());
  const title=processed?t("vs.caption.processed",{label:processed.label}):
    {annotated:t("vs.caption.annotated"),original:t("vs.caption.original"),zoom:t("vs.caption.zoom"),check:t("vs.caption.check")}[viewMode];
- scope.querySelector("#caption").textContent=t("vs.caption.line",{subject:ws?t("vs.caption.workspace",{name:i18nName(ws),count:ws.items.length}):pair?t("vs.caption.pair",{left:imageId,right:pair.imageId}):imageId?t(imageId.startsWith("gph:")?"vs.caption.graph":"vs.caption.photo",{id:imageId}):SCENE_NAMES[selectedScene],title});
+ scope.querySelector("#caption").textContent=t("vs.caption.line",{subject:ws?t("vs.caption.workspace",{name:i18nName(ws),count:ws.items.length}):pair?t("vs.caption.pair",{left:imageId,right:pair.imageId}):imageId?t(!imageId.startsWith("gph:")?"vs.caption.photo":objects.some(o=>o.type==="axes-2d")?"vs.caption.graph":"vs.caption.canvas",{id:imageId}):SCENE_NAMES[selectedScene],title});
 }
 // ---- Scene objects (function plots, axes, shapes from modules) -----------
 // The server's trusted renderer sends drawing primitives in 0..1 canvas
