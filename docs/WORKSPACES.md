@@ -117,6 +117,7 @@ assets/<hash>.<ext>   the original image file (or, when the server no longer has
 sets/<n>.json     one annotation set: layers, marks, links, rejected claims, gesture decisions, objects
 ```
 
+- Calibrations (data frames) and region sets of the bundled images travel too, with their review verdicts, as do the module data instances that a view of the workspace's surface is bound to (`models.json`). Import keeps a same-named calibration the server already has. Older versions import the bundle and leave these out without saying so.
 - Marks, layers, claims and links are stored as data. Nothing is flattened, re-recognised or renumbered, so every mark stays selectable and editable after import.
 - A bundle holds no access key, signed link, chat content or URL. `fileNames:false` leaves original file names out.
 - Import checks the format version, every hash and size, rejects unsafe paths and oversized content, and validates each mark (type, 0..1 coordinates, text lengths, enums). A mark that cannot be kept is skipped and reported in `unsupported`; the rest is imported. Hashes detect damage; they do not prove who made the bundle.
