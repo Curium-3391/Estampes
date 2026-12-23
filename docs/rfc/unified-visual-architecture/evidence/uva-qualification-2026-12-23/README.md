@@ -1,6 +1,6 @@
 # UVA qualification run, 2026-12-23
 
-Raw output behind "Proposed performance and memory thresholds" in
+Raw output behind "Performance and memory thresholds" in
 [UVA store](../../../../UVA-BETA.md). Commit `2e9dcd3`, one run of each case.
 
 Environment: an 8-core Mac with 16 GiB, OrbStack (Docker 29.8.2), containers

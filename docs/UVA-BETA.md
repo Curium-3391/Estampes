@@ -352,13 +352,12 @@ run does not cover:
 - true power loss (OrbStack keeps data in a Linux VM whose disk the host may
   cache; see [UVA-POWERLOSS.md](UVA-POWERLOSS.md)).
 
-## Proposed performance and memory thresholds
+## Performance and memory thresholds
 
-**Status: proposed, not approved.** Issues
+**Status: approved by the maintainer on 2026-12-24** as the profile that issues
 [#88](https://github.com/Curium-3391/Estampes/issues/88) and
-[#89](https://github.com/Curium-3391/Estampes/issues/89) need the maintainer to
-approve a profile before any Beta limit is raised. Nothing here raises a limit,
-and production stays **NOT QUALIFIED**.
+[#89](https://github.com/Curium-3391/Estampes/issues/89) ask for. Both issues
+stay open, no Beta limit is raised, and production stays **NOT QUALIFIED**.
 
 Measured on 2026-12-23, one run of each, in containers limited to 4 CPUs and
 6 GiB on an 8-core Mac (OrbStack), `linux-process-crash-test` profile. The
@@ -368,7 +367,7 @@ hold only for a comparable host. Raw output:
 
 History (#88): one canvas of 120 marks, one mark changed per commit.
 
-| Measure | 200 commits | 1000 commits | 1000, real clock | Proposed limit |
+| Measure | 200 commits | 1000 commits | 1000, real clock | Approved limit |
 | --- | --- | --- | --- | --- |
 | Commit p50 | 0.91 s | 0.83 s | 0.87 s | 1.5 s |
 | Commit p95 | 3.5 s | 2.5 s | 3.4 s | 6 s |
@@ -385,7 +384,7 @@ measured as a number: the evidence that it drains is the disk size.
 Large documents (#89): one synthetic document whose size is one extension
 string, opened through the engine, not the server.
 
-| Document | Cold open | Peak RSS, cold open | Peak RSS, first commit | Proposed limit |
+| Document | Cold open | Peak RSS, cold open | Peak RSS, first commit | Approved limit |
 | --- | --- | --- | --- | --- |
 | 1 MiB (the Beta limit) | 1.2 s | 86 MiB | 107 MiB | open 3 s, RSS 256 MiB |
 | 32 MiB | 12.4 s | 655 MiB | 565 MiB | none |
