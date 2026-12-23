@@ -35,7 +35,7 @@
     },
     {
       "path": "src/documents/validation.js",
-      "sha256": "10bfd506b5fb4be7aeeadfaa9dca5ec1b6cf6751fa2374b98471224779e89f93"
+      "sha256": "f18f2dc59f9973f2c7d706823d0bd2cb9173e58badfe773a8b43d6a9aebcbf9d"
     },
     {
       "path": "src/persistence/archive.js",
@@ -443,6 +443,18 @@
           "path": "src/documents/schema.js",
           "from": "e269e58ec1322a23086ce28b59e93df83a241ad65a767b4b04fe25aa9a893b7e",
           "to": "94922f808b7628a97faa025bb2643e437951d51bc74098122b5424b9cf7c7b72"
+        }
+      ]
+    },
+    {
+      "date": "2026-12-23",
+      "authorizedBy": "Maintainer approved this sealed-file change and its merge on a decision card on 2026-12-23 (「核可,CI 通過就合併」), in the thread on near-64 MiB document open time",
+      "reason": "Performance only: assertJson measures string and number sizes with native calls and shares one path stack, instead of a per-character loop and a new path array per value. Same accepted inputs, byte counts, error codes and paths; no change to the persistence engine, verification steps or stored format.",
+      "files": [
+        {
+          "path": "src/documents/validation.js",
+          "from": "10bfd506b5fb4be7aeeadfaa9dca5ec1b6cf6751fa2374b98471224779e89f93",
+          "to": "f18f2dc59f9973f2c7d706823d0bd2cb9173e58badfe773a8b43d6a9aebcbf9d"
         }
       ]
     }

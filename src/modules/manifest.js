@@ -200,6 +200,9 @@ const CapabilityV2 = Capability.omit({ permissions: true, target: true }).extend
   writes: z.array(z.string().regex(MODEL_ID)).max(8).optional(),
   // #389: model types of OTHER modules this capability reads through ctx.shared. Built-in modules only, like `uses`. Read-only.
   reads: z.array(SharedRead).min(1).max(8).optional(),
+  // #390: for a background job that writes models. It may report a partial result while it works (ctx.checkpoint), and the core writes the
+  // latest one, marked `partial`, if the job is cancelled or runs out of time. Built-in modules only for now. Default: nothing is written.
+  partialOnCancel: z.boolean().optional(),
   // Declarative runtime only (module/2): instead of `operations`, a template for the model changes this capability makes. Entries have the
   // same shape as a result's `models` ({ref, model, value} for one new instance, or {id, model, expectedRevision, value} for updates), with
   // {"$param": name} placeholders filled from the validated input. The router checks the result like any other: `writes`, revision, schema.
@@ -414,7 +417,10 @@ export function validateManifest(raw, { coreVersion, v2 = false, builtin = false
       for (const w of c.writes ?? []) if (!modelIds.has(w)) throw new ManifestError(where + ".writes: no model " + w + " in manifest.models");
       if (c.writes?.length) {
         if (!c.needs.includes("module.storage.write")) throw new ManifestError(where + ": a capability that writes models needs module.storage.write");
-        if (c.async) throw new ManifestError(where + ": a background job cannot write models yet");
+      }
+      if (c.partialOnCancel) {
+        if (!c.async || !c.writes?.length) throw new ManifestError(where + ".partialOnCancel: only for a background job (async) that writes models");
+        if (original.runtime.kind !== "builtin") throw new ManifestError(where + ".partialOnCancel: only built-in modules can report a partial result yet");
       }
     });
     // #389: a read of another module's model needs the permission, never names the module itself, and goes by a name that is not taken.

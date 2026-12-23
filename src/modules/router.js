@@ -82,6 +82,9 @@ const OutputSchema = z.object({
   ])).min(1).max(8).optional(),
 }).strict();
 
+// #390: what a running job hands over to be kept if it is cancelled or runs out of time.
+const CheckpointSchema = z.object({ models: OutputSchema.shape.models.unwrap(), summary: z.string().max(300).optional() }).strict();
+
 // What a module sees of its target canvas: its kind (a Graph document or an
 // image), size, revision and (with canvas.read) the public objects plus its
 // own scratch objects, and the plot context (axes and function plots) built
@@ -112,6 +115,7 @@ export function createRouter({ registry, audit, canvases, runtimes, jobs = null,
   return {
     jobs,
     // Stops a running job: its runtime is told to stop and nothing it answers is applied. Too late once the result is being written.
+    // A job that has reported a partial result (`partialOnCancel`) keeps it: `ending` resolves when that is written and the job is finished.
     cancelJob(id) {
       const job = jobs?.get(id);
       if (!job) throw new ModuleError("no job " + id + " (jobs are kept for the last 100 runs)", "not-found");
@@ -120,10 +124,9 @@ export function createRouter({ registry, audit, canvases, runtimes, jobs = null,
       if (run.stop.applying) return { job, cancelled: false, applying: true };
       run.stop.cancelled = true;
       run.stop.abort.abort();
-      jobs.finish(id, { status: "cancelled", error: "cancelled before it finished; nothing was applied" });
-      live.delete(id);
+      const ending = run.stop.end("cancelled", "cancelled before it finished");
       audit.record({ kind: "run.cancelled", module: job.module, capability: job.capability, canvas: job.canvas, job: id });
-      return { job: jobs.get(id), cancelled: true };
+      return { job: jobs.get(id), cancelled: true, ...(ending ? { ending } : {}) };
     },
     // `internal` is for the core's own refresh of a derived object: { refreshObject, dryRun? } (a dry run reports what would be written and applies nothing). It is never reachable from a tool.
     async execute({ module: moduleId, capability: capId, params = {}, canvas: imageId, newCanvas, expectedRevision, visibility = "public", layer, internal, replaces }) {
@@ -285,10 +288,71 @@ export function createRouter({ registry, audit, canvases, runtimes, jobs = null,
         return o ? JSON.stringify([o.revision, o.provenance?.editedByUser === true, o.props]) : "gone";
       };
       const stateAtStart = moduleStateKey(), targetAtStart = targetKey();
+      // Why an answer given now would be stale, or null.
+      const lateChange = () => {
+        if (moduleStateKey() !== stateAtStart) return { id: manifest.id, why: "module changed" };
+        for (const [id, key] of usedKeys) {
+          const m = registry.get(id);
+          if ((m ? JSON.stringify([m.record.state, m.record.version, [...(m.record.granted ?? [])].sort()]) : "gone") !== key) return { id, why: "used module changed" };
+        }
+        return null;
+      };
+      const refuseLate = () => {
+        const late = lateChange();
+        if (!late) return;
+        audit.record({ kind: "run.late", module: manifest.id, capability: capId, canvas: entry?.imageId, why: late.why, ms: Date.now() - started });
+        throw new ModuleError(late.id + " was disabled, updated or given other permissions while " + capId + " ran; its result was not applied", "revoked");
+      };
+      // Model changes (#85 V1-3): module/2, declared (`writes`), checked before anything is written.
+      const checkModels = (models) => {
+        if (!manifest.v2) throw new ModuleError(capId + " returned models, which only module/2 modules may", "output");
+        const allowed = manifest.v2.writes?.[capId];
+        if (!allowed?.length) throw new ModuleError(capId + " returned models but does not declare writes in its manifest", "output");
+        for (const c of models) if (!allowed.includes(c.model)) throw new ModuleError(capId + " may not write model " + c.model + " (writes: " + allowed.join(", ") + ")", "output");
+        const creates = models.filter((c) => c.ref), updates = models.filter((c) => c.id);
+        if (creates.length && updates.length) throw new ModuleError("a result either creates one instance or updates existing ones, not both", "output");
+        if (creates.length > 1) throw new ModuleError("a result creates at most one instance", "output");
+        if (new Set(updates.map((c) => c.id)).size !== updates.length) throw new ModuleError("an instance appears twice in one result", "output");
+        return { creates, updates };
+      };
+      // Writes checked model changes: updates in one all-or-nothing commit, or one new instance. A job writes under its own id, once.
+      const writeModels = async ({ creates, updates }, jobId, partial = false) => {
+        const store = modelStore(), commandId = jobId ? "job-" + jobId : "run-" + randomBytes(8).toString("hex");
+        let result;
+        try {
+          if (creates.length) {
+            const c = creates[0];
+            const made = await store.create({ module: manifest.id, type: modelTypes[c.model], value: c.value, commandId, by: "module", partial });
+            result = { status: "applied", created: [{ ref: c.ref, id: made.id }], instances: [made], commandId };
+          } else {
+            const done = await store.commit({ module: manifest.id, commandId, by: "module", partial, changes: updates.map((c) => ({ id: c.id, type: modelTypes[c.model], expectedRevision: c.expectedRevision, value: c.value })) });
+            result = { status: done.status, created: [], instances: done.instances, commandId };
+          }
+        } catch (error) {
+          audit.record({ kind: "run.rejected", module: manifest.id, capability: capId, error: String(error?.message || error).slice(0, 300) });
+          throw asModuleError(error);
+        }
+        audit.record({ kind: "run.models", module: manifest.id, capability: capId, instances: result.instances.map((i) => i.id), commandId, ...(jobId ? { job: jobId } : {}), ...(partial ? { partial: true } : {}) });
+        // Kept for whatever outcome the job ends with, so it is told even if a later step of the run fails.
+        if (jobId) stop.stored = result.instances.map((i) => ({ id: i.id, model: i.model, revision: i.revision, ...(creates.length ? { created: true } : {}), ...(partial ? { partial: true } : {}) }));
+        return result;
+      };
+      // #390: a job of a `partialOnCancel` capability hands over what it has so far; the latest one is kept, in memory only.
+      const checkpoint = (value) => {
+        if (stop.ended) return;
+        const parsed = CheckpointSchema.safeParse(value);
+        if (!parsed.success) throw new ModuleError("checkpoint is not valid: " + parsed.error.issues[0].message + " at " + parsed.error.issues[0].path.join("."), "output");
+        const changes = checkModels(parsed.data.models);
+        for (const c of parsed.data.models) {
+          try { validateValue(modelTypes[c.model].schema, c.value, "value"); } catch (error) { throw new ModuleError(error.message, "output"); }
+        }
+        stop.partial = { changes: structuredClone(changes), summary: parsed.data.summary };
+      };
       const work = async (checkRevision, jobId) => {
         let output;
         try {
-          const raw = await runtime.run(mod, capId, input, jobId ? { ...ctx, progress: (note) => jobs.progress(jobId, note), cancelled: () => stop.cancelled, signal: stop.abort.signal } : ctx);
+          const raw = await runtime.run(mod, capId, input, jobId ? { ...ctx, progress: (note) => jobs.progress(jobId, note), cancelled: () => stop.cancelled, signal: stop.abort.signal,
+            ...(cap.partialOnCancel ? { checkpoint } : {}) } : ctx);
           const parsed = OutputSchema.safeParse(raw ?? {});
           if (!parsed.success) throw new ModuleError("module output is not valid: " + parsed.error.issues[0].message + " at " + parsed.error.issues[0].path.join("."), "output");
           output = parsed.data;
@@ -305,40 +369,19 @@ export function createRouter({ registry, audit, canvases, runtimes, jobs = null,
         }
 
         if (stop.cancelled) throw new ModuleError("stopped before its result was applied", "timeout");
-        if (moduleStateKey() !== stateAtStart) {
-          audit.record({ kind: "run.late", module: manifest.id, capability: capId, canvas: entry?.imageId, why: "module changed", ms: Date.now() - started });
-          throw new ModuleError(manifest.id + " was disabled, updated or given other permissions while " + capId + " ran; its result was not applied", "revoked");
-        }
-        for (const [id, key] of usedKeys) {
-          const m = registry.get(id);
-          if ((m ? JSON.stringify([m.record.state, m.record.version, [...(m.record.granted ?? [])].sort()]) : "gone") !== key) {
-            audit.record({ kind: "run.late", module: manifest.id, capability: capId, canvas: entry?.imageId, why: "used module changed", ms: Date.now() - started });
-            throw new ModuleError(id + " was disabled, updated or given other permissions while " + capId + " ran; its result was not applied", "revoked");
-          }
-        }
+        refuseLate();
         if (targetKey() !== targetAtStart) {
           audit.record({ kind: "run.late", module: manifest.id, capability: capId, canvas: entry?.imageId, why: "target changed", ms: Date.now() - started });
           throw new ModuleError("the object changed while it was being updated; its result was not applied", "conflict");
         }
         stop.applying = true;
-        // Model changes (#85 V1-3): module/2, declared (`writes`), never mixed with scene operations (the two stores cannot commit together), and
-        // checked before anything is applied or written.
-        const wantsModels = output.models?.length > 0;
+        // Models are never mixed with scene operations: the two stores cannot commit together.
         let modelChanges = null;
-        if (wantsModels) {
-          if (!manifest.v2) throw new ModuleError(capId + " returned models, which only module/2 modules may", "output");
-          const allowed = manifest.v2.writes?.[capId];
-          if (!allowed?.length) throw new ModuleError(capId + " returned models but does not declare writes in its manifest", "output");
+        if (output.models?.length) {
+          modelChanges = checkModels(output.models);
           // A broadcast is allowed beside models (#85 V3-A): it is only a hint that marks this module's own bindings stale, so a model change can reach the objects drawn from it.
           if (output.operations.length || output.derived?.length) throw new ModuleError(capId + " returned models together with scene operations or derived objects; a result is one or the other (a broadcast may accompany models)", "output");
           if (internal) throw new ModuleError(capId + " returned models in a refresh, preview or adoption", "output");
-          for (const c of output.models) if (!allowed.includes(c.model)) throw new ModuleError(capId + " may not write model " + c.model + " (writes: " + allowed.join(", ") + ")", "output");
-          const creates = output.models.filter((c) => c.ref), updates = output.models.filter((c) => c.id);
-          if (creates.length && updates.length) throw new ModuleError("a result either creates one instance or updates existing ones, not both", "output");
-          if (creates.length > 1) throw new ModuleError("a result creates at most one instance", "output");
-          if (new Set(updates.map((c) => c.id)).size !== updates.length) throw new ModuleError("an instance appears twice in one result", "output");
-          if (jobId) throw new ModuleError("a background job cannot write models", "output");
-          modelChanges = { creates, updates };
         }
         // Derived objects and broadcasts: module/2 only, declared in the manifest, checked before anything is applied.
         const wantsDerived = output.derived?.length > 0, wantsBroadcast = output.broadcast?.length > 0;
@@ -386,25 +429,8 @@ export function createRouter({ registry, audit, canvases, runtimes, jobs = null,
           if (hit) throw new ModuleError(capId + " tried to " + hit.op.split(".")[1] + " " + hit.id + ", which the user edited; leave it, or create a separate object", "user-edited");
         }
         let scene = { created: [], updated: [], deleted: [], published: [], refs: {}, notes: [], revision: seen };
-        // Model changes land here, after every late-effect check above: updates in one all-or-nothing commit, or one new instance.
-        let modelResult = null;
-        if (modelChanges) {
-          const store = modelStore(), commandId = "run-" + randomBytes(8).toString("hex");
-          try {
-            if (modelChanges.creates.length) {
-              const c = modelChanges.creates[0];
-              const made = await store.create({ module: manifest.id, type: modelTypes[c.model], value: c.value, commandId, by: "module" });
-              modelResult = { status: "applied", created: [{ ref: c.ref, id: made.id }], instances: [made], commandId };
-            } else {
-              const done = await store.commit({ module: manifest.id, commandId, by: "module", changes: modelChanges.updates.map((c) => ({ id: c.id, type: modelTypes[c.model], expectedRevision: c.expectedRevision, value: c.value })) });
-              modelResult = { status: done.status, created: [], instances: done.instances, commandId };
-            }
-          } catch (error) {
-            audit.record({ kind: "run.rejected", module: manifest.id, capability: capId, error: String(error?.message || error).slice(0, 300) });
-            throw asModuleError(error);
-          }
-          audit.record({ kind: "run.models", module: manifest.id, capability: capId, instances: modelResult.instances.map((i) => i.id), commandId });
-        }
+        // Model changes land here, after every late-effect check above.
+        const modelResult = modelChanges ? await writeModels(modelChanges, jobId) : null;
         if (output.operations.length) {
           if (!entry) throw new ModuleError(capId + " returned scene operations but has no canvas", "output");
           try {
@@ -475,15 +501,40 @@ export function createRouter({ registry, audit, canvases, runtimes, jobs = null,
       if (!jobs) throw new ModuleError(capId + " runs as a background job, which this server cannot keep", "runtime");
       const job = jobs.create({ module: manifest.id, capability: capId, canvas: entry?.imageId });
       const limitMs = manifest.limits?.jobMs ?? DEFAULT_JOB_MS;
+      // The one way a job ends short of an answer (cancel, time limit): a partial result it reported is written first, then the job is finished.
+      const finish = (patch) => jobs.finish(job.id, { ...patch, ...(stop.stored ? { models: stop.stored } : {}) });
+      stop.end = (status, why) => {
+        stop.ended = true;
+        const kept = stop.partial;
+        if (!kept) { finish({ status, error: status === "cancelled" ? why + "; nothing was applied" : why }); live.delete(job.id); return null; }
+        stop.applying = true;
+        return (async () => {
+          try {
+            refuseLate();
+            await writeModels(kept.changes, job.id, true);
+            finish({ status, ...(kept.summary ? { summary: kept.summary } : {}), error: why + "; the partial result it had reported was kept" });
+          } catch (error) {
+            finish({ status, error: (why + "; the partial result was not written: " + (error?.message || error)).slice(0, 300) });
+          } finally { live.delete(job.id); }
+        })();
+      };
       let timer;
-      const timeout = new Promise((_, reject) => { timer = setTimeout(() => { if (stop.applying) return; stop.cancelled = true; stop.abort.abort(); reject(new ModuleError("it took longer than " + Math.round(limitMs / 1000) + " s and was stopped", "timeout")); }, limitMs); });
+      const timeout = new Promise((_, reject) => { timer = setTimeout(() => {
+        if (stop.applying) return;
+        stop.cancelled = true;
+        stop.abort.abort();
+        const why = "it took longer than " + Math.round(limitMs / 1000) + " s and was stopped";
+        stop.end("failed", why);
+        reject(new ModuleError(why, "timeout"));
+      }, limitMs); });
       live.set(job.id, { key: requestKey, stop });
       Promise.race([work(false, job.id), timeout]).then((r) => {
-        jobs.finish(job.id, { status: "done", ...(r.summary ? { summary: r.summary } : {}), ...(r.data !== undefined ? { data: r.data } : {}),
+        finish({ status: "done", ...(r.summary ? { summary: r.summary } : {}), ...(r.data !== undefined ? { data: r.data } : {}),
           created: r.scene.created, updated: r.scene.updated, deleted: r.scene.deleted, revision: r.scene.revision });
       }, (error) => {
-        jobs.finish(job.id, { status: "failed", error: String(error?.message || error).slice(0, 300) });
-      }).finally(() => { clearTimeout(timer); live.delete(job.id); });
+        // A job that was stopped is finished by stop.end, after anything it keeps is written.
+        if (!stop.ended) finish({ status: "failed", error: String(error?.message || error).slice(0, 300) });
+      }).finally(() => { clearTimeout(timer); if (!stop.ended) live.delete(job.id); });
       return { module: manifest, capability: cap, entry, createdCanvas, scene: { created: [], updated: [], deleted: [], published: [], refs: {}, notes: [], revision: seen },
         job, ms: Date.now() - started };
     },
