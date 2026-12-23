@@ -4,6 +4,7 @@
 import { readFileSync } from "node:fs";
 import { compileExpression } from "../../scene/expression.js";
 import { plotContextOf } from "../../modules/plot-context.js";
+import { drawOperations } from "../../scene/draw.js";
 
 export const manifest = JSON.parse(readFileSync(new URL("./manifest.json", import.meta.url), "utf8"));
 
@@ -48,7 +49,38 @@ function newAxes(params, fn) {
 
 const style = (color) => (color ? { style: { color } } : {});
 
+// One plain figure (draw_circle, draw_point, draw_line), with its label as a
+// text object beside it. Inputs are single numbers so that a flow can fill them.
+function drawFigure(capability, params, canvas) {
+  const axes = params.frame ? pickAxes(canvas, params.frame) : null;
+  const look = Object.fromEntries(["frame", "color", "width", "dash"].filter((k) => params[k] !== undefined).map((k) => [k, params[k]]));
+  let shape, anchor;
+  if (capability === "draw_circle") {
+    const { cx, cy, radius } = params;
+    shape = { kind: "circle", x: cx, y: cy, r: radius };
+    anchor = [cx + radius, cy];
+  } else if (capability === "draw_point") {
+    shape = { kind: "point", x: params.x, y: params.y };
+    anchor = [params.x, params.y];
+  } else {
+    const { x, y, x2, y2 } = params, controls = [params.c1x, params.c1y, params.c2x, params.c2y];
+    const given = controls.filter((v) => v !== undefined).length;
+    if (given && given < 4) throw new Error("a curve needs all of c1x, c1y, c2x, c2y");
+    shape = given ? { kind: "path", points: [[x, y], controls.slice(0, 2), controls.slice(2), [x2, y2]] } : { kind: "line", x, y, x2, y2 };
+    anchor = [x2, y2];
+  }
+  const shapes = [{ ...shape, ...look }];
+  if (params.label) {
+    const step = axes ? (axes.xRange[1] - axes.xRange[0]) * 0.012 : 0.012;
+    shapes.push({ kind: "text", x: anchor[0] + step, y: anchor[1], text: params.label, ...look });
+  }
+  // Nothing here depends on the canvas's aspect: only arcs do.
+  const operations = drawOperations(shapes, [], { aspect: 1 }).map(({ visibility, ...op }) => (params.label ? { ...op, label: params.label } : op));
+  return { operations, summary: capability.slice("draw_".length) + (params.label ? " " + params.label : "") };
+}
+
 export function run(capability, params, { canvas }) {
+  if (capability.startsWith("draw_")) return drawFigure(capability, params, canvas);
   if (capability === "plot_function") {
     const fn = compileExpression(params.expression);
     const axes = pickAxes(canvas, params.frame);

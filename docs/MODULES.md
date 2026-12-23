@@ -139,6 +139,11 @@ Compatibility: the scratch flag is one optional field on a layer record (canvas 
 | `update_plot` | Change a plot's expression, domain, colour or label; the curve is re-computed |
 | `set_axes` | Change ranges, grid, `π` ticks, title and labels |
 | `plot_points` | Plot data points as a line or dots |
+| `draw_circle` | One circle from `cx`, `cy`, `radius` |
+| `draw_point` | One point at `x`, `y` |
+| `draw_line` | A line from `x`, `y` to `x2`, `y2`; with `c1x`, `c1y`, `c2x`, `c2y` a cubic Bézier curve |
+
+The `draw_*` inputs are single numbers and strings, so a flow can fill each one from an earlier step. Without `frame` they are canvas fractions (0..1 from the top left, radius in canvas widths); with `frame` (an axes id) they are axis units, y up, and a circle is a circle in the data. A `label` is written beside the figure. These never create axes.
 
 Expressions: `x`, numbers, `+ - * / ^`, implicit multiplication (`2x`, `3(x+1)`, `2pi x`), `|x|`, constants `pi`, `e`, `tau`, and `sin cos tan sec csc cot asin acos atan atan2 sinh cosh tanh exp ln log log2 sqrt cbrt abs sign floor ceil round trunc min max pow hypot mod`. `log` is base 10. They are parsed by Estampes's own parser and never evaluated as JavaScript. Curves are sampled adaptively; asymptotes (`tan`, `1/x`) split the curve instead of being joined.
 

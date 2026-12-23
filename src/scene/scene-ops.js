@@ -7,7 +7,7 @@
 import { z } from "zod";
 import { OBJECT_TYPES, OBJECT_TYPE_NAMES, validateProps, renderObject } from "./objects.js";
 import { placeCurveLabels } from "./curve-labels.js";
-import { moduleLayer } from "../canvas-state.js";
+import { drawingLayer, moduleLayer } from "../canvas-state.js";
 import { defaultName } from "../i18n/names.js";
 
 export const SCENE_OPS_PROTOCOL = "estampes.scene-ops/1";
@@ -97,6 +97,7 @@ export function applySceneOps(entry, operations, source, { expectedRevision, vis
   const restore = () => { entry.objects = saved.objects; entry.layers = saved.layers; entry.objectSeq = saved.seq; entry.sceneRevision = saved.rev; entry.deletedObjectBatches = saved.deleted; };
   const refs = new Map(), result = { created: [], updated: [], deleted: [], published: [], refs: {} };
   let intoLayer = into;
+  const movedTo = new Map(); // scratch layer id -> the public layer its published objects go to
   const resolveId = (id, i) => {
     if (id.startsWith("$")) {
       const real = refs.get(id.slice(1));
@@ -206,7 +207,14 @@ export function applySceneOps(entry, operations, source, { expectedRevision, vis
         const id = resolveId(op.id, i), old = map.get(id);
         mayTouch(old, i, "publish");
         if (old.visibility !== "public") {
-          map.set(id, { ...old, visibility: "public", revision: old.revision + 1, provenance: { ...old.provenance, updatedAt: now } });
+          // A scratch layer is never shown, so what is published leaves it.
+          let layer = old.layer;
+          const from = layerById(entry, layer);
+          if (from?.scratch) {
+            if (!movedTo.has(layer)) movedTo.set(layer, drawingLayer(entry, from.name, false).id);
+            layer = movedTo.get(layer);
+          }
+          map.set(id, { ...old, layer, visibility: "public", revision: old.revision + 1, provenance: { ...old.provenance, updatedAt: now } });
           result.published.push(id);
         }
       }

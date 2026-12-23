@@ -548,6 +548,312 @@
           ]
         }
       }
+    },
+    {
+      "id": "draw_circle",
+      "title": "Draw a circle",
+      "titleI18n": {
+        "zh-TW": "畫圓"
+      },
+      "description": "Draw one circle from its centre and radius. On axes (frame) it is a circle in the data; otherwise the radius is a fraction of the canvas width.",
+      "target": "canvas-or-new",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "cx",
+          "cy",
+          "radius"
+        ],
+        "properties": {
+          "cx": {
+            "type": "number",
+            "description": "centre x"
+          },
+          "cy": {
+            "type": "number",
+            "description": "centre y"
+          },
+          "radius": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "frame": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "id of the axes: coordinates are then axis units, y up; without it they are canvas fractions 0..1 from the top left"
+          },
+          "color": {
+            "type": "string",
+            "maxLength": 16,
+            "description": "gold (default), blue, red, green, yellow, magenta, cyan, white, black, gray, ink or #rrggbb"
+          },
+          "width": {
+            "type": "number",
+            "minimum": 0.2,
+            "maximum": 12
+          },
+          "dash": {
+            "type": "string",
+            "enum": [
+              "solid",
+              "dashed",
+              "dotted"
+            ]
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "text written beside the figure"
+          }
+        }
+      },
+      "profile": {
+        "whenToUse": "Draw a circle whose centre and radius are known, e.g. from calculated values.",
+        "whenNotToUse": "Marking something in a picture for review: use an annotation.",
+        "inputLimits": "Finite numbers; one figure per call.",
+        "cost": {
+          "latency": "instant",
+          "resource": "Calculated on this server."
+        },
+        "dataFlow": {
+          "leavesServer": false,
+          "sends": "Nothing leaves the server."
+        },
+        "reliability": {
+          "kind": "exact",
+          "note": "Draws exactly the coordinates given.",
+          "verify": "Look at the preview."
+        }
+      },
+      "profileI18n": {
+        "zh-TW": {
+          "whenToUse": "要畫圓心和半徑已知的圓，例如由計算結果得到。",
+          "whenNotToUse": "要在圖片上做供審閱的標記：請用標註。",
+          "inputLimits": "數值必須是有限的數字；每次畫一個圖形。",
+          "cost": {
+            "latency": "instant",
+            "resource": "在這台伺服器計算。"
+          },
+          "dataFlow": {
+            "leavesServer": false,
+            "sends": "沒有任何資料離開伺服器。"
+          },
+          "reliability": {
+            "kind": "exact",
+            "note": "完全依照給定的座標繪製。",
+            "verify": "看預覽圖。"
+          }
+        }
+      }
+    },
+    {
+      "id": "draw_point",
+      "title": "Draw a point",
+      "titleI18n": {
+        "zh-TW": "畫點"
+      },
+      "description": "Draw one point.",
+      "target": "canvas-or-new",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "x",
+          "y"
+        ],
+        "properties": {
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          },
+          "frame": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "id of the axes: coordinates are then axis units, y up; without it they are canvas fractions 0..1 from the top left"
+          },
+          "color": {
+            "type": "string",
+            "maxLength": 16,
+            "description": "gold (default), blue, red, green, yellow, magenta, cyan, white, black, gray, ink or #rrggbb"
+          },
+          "width": {
+            "type": "number",
+            "minimum": 0.2,
+            "maximum": 12
+          },
+          "dash": {
+            "type": "string",
+            "enum": [
+              "solid",
+              "dashed",
+              "dotted"
+            ]
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "text written beside the figure"
+          }
+        }
+      },
+      "profile": {
+        "whenToUse": "Draw a single point at known coordinates.",
+        "whenNotToUse": "Many data points: use plot_points.",
+        "inputLimits": "Finite numbers; one figure per call.",
+        "cost": {
+          "latency": "instant",
+          "resource": "Calculated on this server."
+        },
+        "dataFlow": {
+          "leavesServer": false,
+          "sends": "Nothing leaves the server."
+        },
+        "reliability": {
+          "kind": "exact",
+          "note": "Draws exactly the coordinates given.",
+          "verify": "Look at the preview."
+        }
+      },
+      "profileI18n": {
+        "zh-TW": {
+          "whenToUse": "在已知座標畫一個點。",
+          "whenNotToUse": "很多資料點：請用 plot_points。",
+          "inputLimits": "數值必須是有限的數字；每次畫一個圖形。",
+          "cost": {
+            "latency": "instant",
+            "resource": "在這台伺服器計算。"
+          },
+          "dataFlow": {
+            "leavesServer": false,
+            "sends": "沒有任何資料離開伺服器。"
+          },
+          "reliability": {
+            "kind": "exact",
+            "note": "完全依照給定的座標繪製。",
+            "verify": "看預覽圖。"
+          }
+        }
+      }
+    },
+    {
+      "id": "draw_line",
+      "title": "Draw a line or curve",
+      "titleI18n": {
+        "zh-TW": "畫線或曲線"
+      },
+      "description": "Draw a straight line from (x, y) to (x2, y2). Give c1x, c1y, c2x, c2y as well for a cubic Bézier curve with those control points.",
+      "target": "canvas-or-new",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "x",
+          "y",
+          "x2",
+          "y2"
+        ],
+        "properties": {
+          "x": {
+            "type": "number",
+            "description": "start x"
+          },
+          "y": {
+            "type": "number",
+            "description": "start y"
+          },
+          "x2": {
+            "type": "number",
+            "description": "end x"
+          },
+          "y2": {
+            "type": "number",
+            "description": "end y"
+          },
+          "c1x": {
+            "type": "number",
+            "description": "first control point x"
+          },
+          "c1y": {
+            "type": "number"
+          },
+          "c2x": {
+            "type": "number",
+            "description": "second control point x"
+          },
+          "c2y": {
+            "type": "number"
+          },
+          "frame": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "id of the axes: coordinates are then axis units, y up; without it they are canvas fractions 0..1 from the top left"
+          },
+          "color": {
+            "type": "string",
+            "maxLength": 16,
+            "description": "gold (default), blue, red, green, yellow, magenta, cyan, white, black, gray, ink or #rrggbb"
+          },
+          "width": {
+            "type": "number",
+            "minimum": 0.2,
+            "maximum": 12
+          },
+          "dash": {
+            "type": "string",
+            "enum": [
+              "solid",
+              "dashed",
+              "dotted"
+            ]
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "text written beside the figure"
+          }
+        }
+      },
+      "profile": {
+        "whenToUse": "Draw one segment or curve between known points.",
+        "whenNotToUse": "A function y = f(x): use plot_function.",
+        "inputLimits": "Finite numbers; one figure per call.",
+        "cost": {
+          "latency": "instant",
+          "resource": "Calculated on this server."
+        },
+        "dataFlow": {
+          "leavesServer": false,
+          "sends": "Nothing leaves the server."
+        },
+        "reliability": {
+          "kind": "exact",
+          "note": "Draws exactly the coordinates given.",
+          "verify": "Look at the preview."
+        }
+      },
+      "profileI18n": {
+        "zh-TW": {
+          "whenToUse": "在已知的點之間畫一段直線或曲線。",
+          "whenNotToUse": "函數 y = f(x)：請用 plot_function。",
+          "inputLimits": "數值必須是有限的數字；每次畫一個圖形。",
+          "cost": {
+            "latency": "instant",
+            "resource": "在這台伺服器計算。"
+          },
+          "dataFlow": {
+            "leavesServer": false,
+            "sends": "沒有任何資料離開伺服器。"
+          },
+          "reliability": {
+            "kind": "exact",
+            "note": "完全依照給定的座標繪製。",
+            "verify": "看預覽圖。"
+          }
+        }
+      }
     }
   ],
   "panels": [
