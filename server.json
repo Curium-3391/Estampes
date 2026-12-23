@@ -2,7 +2,7 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.Curium-3391/estampes",
   "title": "Estampes",
-  "description": "Shared image canvas: you and the AI draw, point and measure on the same picture. Self-hosted.",
+  "description": "Visual workbench you share with your AI: mark up images, plot math, measure, compute. Self-hosted.",
   "websiteUrl": "https://github.com/Curium-3391/Estampes",
   "repository": {
     "url": "https://github.com/Curium-3391/Estampes",
