@@ -90,8 +90,8 @@ test("a poll keeps the person's mark beside 400 AI marks and picks up a new veri
   try {
     // Points, not strokes: 400 polylines are past what one tool result can carry.
     const batch = (p) => Array.from({ length: 40 }, (_, i) => ({ id: p + i, type: "point", x: (i + 0.5) / 41, y: 0.2, label: p + i }));
-    const { imageId } = (await s.call("draw_on_canvas", { blank: {}, annotations: batch("k0-") })).structuredContent;
-    for (let k = 1; k < 10; k++) await s.call("draw_on_canvas", { imageId, annotations: batch("k" + k + "-") });
+    const { imageId } = (await s.call("draw_on_canvas", { blank: {}, verify: false, annotations: batch("k0-") })).structuredContent;
+    for (let k = 1; k < 10; k++) await s.call("draw_on_canvas", { imageId, verify: false, annotations: batch("k" + k + "-") });
     const mine = { id: "user-t-1", type: "point", x: 0.5, y: 0.5, label: "MINE" };
     await s.client.callTool({ name: "validate_visual_annotations", arguments: { imageId, intent: "free-annotate", annotations: [mine] } });
     const ui = await s.open({ imageId });

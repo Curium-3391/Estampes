@@ -4,6 +4,7 @@ The version in `package.json` is the single source of truth. Earlier milestone d
 
 ## Unreleased
 
+- A canvas with a few hundred marks opens again: its result was past the 145,000-character limit, so no card could show it. The card now takes the marks in parts, `present_visual` lists as many as fit, and `get_visual_state` pages with `marksFrom`.
 - Drawing on the canvas yourself: line, box, circle, ellipse and polygon tools (fill, dashed), and in Select mode a figure can be moved, resized, turned, copied or deleted. Figures placed on axes can only be deleted. No stored-format change. Tested with the scripted host; not run on a real host.
 - Graph: `draw_circle`, `draw_point` and `draw_line` draw one figure from single number inputs, so flow steps can draw computed geometry (on the canvas or on axes).
 - Drawing: `present_visual` and `draw_on_canvas` take `shapes` (lines, polygons, rectangles, circles, ellipses, arcs, arrows, Bézier paths, dots, lettering; colour, translucent fill, width, dash) and `removeShapes`, for figures that are not annotations and so carry no label or review. The eraser also removes them. No stored-format change. Tested with the scripted host; not run on a real host.
