@@ -2790,9 +2790,10 @@ hit.addEventListener("pointerdown",e=>{
  const P={x:px(p.x),y:py(p.y)};
  if(b)for(const [name,g] of Object.entries(gripsOf(b)))if(Math.hypot(P.x-g.x,P.y-g.y)<12*U())how=name;
  if(!how){
-   if(pickMark(p)){if(shapeSel){shapeSel=null;render();}return;}
+   // Whichever is drawn on top of the other: layer order, marks over figures in one layer.
+   const mark=pickMark(p),rank=id=>layers.findIndex(l=>l.id===id);
    o=shapeAt(p);
-   if(!o){if(shapeSel){shapeSel=null;render();}return;}
+   if(!o||mark&&(isFresh(mark)||rank(mark.layer)>=rank(o.layer))){if(shapeSel){shapeSel=null;render();}return;}
    shapeSel=o.id;selected=null;dragMove=null;findingPointer=null;how="move";b=shapeBox(o);
    status.textContent=t("vs.select.selected",{name:o.label||o.id});render();
  }else{selected=null;dragMove=null;findingPointer=null;}

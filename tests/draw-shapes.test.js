@@ -228,11 +228,15 @@ test("the user draws, moves, resizes, turns and copies figures on the canvas", {
     await ui.page.mouse.up();
     await ui.page.waitForTimeout(600);
     assert.deepEqual((await objects()).map((o) => o.revision), before.map((o) => o.revision));
-    // Another canvas in the same card starts with nothing selected.
+    // A figure drawn over a box annotation is the one picked, though the press is inside the box too.
+    await s.call("draw_on_canvas", { imageId, annotations: [{ id: "frame-all", type: "rect", x: 0.02, y: 0.02, x2: 0.98, y2: 0.98 }] });
+    await s.call("draw_on_canvas", { imageId, layer: "on top", shapes: [{ kind: "rect", x: 0.05, y: 0.7, x2: 0.25, y2: 0.95, fill: "red" }] });
+    await ui.frame.locator('#unified-layers g[data-object="o5"]').waitFor({ state: "attached", timeout: 20000 });
     await ui.frame.locator('[data-mode="select"]').click();
-    const edge = await at(0.8, 0.5);
-    await ui.page.mouse.click(edge.x, edge.y);
+    const over = await at(0.15, 0.82);
+    await ui.page.mouse.click(over.x, over.y);
     await ui.frame.locator("#shape-copy").waitFor();
+    // Another canvas in the same card starts with nothing selected.
     const other = await s.call("present_visual", { blank: { kind: "image", width: 1000, height: 500 }, shapes: [{ kind: "point", x: 0.5, y: 0.5 }, { kind: "point", x: 0.6, y: 0.5 }] });
     await ui.page.evaluate((params) => document.getElementById("w").contentWindow.postMessage({ jsonrpc: "2.0", method: "ui/notifications/tool-result", params }, "*"),
       { structuredContent: other.structuredContent, _meta: other._meta, content: other.content });
