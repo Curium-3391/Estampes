@@ -25,7 +25,7 @@ node scripts/verify-backup-restore.mjs
 
 | Path | Content | Needed to restore your work? |
 | --- | --- | --- |
-| `/uva-beta` (the whole folder) | The UVA store: images, canvases (marks, layers, links, reviews, scene objects), copies, change logs, workspaces, panel layouts, calculator notebooks, data kept by modules (model instances, #85) | **Yes** |
+| `/uva-beta` (the whole folder) | The UVA store: images, canvases (marks, layers, links, reviews, scene objects), copies, change logs, workspaces, panel layouts, calculator notebooks, data kept by modules (model instances, #85), region sets, calibrations (data frames) and flows | **Yes** |
 | `/data/uva-pending/` | Changes acknowledged but not yet committed into the UVA store | **Yes** (they are newer than the store) |
 | `/data/images/`, `/data/workspaces/`, `/data/surfaces/`, `/data/cas/notebooks/` | Data from before the UVA store; moved in on first open and no longer written. With `ESTAMPES_CANVAS_STORE=legacy` these are the only copy | Yes, keep them with the rest |
 | `/data/documents/` | Stored PDFs | Yes, if you use PDF pages |

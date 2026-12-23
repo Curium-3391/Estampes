@@ -126,7 +126,7 @@ function renderWB(){
 }
 function decoratePanel(el,p){
  const lay=layoutNow(),pl=lay.placements[p.panelId];
- const title=el.querySelector(".wb-title");if(title)title.textContent=p.title==="Canvas"?t("wb.canvasAndGraph"):wbTitle(p);
+ const title=el.querySelector(".wb-title");if(title)title.textContent=wbTitle(p);
  const max=el.querySelector("[data-act=maximize]");if(max){max.setAttribute("aria-pressed",String(pl?.mode==="maximized"));max.title=pl?.mode==="maximized"?t("wb.restoreSize"):t("wb.maximize.title");}
  el.dataset.state=p.moduleState??"enabled";
  const solo=openPanels().length<=1;el.querySelector(".wb-head").hidden=solo&&p.panelId==="p:canvas";
@@ -147,18 +147,13 @@ function renderBar(open,lay,mobile,solo){
  // Launcher: panels the enabled modules offer.
  const launch=h("div",{class:"wb-launch",role:"group","aria-label":t("wb.launch.label")});
  for(const a of wb.surface.available){
-  if(a.kind==="graph"){
-   // Graph is the canvas panel's own view: this brings the canvas forward (also from minimized or under a maximized window).
-   launch.append(h("button",{class:"wb-graph","data-graph":"show",title:t("wb.graph.showTitle"),onclick:()=>wbApply([{op:"open-panel",module:a.module,panel:a.panel}])},t("wb.graph.show")));
-   continue;
-  }
   if(a.kind!=="calculator"&&a.kind!=="module-view")continue;
   const openCount=wb.surface.panels.filter(p=>p.module===a.module&&p.panel===a.panel&&p.open).length;
   const full=openCount>=a.maxInstances,off=!a.enabled;
   launch.append(h("button",{class:"wb-open",disabled:off||full,title:off?t("wb.launch.disabled",{module:a.moduleName}):full?t("wb.launch.alreadyOpen"):t("wb.launch.open",{title:a.title}),onclick:()=>wbApply([{op:"open-panel",module:a.module,panel:a.panel}])},
    t("wb.launch.button",{title:a.kind==="calculator"?t("wb.calculator"):a.title})+(off?t("wb.launch.notEnabled"):"")));
  }
- // The canvas (photo + Graph) is always open; when it is minimized or covered
+ // The canvas is always open; when it is minimized or covered
  // by a maximized window this button lays the windows out side by side again.
  const cv=open.find(p=>p.kind==="canvas"),cpl=cv&&lay.placements[cv.panelId];
  const covered=cv&&!mobile&&(cpl?.mode==="minimized"||open.some(p=>p!==cv&&lay.placements[p.panelId]?.mode==="maximized"));
@@ -175,7 +170,7 @@ function wbReorder(dir){
  if(i<0||j<0||j>=ids.length)return;const next=[...ids];[next[i],next[j]]=[next[j],next[i]];
  wbLayout({op:"reorder",order:next});
 }
-// The photo/graph canvas is static markup; it moves into a panel frame once.
+// The canvas is static markup; it moves into a panel frame once.
 function canvasPanel(p){const main=document.querySelector("#panel-canvas"),el=buildPanel(p);el.querySelector(".wb-body").append(main);return el;}
 function buildPanel(p){
  const head=h("div",{class:"wb-head"},

@@ -2,7 +2,7 @@
 
 A Flow connects module capabilities into a small graph: the typed result of one capability feeds an input of another, and a change upstream marks what depends on it stale. It builds on what exists: capability manifests ([Modules](MODULES.md)), the derived-binding vocabulary ([Derived bindings](DERIVED-BINDINGS.md)) and the router that runs every capability with its permission checks. It does **not** replace derived bindings (those keep tying a drawn object to its source); they stay separate.
 
-Status: the graph format, its static checks, a runner, storage and two MCP tools (`get_flow`, `edit_flow`) exist (F1). The Flow view (F2) shows and runs them. Everything is tested in-process with invented modules; it has not been tried on a real ChatGPT or Claude host.
+Status: the graph format, its static checks, a runner, storage and two MCP tools (`get_flow`, `edit_flow`) exist (F1). The Flow view (F2) shows and runs them. Everything is tested in-process with invented modules. In December 2026, `edit_flow` and `get_flow` were used in a live Claude chat to connect calculator steps to Graph steps and run them; this did not cover the Flow view, and nothing has been tried on ChatGPT.
 
 ## What exists
 

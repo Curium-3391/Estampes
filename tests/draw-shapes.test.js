@@ -446,6 +446,8 @@ test("drawing and moving snap to other figures, and the canvas downloads with it
       for (let i = 0; i < 60; i++) { list = await objects(); if (check(list)) return list; await ui.page.waitForTimeout(150); }
       assert.fail("not reached: " + JSON.stringify(list));
     };
+    // A blank canvas is a canvas; it is called a function graph only once it has axes.
+    await ui.frame.locator("#caption", { hasText: /^(畫布|照片) / }).waitFor();
     // A line that starts just off the box's corner starts on it.
     await ui.frame.locator('[data-mode="d-line"]').click();
     await drag([0.405, 0.608], [0.7, 0.8]);
@@ -461,6 +463,21 @@ test("drawing and moving snap to other figures, and the canvas downloads with it
     list = await until((l) => l[1].props.points[0][0] > 0.402);
     assert.ok(Math.abs(list[1].props.points[0][0] - 0.405) < 0.003, JSON.stringify(list[1].props.points));
     assert.equal(await ui.frame.locator("#export-png").isVisible(), true);
+    assert.deepEqual(ui.errors, []);
+  } finally { await s.close(); }
+});
+
+test("a blank Graph canvas is called a canvas, and a function graph once it has axes", { skip: noBrowser, timeout: 180000 }, async () => {
+  const s = await startStack({ cas: false });
+  try {
+    await s.enable(["org.estampes.graph"]);
+    const { imageId } = (await s.call("present_visual", { blank: {} })).structuredContent;
+    assert.match(imageId, /^gph:/);
+    const ui = await s.open({ imageId });
+    await ui.frame.locator("#caption", { hasText: /^畫布 gph:/ }).waitFor({ state: "attached" });
+    const plotted = await s.call("execute_module", { module: "org.estampes.graph", capability: "plot_function", params: { expression: "sin(x)" }, canvas: imageId });
+    assert.ok(!plotted.isError, JSON.stringify(plotted.content));
+    await ui.frame.locator("#caption", { hasText: /^函數圖 gph:/ }).waitFor({ state: "attached", timeout: 30000 });
     assert.deepEqual(ui.errors, []);
   } finally { await s.close(); }
 });
