@@ -5,7 +5,7 @@
 // revision (optimistic concurrency) and re-renders through the trusted
 // renderer in objects.js. Modules never write canvas state themselves.
 import { z } from "zod";
-import { OBJECT_TYPES, OBJECT_TYPE_NAMES, LookSchema, GroupSchema, validateProps, renderObject } from "./objects.js";
+import { OBJECT_TYPES, OBJECT_TYPE_NAMES, LookSchema, GroupSchema, validateProps, renderObject, PLOT_TYPES } from "./objects.js";
 import { placeCurveLabels } from "./curve-labels.js";
 import { drawingLayer, moduleLayer } from "../canvas-state.js";
 import { defaultName } from "../i18n/names.js";
@@ -171,7 +171,7 @@ export function applySceneOps(entry, operations, source, { expectedRevision, vis
           const merged = { ...old.props, ...op.props };
           // Setting a label selects custom unless the caller explicitly requests auto.
           // This policy belongs to Core: widget edits run without module code.
-          if (old.type === "function-plot" && op.props.label !== undefined && op.props.labelMode === undefined) merged.labelMode = "custom";
+          if (PLOT_TYPES.includes(old.type) && op.props.label !== undefined && op.props.labelMode === undefined) merged.labelMode = "custom";
           try { props = validateProps(old.type, withRefs(merged, i)); }
           catch (error) { throw error instanceof SceneOpsError ? error : new SceneOpsError(error.message, { index: i }); }
           checkRefs(old.type, props, i);
@@ -283,6 +283,8 @@ const EDITABLE = {
   image: p => ({ region: p.region }),
   shape: p => p.kind === "text" && (p.space ?? "canvas") === "canvas" ? { ...p } : null,
   "function-plot": (p) => ({ expression: p.expression, domain: p.domain ?? null, labelMode: p.labelMode ?? (p.label === undefined ? "auto" : "custom"), label: p.label ?? "" }),
+  "parametric-plot": (p) => ({ x: p.x, y: p.y, tRange: p.tRange, labelMode: p.labelMode ?? "auto", label: p.label ?? "" }),
+  "implicit-plot": (p) => ({ equation: p.equation, labelMode: p.labelMode ?? "auto", label: p.label ?? "" }),
   "axes-2d": (p) => ({ xRange: p.xRange, yRange: p.yRange, title: p.title ?? "" }),
 };
 export function widgetObjects(entry) {

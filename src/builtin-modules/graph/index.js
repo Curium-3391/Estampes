@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { compileExpression } from "../../scene/expression.js";
 import { plotContextOf } from "../../modules/plot-context.js";
 import { drawOperations } from "../../scene/draw.js";
+import { compileEquation, compileParametric, traceImplicit } from "../../scene/curves.js";
 
 export const manifest = JSON.parse(readFileSync(new URL("./manifest.json", import.meta.url), "utf8"));
 
@@ -45,6 +46,57 @@ function newAxes(params, fn) {
     op: "object.create", ref: "axes", type: "axes-2d",
     props: { xRange, yRange, ...(fn?.usesTrig && isPiMultiple(xRange) ? { xTicks: "pi" } : {}), ...(params.title ? { title: params.title } : {}), ...(params.quad ? { quad: params.quad } : {}) },
   };
+}
+
+// New axes for a curve in the plane use the same length for one unit of x and
+// of y, so a circle looks like a circle. `box` is [[xMin, xMax], [yMin, yMax]].
+function equalRanges(box, canvas, given) {
+  // The default plot area takes 0.88 of the canvas width and 0.83 of its height.
+  const shape = canvas?.width && canvas?.height ? (0.88 * canvas.width) / (0.83 * canvas.height) : 1.7;
+  const mid = box.map(([a, b]) => (a + b) / 2), half = box.map(([a, b]) => ((b - a) / 2 || 1) * 1.15);
+  const unit = Math.max(half[0] / shape, half[1]);
+  const [xRange, yRange] = [unit * shape, unit].map((h, i) => [round(mid[i] - h), round(mid[i] + h)]);
+  return { xRange: given.xRange ?? xRange, yRange: given.yRange ?? yRange };
+}
+const extent = (values) => values.reduce(([lo, hi], v) => [Math.min(lo, v), Math.max(hi, v)], [Infinity, -Infinity]);
+
+// The span of the values, without the far end of an asymptote: when the whole
+// span is many times the middle 96%, only the middle is shown.
+function robustExtent(values) {
+  const sorted = [...values].sort((a, b) => a - b), all = [sorted[0], sorted.at(-1)];
+  const mid = [sorted[Math.floor(sorted.length * 0.02)], sorted[Math.ceil(sorted.length * 0.98) - 1]];
+  return all[1] - all[0] > 4 * (mid[1] - mid[0]) && mid[1] > mid[0] ? mid : all;
+}
+// Only points inside a range the caller gave decide the other axis.
+function parametricBox(fn, [t0, t1], { xRange, yRange }) {
+  const xs = [], ys = [];
+  const within = (v, range) => !range || (v >= range[0] && v <= range[1]);
+  for (let i = 0; i <= 600; i++) {
+    const t = t0 + ((t1 - t0) * i) / 600, x = fn.x(t), y = fn.y(t);
+    if (Number.isFinite(x) && Number.isFinite(y) && within(x, xRange) && within(y, yRange)) { xs.push(x); ys.push(y); }
+  }
+  if (xs.length < 2) return [[-10, 10], [-10, 10]];
+  return [robustExtent(xs), robustExtent(ys)];
+}
+// Where an equation's curve lies, looking within ±10; a curve that reaches the
+// edge (a line, a parabola) keeps that view.
+function implicitBox(fn) {
+  const all = [[-10, 10], [-10, 10]];
+  const frame = { xRange: all[0], yRange: all[1], region: { x: 0, y: 0, x2: 1, y2: 1 }, toCanvas: (x, y) => [(x + 10) / 20, (10 - y) / 20] };
+  const points = traceImplicit(fn, frame).segments.flat();
+  if (!points.length || points.some(([x, y]) => x < 0.01 || x > 0.99 || y < 0.01 || y > 0.99)) return all;
+  const [u, v] = [extent(points.map((p) => p[0])), extent(points.map((p) => p[1]))];
+  return [[u[0] * 20 - 10, u[1] * 20 - 10], [10 - v[1] * 20, 10 - v[0] * 20]];
+}
+
+// plot_parametric and plot_implicit: a curve on the canvas's axes, or on new ones.
+function planeCurve(params, canvas, type, props, box, summary) {
+  const axes = pickAxes(canvas, params.frame);
+  const ops = axes ? [] : [{ op: "object.create", ref: "axes", type: "axes-2d",
+    props: { ...equalRanges(box(), canvas, params), ...(params.title ? { title: params.title } : {}) } }];
+  ops.push({ op: "object.create", type, props: { ...props, frame: axes ? axes.id : "$axes",
+    ...(params.label !== undefined ? { label: params.label } : {}), ...(params.labelMode !== undefined ? { labelMode: params.labelMode } : {}), ...style(params.color) } });
+  return { operations: ops, summary: summary + (axes ? " on axes " + axes.id : " on new axes") };
 }
 
 const style = (color) => (color ? { style: { color } } : {});
@@ -95,17 +147,33 @@ export function run(capability, params, { canvas }) {
     });
     return { operations: ops, method: "adaptive sampling of the parsed expression", summary: "y = " + fn.source + (axes ? " on axes " + axes.id : " on new axes") };
   }
+  if (capability === "plot_parametric") {
+    const fn = compileParametric(params), tRange = params.tRange ?? [0, TWO_PI];
+    return { ...planeCurve(params, canvas, "parametric-plot", { x: fn.x.source, y: fn.y.source, tRange }, () => parametricBox(fn, tRange, params),
+      "(" + fn.x.source + ", " + fn.y.source + ")"), method: "adaptive sampling over t" };
+  }
+  if (capability === "plot_implicit") {
+    const fn = compileEquation(params.equation);
+    return { ...planeCurve(params, canvas, "implicit-plot", { equation: fn.source }, () => implicitBox(fn), fn.source),
+      method: "marching squares on a grid; a curve that touches zero without changing sign is not found" };
+  }
   if (capability === "update_plot") {
-    const target = plotContextOf(canvas).plots.find((o) => o.id === params.object);
-    if (!target) throw new Error(params.object + " is not a function plot on this canvas");
+    const plots = plotContextOf(canvas);
+    const target = [...plots.plots, ...(plots.curves ?? [])].find((o) => o.id === params.object);
+    if (!target) throw new Error(params.object + " is not a function plot or curve on this canvas");
+    // Each kind of plot takes its own formula fields.
+    const kind = target.equation !== undefined ? ["equation"] : target.x !== undefined ? ["x", "y", "tRange"] : ["expression", "domain"];
+    const wrong = ["expression", "domain", "equation", "x", "y", "tRange"].filter((k) => params[k] !== undefined && !kind.includes(k));
+    if (wrong.length) throw new Error(target.id + " takes " + kind.join(", ") + ", not " + wrong.join(", "));
     if (params.expression) compileExpression(params.expression);
     const props = {
+      ...Object.fromEntries(["equation", "x", "y", "tRange"].filter((k) => params[k] !== undefined).map((k) => [k, params[k]])),
       ...(params.expression ? { expression: params.expression } : {}), ...(params.domain ? { domain: params.domain } : {}),
       ...(params.label !== undefined ? { label: params.label } : {}),
       ...(params.labelMode !== undefined ? { labelMode: params.labelMode } : {}),
       ...(params.color ? { style: { ...(target.style ?? {}), color: params.color } } : {}),
     };
-    if (!Object.keys(props).length) throw new Error("nothing to change: give expression, domain, color, label or labelMode");
+    if (!Object.keys(props).length) throw new Error("nothing to change: give " + kind.join(", ") + ", color, label or labelMode");
     return { operations: [{ op: "object.update", id: target.id, props }], summary: "updated " + target.id };
   }
   if (capability === "set_axes") {

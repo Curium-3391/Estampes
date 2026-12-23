@@ -11,6 +11,7 @@
 import { apply, fitTransform, invert } from "../image/transform.js";
 import { z } from "zod";
 import { compileExpression, MAX_EXPRESSION_LENGTH } from "./expression.js";
+import { compileEquation, compileParametric, sampleParametric, traceImplicit } from "./curves.js";
 
 export const COLOR_NAMES = Object.freeze({
   gold: "#E4AE57", blue: "#579DF6", red: "#F2545B", green: "#3DDC84", yellow: "#FFD23F",
@@ -85,6 +86,25 @@ export const OBJECT_TYPES = {
     defaults: {},
     dependsOn: (props) => [props.frame],
   },
+  "parametric-plot": {
+    description: "A curve (x(t), y(t)) drawn through an axes object; keeps both expressions so it can be edited.",
+    props: z.object({
+      x: z.string().min(1).max(MAX_EXPRESSION_LENGTH), y: z.string().min(1).max(MAX_EXPRESSION_LENGTH),
+      tRange: Range, frame: z.string().min(1).max(64).describe("id of the axes-2d object"),
+      label: Text.optional(), labelMode: z.enum(["auto", "custom"]).optional(), style: Style.optional(),
+    }).strict(),
+    defaults: {},
+    dependsOn: (props) => [props.frame],
+  },
+  "implicit-plot": {
+    description: "The curve of an equation in x and y drawn through an axes object; keeps the equation so it can be edited.",
+    props: z.object({
+      equation: z.string().min(1).max(MAX_EXPRESSION_LENGTH), frame: z.string().min(1).max(64).describe("id of the axes-2d object"),
+      label: Text.optional(), labelMode: z.enum(["auto", "custom"]).optional(), style: Style.optional(),
+    }).strict(),
+    defaults: {},
+    dependsOn: (props) => [props.frame],
+  },
   shape: {
     description: "A generic vector shape (polyline, polygon, dots, circle, rect, arrow, point or text) in canvas or frame space.",
     props: z.object({
@@ -127,6 +147,14 @@ OBJECT_TYPES["info-card"] = {
 };
 export const OBJECT_TYPE_NAMES = Object.keys(OBJECT_TYPES);
 
+// The curves drawn through axes from a formula.
+export const PLOT_TYPES = ["function-plot", "parametric-plot", "implicit-plot"];
+export function compilePlot(type, props) {
+  if (type === "parametric-plot") return compileParametric(props);
+  if (type === "implicit-plot") return compileEquation(props.equation);
+  return compileExpression(props.expression);
+}
+
 export function validateProps(type, props, where = "props") {
   const spec = OBJECT_TYPES[type];
   if (!spec) throw new Error("Unknown object type " + JSON.stringify(type) + " (known: " + OBJECT_TYPE_NAMES.join(", ") + ")");
@@ -135,8 +163,8 @@ export function validateProps(type, props, where = "props") {
     const issue = parsed.error.issues[0];
     throw new Error(where + (issue.path.length ? "." + issue.path.join(".") : "") + ": " + issue.message);
   }
-  if (type === "function-plot") {
-    compileExpression(parsed.data.expression); // throws a readable parse error
+  if (PLOT_TYPES.includes(type)) {
+    compilePlot(type, parsed.data); // throws a readable parse error
     // Legacy labels are always custom, even when they look like formulas.
     parsed.data.labelMode ??= parsed.data.label === undefined ? "auto" : "custom";
     if (parsed.data.labelMode === "auto") delete parsed.data.label;
@@ -152,10 +180,11 @@ const UNIT_REGION = Object.freeze({ x: 0, y: 0, x2: 1, y2: 1 });
 // The label written at the end of a curve. A long formula (a fitted one, say) would lie across the picture it was fitted to, so its
 // numbers are shortened and the rest cut; "≈" says so. The expression itself is kept whole in the object.
 const LABEL_CHARS = 32;
-export function autoLabel(source) {
-  const whole = "y = " + source;
+const rounded = (text) => text.replace(/\d+\.\d+/g, (n) => String(Number(Number(n).toPrecision(3))));
+export function autoLabel(source, prefix = "y") {
+  const whole = prefix ? prefix + " = " + source : source;
   if (whole.length <= LABEL_CHARS) return whole;
-  const short = "y ≈ " + source.replace(/\d+\.\d+/g, (n) => String(Number(Number(n).toPrecision(3))));
+  const short = prefix ? prefix + " ≈ " + rounded(source) : rounded(source);
   return short.length <= LABEL_CHARS ? short : short.slice(0, LABEL_CHARS - 1) + "…";
 }
 
@@ -223,7 +252,9 @@ function piText(k, div) {
 const gcd = (a, b) => (b ? gcd(b, a % b) : a);
 export function tickText(v, step) {
   if (v === 0) return "0";
-  const digits = Math.max(0, Math.min(6, -Math.floor(Math.log10(step) + 1e-9)));
+  // As many decimals as the step has: 2.5 needs one, 0.25 two.
+  let digits = 0;
+  while (digits < 6 && Math.abs(step * 10 ** digits - Math.round(step * 10 ** digits)) > 1e-6 * step * 10 ** digits) digits++;
   const abs = Math.abs(v);
   const s = abs >= 1e6 || abs < 1e-4 ? v.toExponential(2) : v.toFixed(digits);
   return s.replace("-", "−");
@@ -319,6 +350,12 @@ function clipToFrame(points, frame) {
 // Ramer-Douglas-Peucker with a tolerance well under a screen pixel.
 function simplify(points, tol = 0.0003) {
   if (points.length < 3) return points;
+  // A closed curve has no chord to measure from: simplify its two halves.
+  const first = points[0], end = points.at(-1);
+  if (points.length > 4 && Math.hypot(end[0] - first[0], end[1] - first[1]) <= tol) {
+    const half = points.length >> 1;
+    return [...simplify(points.slice(0, half + 1), tol), ...simplify(points.slice(half), tol).slice(1)];
+  }
   const keep = new Uint8Array(points.length);
   keep[0] = keep[points.length - 1] = 1;
   const stack = [[0, points.length - 1]];
@@ -392,11 +429,31 @@ function renderFunction(obj, axes) {
   const { segments, evaluations } = sampleFunction(fn, frame, [lo, hi]);
   const stroke = styled(p.style, COLOR_NAMES.blue, 3);
   const prims = segments.map((s) => ({ k: "path", pts: s.map(pt), ...stroke }));
-  const label = p.labelMode === "auto" ? autoLabel(fn.source) : p.label ?? (p.labelMode === "custom" ? "" : autoLabel(fn.source));
+  return labelled(obj, frame, segments, evaluations, stroke, prims, () => autoLabel(fn.source));
+}
+
+// A curve's primitives with its label at the end of the last stretch.
+function labelled(obj, frame, segments, evaluations, stroke, prims, auto) {
+  const p = obj.props;
+  const label = p.labelMode === "auto" ? auto() : p.label ?? (p.labelMode === "custom" ? "" : auto());
   const last = segments.at(-1)?.at(-1);
   if (last && label) prims.push({ k: "text", x: r5(Math.min(last[0], frame.region.x2 - 0.01)), y: r5(Math.max(frame.region.y + 0.02, last[1] - 0.025)),
     text: label.slice(0, 80), size: 14, anchor: "end", baseline: "auto", fill: stroke.stroke, weight: 700 });
   return { primitives: prims, info: { segments: segments.length, points: segments.reduce((n, s) => n + s.length, 0), evaluations } };
+}
+
+// Parametric and implicit curves.
+function renderCurve(obj, axes) {
+  const p = obj.props, frame = frameOf(axes);
+  const compiled = compilePlot(obj.type, p);
+  const implicit = obj.type === "implicit-plot";
+  const traced = implicit ? traceImplicit(compiled, frame) : sampleParametric(compiled.x, compiled.y, frame, p.tRange);
+  const segments = traced.segments.map((s) => simplify(s));
+  const stroke = styled(p.style, COLOR_NAMES.blue, 3);
+  const prims = segments.map((s) => ({ k: "path", pts: s.map(pt), ...stroke }));
+  const result = labelled(obj, frame, segments, traced.evaluations, stroke, prims,
+    () => autoLabel(implicit ? compiled.source : "(" + compiled.x.source + ", " + compiled.y.source + ")", ""));
+  return segments.length ? result : { ...result, info: { ...result.info, note: "no part of the curve is inside the axes' ranges" } };
 }
 
 function renderShape(obj, axes, aspect) {
@@ -435,15 +492,16 @@ function renderShape(obj, axes, aspect) {
 // for frames. Returns { primitives, info } and never throws for a broken
 // reference: a plot whose axes were deleted renders nothing and says why.
 export function renderObject(obj, { lookup, aspect = 0.625 }) {
-  const needsFrame = obj.type === "function-plot" || (obj.type === "shape" && obj.props.space === "frame");
+  const needsFrame = PLOT_TYPES.includes(obj.type) || (obj.type === "shape" && obj.props.space === "frame");
   const axes = needsFrame ? lookup(obj.props.frame) : null;
   if (needsFrame && axes?.type !== "axes-2d") return { primitives: [], info: { note: "frame " + obj.props.frame + " is not an axes-2d object on this canvas" } };
   try {
     if (obj.type === "info-card") return { primitives: [], info: {} };
     if (obj.type === "axes-2d") return { primitives: obj.props.quad ? projected(renderAxes(flatAxes(obj), aspect, -1), obj) : renderAxes(obj, aspect), info: {} };
-    if (obj.type === "function-plot") {
-      if (!axes.props.quad) return renderFunction(obj, axes);
-      const flat = renderFunction(obj, flatAxes(axes));
+    if (PLOT_TYPES.includes(obj.type)) {
+      const render = obj.type === "function-plot" ? renderFunction : renderCurve;
+      if (!axes.props.quad) return render(obj, axes);
+      const flat = render(obj, flatAxes(axes));
       return { ...flat, primitives: projected(flat.primitives, axes) };
     }
     if (obj.type === "image") return { primitives: [{ k: "image", ...obj.props.region, href: obj.props.png }], info: {} };
