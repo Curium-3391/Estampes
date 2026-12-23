@@ -14,7 +14,7 @@ export async function collectModels({ store, surface }) {
 }
 
 const clean = (m) => (m && typeof m === "object" && typeof m.id === "string" && typeof m.module === "string" && typeof m.model === "string" && Number.isInteger(m.dataVersion) && m.value !== undefined)
-  ? { id: m.id, module: m.module, model: m.model, dataVersion: m.dataVersion, value: m.value } : null;
+  ? { id: m.id, module: m.module, model: m.model, dataVersion: m.dataVersion, value: m.value, ...(m.partial === true ? { partial: true } : {}) } : null;
 
 // registry: the module registry (installed modules and their v2 model types).
 export async function installModels({ store, registry, items }) {
@@ -30,7 +30,7 @@ export async function installModels({ store, registry, items }) {
     if (!type) { skip(m.module + " is not installed here, or does not declare " + m.model); continue; }
     if (![type.dataVersion, ...(type.readsVersions ?? [])].includes(m.dataVersion)) { skip(m.module + " here does not read data version " + m.dataVersion); continue; }
     try {
-      const r = await store.restore({ module: m.module, type, id: m.id, value: m.value });
+      const r = await store.restore({ module: m.module, type, id: m.id, value: m.value, partial: m.partial });
       if (r.status === "exists") { out.existing += 1; if (!r.same) out.notes.push("Model instance " + m.id + " already exists here with a different value; it was kept as it is."); } else out.restored += 1;
     } catch (e) { skip(String(e.message ?? e).slice(0, 120)); }
   }

@@ -27,6 +27,8 @@ The schema uses the same bounded subset as an input schema. `maxBytes` (default 
 
 A capability that lists `writes: ["adder"]` returns `models`: one new instance, `[{ ref: "$m1", model: "adder", value }]`, or updates, `[{ id, model, expectedRevision, value }]` (at most 8, all or none, each against the revision you read). A result is models **or** scene operations, never both. The one exception is `broadcast`, which may come with models (below). Read your own instances with `ctx.models.list(model)` and `ctx.models.read(model, id)`. A retry with the same `commandId` is answered, not repeated; a stale `expectedRevision` is a `conflict` and nothing is written.
 
+A background (`async`) capability writes the same way when its job ends. A built-in one may also keep a partial result of a cancelled or timed-out job: see [Background jobs](../MODULES.md#background-jobs).
+
 ## 3. Show it: a view
 
 ```json
