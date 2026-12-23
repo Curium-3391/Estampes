@@ -216,6 +216,28 @@ test("the user draws, moves, resizes, turns and copies figures on the canvas", {
     await idle();
     await ui.frame.locator("#shape-delete").click();
     await until((l) => l.length === 3);
+    // A resize under a finger ends the drag without saving it.
+    await ui.page.waitForTimeout(600);
+    await ui.frame.locator("#surface").scrollIntoViewIfNeeded();
+    const before = await objects(), from = await at(0.7, 0.3);
+    const circle = await at(0.8, 0.5);
+    await ui.page.mouse.move(circle.x, circle.y); await ui.page.mouse.down();
+    await ui.page.mouse.move(from.x, from.y, { steps: 3 });
+    await ui.page.setViewportSize({ width: 900, height: 800 });
+    await ui.page.waitForTimeout(400);
+    await ui.page.mouse.up();
+    await ui.page.waitForTimeout(600);
+    assert.deepEqual((await objects()).map((o) => o.revision), before.map((o) => o.revision));
+    // Another canvas in the same card starts with nothing selected.
+    await ui.frame.locator('[data-mode="select"]').click();
+    const edge = await at(0.8, 0.5);
+    await ui.page.mouse.click(edge.x, edge.y);
+    await ui.frame.locator("#shape-copy").waitFor();
+    const other = await s.call("present_visual", { blank: { kind: "image", width: 1000, height: 500 }, shapes: [{ kind: "point", x: 0.5, y: 0.5 }, { kind: "point", x: 0.6, y: 0.5 }] });
+    await ui.page.evaluate((params) => document.getElementById("w").contentWindow.postMessage({ jsonrpc: "2.0", method: "ui/notifications/tool-result", params }, "*"),
+      { structuredContent: other.structuredContent, _meta: other._meta, content: other.content });
+    await ui.frame.locator('#unified-layers g[data-object="o2"]').waitFor({ state: "attached" });
+    await ui.frame.locator("#shape-copy").waitFor({ state: "hidden" });
     // The assistant is told, and cannot redraw what the user drew.
     const next = await s.call("present_visual", { imageId, shapes: [{ id: "o2", color: "red" }] });
     assert.equal(next.isError, true);
