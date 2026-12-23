@@ -60,6 +60,12 @@ Run the tiers locally with `node scripts/run-ci-tests.mjs fast` or `node scripts
 
 A passing automated test is not a result from a real ChatGPT host. See [Compatibility](COMPATIBILITY.md).
 
+## The online demo
+
+`npm run demo:build` writes a static site to `dist/demo/`; serve it with any static server (`python3 -m http.server -d dist/demo`). It holds the real canvas widget, the `src/` modules the demo imports and a small backend in the page (`demo/backend.js`) for the tools the canvas calls. The assistant's replies are a fixed script (`demo/script.js`) and the picture is drawn by `demo/scene.js`. `.github/workflows/pages.yml` publishes it from `main`; the repository's Pages source must be set to GitHub Actions.
+
+A widget change that calls a new tool needs a handler in `demo/backend.js`, and a module the demo imports must not need Node beyond what `scripts/build-demo.mjs` replaces (the build fails if it does). `tests/demo-e2e.test.js` checks both.
+
 ## Tour of the code
 
 | Where | What lives there |

@@ -6,6 +6,8 @@ Put a photo on the canvas and point at it together. Draw, plot and measure on th
 
 [![M8ven Score](https://m8ven.ai/badge/mcp/curium-3391-estampes-gzwn2t?v=555a26cb79941f5f59b88979b3085efa)](https://m8ven.ai/mcp/curium-3391-estampes-gzwn2t?s=readme)
 
+**[Try it in your browser](https://curium-3391.github.io/Estampes/)** (a scripted demo, nothing to install)
+
 [繁體中文說明](docs/zh-TW/README.md) · [Quick start](docs/QUICKSTART.md) · [Deployment](docs/DEPLOYMENT.md) · [Changelog](CHANGELOG.md)
 
 ## Why
