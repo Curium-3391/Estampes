@@ -31,7 +31,7 @@ before(async () => {
   h = await createModuleHost({ storageDir: dir, coreVersion: "0.18.0", canvases: { ensure: ensureImage, create: createBlankCanvas, save: async () => {} } });
   for (const id of [CAS, GRAPH]) { const plan = await h.lifecycle.prepare("enable", id); await h.lifecycle.commit(plan.planId, { consent: plan.consent }); }
 });
-after(async () => { proc?.kill("SIGKILL"); if (dir) await rm(dir, { recursive: true, force: true }); });
+after(async () => { proc?.kill("SIGKILL"); if (dir) await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); });
 
 const edge = (from, fromPort, to, port) => ({ from: { node: from, port: fromPort }, to: { node: to, port } });
 const flowOf = (body) => ({ schema: FLOW_SCHEMA, nodes: [
