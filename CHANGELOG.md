@@ -4,6 +4,8 @@ The version in `package.json` is the single source of truth. Earlier milestone d
 
 ## Unreleased
 
+- Image upload and connection errors: a 5xx or timeout now restarts the upload twice by itself (the server names an image by its content, so sending it again cannot make a second canvas), then shows one sentence with a retry button and the original text under "Details". Adding a layer is not repeated. Tested with the scripted host in Chromium; not run on a real host.
+
 - `process_image` has `fill_holes` and `mask_combine` (and, or, xor, subtract against a second mask made from the same crop) for black and white images (#117). Segmentation primitives are now compared with SciPy and scikit-image in the tests.
 - Registration (#68): automatic alignment is now tested against OpenCV SIFT on a public photo pair of a circuit board (CC BY 4.0, `tests/fixtures/pcb/`). No behaviour change.
 - Background jobs (#119): new tool `cancel_module_job` stops a running job so that nothing it answers is applied, and asking again for a job that is still running returns it instead of starting a second one.
