@@ -1,0 +1,31 @@
+# many-documents ...
+# many-documents: PASS
+{
+  "generatedAt": "2026-12-23T16:27:04.602Z",
+  "node": "v22.24.0",
+  "profile": "linux-process-crash-test",
+  "platform": "linux 7.2.12-orbstack-00394-gbecdd6130068",
+  "rootFilesystem": "overlay",
+  "scenarios": {
+    "many-documents": {
+      "documents": 40,
+      "listedAfterRestart": 40,
+      "coldOpenMs": 1135,
+      "diskMb": 1.38,
+      "latencyMs": {
+        "p50": 476.8,
+        "p95": 636
+      },
+      "rssMb": 129.06,
+      "pass": true,
+      "seconds": 18.5
+    }
+  },
+  "notQualifiable": [
+    "host power-loss / fsync ordering on real ext4 or XFS (issue #91)",
+    "physical-disk ENOSPC (tmpfs is used)",
+    "near-64 MiB cold open (issue #89)",
+    "native-profile mount trust (needs a local ext4/XFS host mount)"
+  ],
+  "allPassed": true
+}

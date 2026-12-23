@@ -1,0 +1,27 @@
+# export-roundtrip ...
+# export-roundtrip: PASS
+{
+  "generatedAt": "2026-12-23T16:27:03.250Z",
+  "node": "v22.24.0",
+  "profile": "linux-process-crash-test",
+  "platform": "linux 7.2.12-orbstack-00394-gbecdd6130068",
+  "rootFilesystem": "overlay",
+  "scenarios": {
+    "export-roundtrip": {
+      "exportBytes": 9249,
+      "exportHashMatchesId": true,
+      "imported": true,
+      "error": null,
+      "workspacesAfterImport": 1,
+      "pass": true,
+      "seconds": 1
+    }
+  },
+  "notQualifiable": [
+    "host power-loss / fsync ordering on real ext4 or XFS (issue #91)",
+    "physical-disk ENOSPC (tmpfs is used)",
+    "near-64 MiB cold open (issue #89)",
+    "native-profile mount trust (needs a local ext4/XFS host mount)"
+  ],
+  "allPassed": true
+}

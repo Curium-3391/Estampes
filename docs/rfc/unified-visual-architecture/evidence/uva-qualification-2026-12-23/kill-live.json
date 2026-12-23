@@ -1,0 +1,305 @@
+{
+ "totalAckedSaves": 1274,
+ "rows": [
+  {
+   "round": 1,
+   "saves": 26,
+   "pendingFilesAtKill": 1,
+   "restartMs": 1181,
+   "lost": [],
+   "state": "ready",
+   "problem": null,
+   "failedWrites": 0
+  },
+  {
+   "round": 2,
+   "saves": 116,
+   "pendingFilesAtKill": 1,
+   "restartMs": 1170,
+   "lost": [],
+   "state": "ready",
+   "problem": null,
+   "failedWrites": 0
+  },
+  {
+   "round": 3,
+   "saves": 35,
+   "pendingFilesAtKill": 1,
+   "restartMs": 1709,
+   "lost": [],
+   "state": "ready",
+   "problem": null,
+   "failedWrites": 0
+  },
+  {
+   "round": 4,
+   "saves": 93,
+   "pendingFilesAtKill": 1,
+   "restartMs": 1195,
+   "lost": [],
+   "state": "ready",
+   "problem": null,
+   "failedWrites": 0
+  },
+  {
+   "round": 5,
+   "saves": 51,
+   "pendingFilesAtKill": 1,
+   "restartMs": 1667,
+   "lost": [],
+   "state": "ready",
+   "problem": null,
+   "failedWrites": 0
+  },
+  {
+   "round": 6,
+   "saves": 58,
+   "pendingFilesAtKill": 1,
+   "restartMs": 1707,
+   "lost": [],
+   "state": "ready",
+   "problem": null,
+   "failedWrites": 0
+  },
+  {
+   "round": 7,
+   "saves": 83,
+   "pendingFilesAtKill": 1,
+   "restartMs": 1692,
+   "lost": [],
+   "state": "ready",
+   "problem": null,
+   "failedWrites": 0
+  },
+  {
+   "round": 8,
+   "saves": 30,
+   "pendingFilesAtKill": 1,
+   "restartMs": 1661,
+   "lost": [],
+   "state": "ready",
+   "problem": null,
+   "failedWrites": 0
+  },
+  {
+   "round": 9,
+   "saves": 39,
+   "pendingFilesAtKill": 1,
+   "restartMs": 2193,
+   "lost": [],
+   "state": "ready",
+   "problem": null,
+   "failedWrites": 0
+  },
+  {
+   "round": 10,
+   "saves": 11,
+   "pendingFilesAtKill": 1,
+   "restartMs": 2200,
+   "lost": [],
+   "state": "ready",
+   "problem": null,
+   "failedWrites": 0
+  },
+  {
+   "round": 11,
+   "saves": 30,
+   "pendingFilesAtKill": 1,
+   "restartMs": 2208,
+   "lost": [],
+   "state": "ready",
+   "problem": null,
+   "failedWrites": 0
+  },
+  {
+   "round": 12,
+   "saves": 81,
+   "pendingFilesAtKill": 1,
+   "restartMs": 2224,
+   "lost": [],
+   "state": "ready",
+   "problem": null,
+   "failedWrites": 0
+  },
+  {
+   "round": 13,
+   "saves": 71,
+   "pendingFilesAtKill": 1,
+   "restartMs": 2216,
+   "lost": [],
+   "state": "ready",
+   "problem": null,
+   "failedWrites": 0
+  },
+  {
+   "round": 14,
+   "saves": 14,
+   "pendingFilesAtKill": 1,
+   "restartMs": 2215,
+   "lost": [],
+   "state": "ready",
+   "problem": null,
+   "failedWrites": 0
+  },
+  {
+   "round": 15,
+   "saves": 15,
+   "pendingFilesAtKill": 1,
+   "restartMs": 2766,
+   "lost": [],
+   "state": "ready",
+   "problem": null,
+   "failedWrites": 0
+  },
+  {
+   "round": 16,
+   "saves": 61,
+   "pendingFilesAtKill": 1,
+   "restartMs": 3247,
+   "lost": [],
+   "state": "ready",
+   "problem": null,
+   "failedWrites": 0
+  },
+  {
+   "round": 17,
+   "saves": 11,
+   "pendingFilesAtKill": 1,
+   "restartMs": 2736,
+   "lost": [],
+   "state": "ready",
+   "problem": null,
+   "failedWrites": 0
+  },
+  {
+   "round": 18,
+   "saves": 71,
+   "pendingFilesAtKill": 1,
+   "restartMs": 3280,
+   "lost": [],
+   "state": "ready",
+   "problem": null,
+   "failedWrites": 0
+  },
+  {
+   "round": 19,
+   "saves": 61,
+   "pendingFilesAtKill": 1,
+   "restartMs": 2838,
+   "lost": [],
+   "state": "ready",
+   "problem": null,
+   "failedWrites": 0
+  },
+  {
+   "round": 20,
+   "saves": 23,
+   "pendingFilesAtKill": 1,
+   "restartMs": 5171,
+   "lost": [],
+   "state": "ready",
+   "problem": null,
+   "failedWrites": 0
+  },
+  {
+   "round": 21,
+   "saves": 37,
+   "pendingFilesAtKill": 1,
+   "restartMs": 3318,
+   "lost": [],
+   "state": "ready",
+   "problem": null,
+   "failedWrites": 0
+  },
+  {
+   "round": 22,
+   "saves": 14,
+   "pendingFilesAtKill": 1,
+   "restartMs": 3356,
+   "lost": [],
+   "state": "ready",
+   "problem": null,
+   "failedWrites": 0
+  },
+  {
+   "round": 23,
+   "saves": 36,
+   "pendingFilesAtKill": 1,
+   "restartMs": 3504,
+   "lost": [],
+   "state": "ready",
+   "problem": null,
+   "failedWrites": 0
+  },
+  {
+   "round": 24,
+   "saves": 31,
+   "pendingFilesAtKill": 1,
+   "restartMs": 3824,
+   "lost": [],
+   "state": "ready",
+   "problem": null,
+   "failedWrites": 0
+  },
+  {
+   "round": 25,
+   "saves": 43,
+   "pendingFilesAtKill": 1,
+   "restartMs": 3982,
+   "lost": [],
+   "state": "ready",
+   "problem": null,
+   "failedWrites": 0
+  },
+  {
+   "round": 26,
+   "saves": 16,
+   "pendingFilesAtKill": 1,
+   "restartMs": 4333,
+   "lost": [],
+   "state": "ready",
+   "problem": null,
+   "failedWrites": 0
+  },
+  {
+   "round": 27,
+   "saves": 19,
+   "pendingFilesAtKill": 1,
+   "restartMs": 5522,
+   "lost": [],
+   "state": "ready",
+   "problem": null,
+   "failedWrites": 0
+  },
+  {
+   "round": 28,
+   "saves": 29,
+   "pendingFilesAtKill": 1,
+   "restartMs": 3794,
+   "lost": [],
+   "state": "ready",
+   "problem": null,
+   "failedWrites": 0
+  },
+  {
+   "round": 29,
+   "saves": 10,
+   "pendingFilesAtKill": 1,
+   "restartMs": 3776,
+   "lost": [],
+   "state": "ready",
+   "problem": null,
+   "failedWrites": 0
+  },
+  {
+   "round": 30,
+   "saves": 58,
+   "pendingFilesAtKill": 1,
+   "restartMs": 3771,
+   "lost": [],
+   "state": "ready",
+   "problem": null,
+   "failedWrites": 0
+  }
+ ]
+}

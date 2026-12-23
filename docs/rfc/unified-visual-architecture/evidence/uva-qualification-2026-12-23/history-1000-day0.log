@@ -1,0 +1,58 @@
+# history ...
+# commit 50: window p50 501.7 ms p95 567.5 ms, disk 1.23 MB, files 931, rss 156.2 MB, dir /uva-beta/uva-qual-YsyHdK
+# commit 100: window p50 571.3 ms p95 762.7 ms, disk 2.16 MB, files 1323, rss 156.04 MB, dir /uva-beta/uva-qual-YsyHdK
+# commit 150: window p50 641.9 ms p95 2624 ms, disk 3.54 MB, files 2001, rss 155.93 MB, dir /uva-beta/uva-qual-YsyHdK
+# commit 200: window p50 796.4 ms p95 1518.7 ms, disk 4.41 MB, files 2415, rss 155.34 MB, dir /uva-beta/uva-qual-YsyHdK
+# commit 250: window p50 863.1 ms p95 3373.2 ms, disk 6.05 MB, files 3129, rss 130.89 MB, dir /uva-beta/uva-qual-YsyHdK
+# commit 300: window p50 841.8 ms p95 3463.7 ms, disk 6.93 MB, files 3519, rss 125.74 MB, dir /uva-beta/uva-qual-YsyHdK
+# commit 350: window p50 877.4 ms p95 3678.7 ms, disk 8.62 MB, files 4218, rss 126.5 MB, dir /uva-beta/uva-qual-YsyHdK
+# commit 400: window p50 885.9 ms p95 3882.1 ms, disk 9.48 MB, files 4601, rss 126.63 MB, dir /uva-beta/uva-qual-YsyHdK
+# commit 450: window p50 910.6 ms p95 3872.9 ms, disk 10.29 MB, files 4985, rss 125.93 MB, dir /uva-beta/uva-qual-YsyHdK
+# commit 500: window p50 926.7 ms p95 4260.7 ms, disk 12.12 MB, files 5670, rss 125.78 MB, dir /uva-beta/uva-qual-YsyHdK
+# commit 550: window p50 832.4 ms p95 1536.3 ms, disk 12.87 MB, files 6034, rss 126.45 MB, dir /uva-beta/uva-qual-YsyHdK
+# commit 600: window p50 809.3 ms p95 4074.6 ms, disk 14.76 MB, files 6722, rss 126.88 MB, dir /uva-beta/uva-qual-YsyHdK
+# commit 650: window p50 819.4 ms p95 4090.2 ms, disk 15.59 MB, files 7077, rss 126.21 MB, dir /uva-beta/uva-qual-YsyHdK
+# commit 700: window p50 868 ms p95 4106.2 ms, disk 17.49 MB, files 7774, rss 126.95 MB, dir /uva-beta/uva-qual-YsyHdK
+# commit 750: window p50 907.4 ms p95 4489.6 ms, disk 18.29 MB, files 8123, rss 126.33 MB, dir /uva-beta/uva-qual-YsyHdK
+# commit 800: window p50 950.4 ms p95 4776.9 ms, disk 20.38 MB, files 8765, rss 127.39 MB, dir /uva-beta/uva-qual-YsyHdK
+# commit 850: window p50 938.7 ms p95 4779.1 ms, disk 21.07 MB, files 9178, rss 127 MB, dir /uva-beta/uva-qual-YsyHdK
+# commit 900: window p50 885.3 ms p95 1767.9 ms, disk 21.79 MB, files 9532, rss 126.34 MB, dir /uva-beta/uva-qual-YsyHdK
+# commit 950: window p50 900 ms p95 4692.8 ms, disk 23.86 MB, files 10214, rss 126.45 MB, dir /uva-beta/uva-qual-YsyHdK
+# commit 1000: window p50 903.6 ms p95 1739 ms, disk 24.57 MB, files 10575, rss 126.38 MB, dir /uva-beta/uva-qual-YsyHdK
+# history: PASS
+qualify-exit 0
+== usage
+{
+  "logicalBytes": 25916637,
+  "allocatedBytes": 58077184,
+  "files": 10606,
+  "pins": {
+    "sessions": 0,
+    "physicalBytes": 0,
+    "epoch": 0,
+    "active": 0
+  }
+}
+exit 0
+== verify
+{
+  "verified": true,
+  "files": 7040
+}
+exit 0
+== checkpoint
+{
+  "ack": null,
+  "replayed": false,
+  "result": {
+    "name": "qualify",
+    "removed": false
+  },
+  "envelope": {
+    "generation": 1121,
+    "rootHash": "600bc14bff80697df29d7af35c5c3c3aaaab4096c65e12dea8a0f2c5d2f06a5c",
+    "commitId": "tx:1587905f-1a90-4572-94ec-f210a846e910",
+    "checksum": "9e881122a554d2fbf7f0862826f6ee56daa0f7417dce8313be063b3d74cdccf2"
+  }
+}
+exit 0
