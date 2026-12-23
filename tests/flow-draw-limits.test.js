@@ -27,7 +27,7 @@ before(async () => {
   h = await createModuleHost({ storageDir: dir, coreVersion: "0.18.0", builtins: [module], canvases: { ensure: ensureImage, create: createBlankCanvas, save: async () => {} } });
   const plan = await h.lifecycle.prepare("enable", MARKS); await h.lifecycle.commit(plan.planId, { consent: plan.consent });
 });
-after(async () => { if (dir) await rm(dir, { recursive: true, force: true }); });
+after(async () => { if (dir) await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); });
 
 const run = (count, state = emptyState(), framed) => runFlow({ flow: { schema: FLOW_SCHEMA, nodes: [{ id: "d", module: MARKS, capability: "dots", params: { count, ...(framed ? { framed } : {}) } }], edges: [] }, router: h.router, registry: h.registry, state });
 

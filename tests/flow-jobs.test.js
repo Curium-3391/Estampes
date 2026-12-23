@@ -40,7 +40,7 @@ before(async () => {
   store = createFlowStore({ records: { read: async (_k, id) => records.get(id) ?? null, list: async () => [...records.keys()], writeMany: async (all) => { for (const w of all) records.set(w.id, structuredClone(w.value)); } } });
   service = createFlowService({ store, router: h.router, registry: h.registry });
 });
-after(async () => { if (dir) await rm(dir, { recursive: true, force: true }); });
+after(async () => { if (dir) await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); });
 
 const flowOf = (n, capability = "work") => ({ schema: FLOW_SCHEMA, nodes: [{ id: "w", module: SLOW, capability, params: { n } }, { id: "next", module: SLOW, capability: "add_one" }], edges: [{ from: { node: "w", port: "m" }, to: { node: "next", port: "n" } }] });
 const settled = async () => { for (let i = 0; i < 100 && (await h.router.jobs.list()).some((j) => j.status === "running"); i++) await new Promise((r) => setTimeout(r, 10)); };

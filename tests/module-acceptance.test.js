@@ -50,7 +50,7 @@ async function publishAndInstall(example, id, { extraFiles = [], secret, transpo
   }
   assert.equal(h.registry.record(id).state, "enabled");
   // The audit log appends in the background: let it finish before its folder is removed (ENOTEMPTY otherwise).
-  return { h, cleanup: async () => { await h.audit.flush(); await rm(storage, { recursive: true, force: true }); await rm(work, { recursive: true, force: true }); } };
+  return { h, cleanup: async () => { await h.audit.flush(); await rm(storage, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); await rm(work, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); } };
 }
 
 test("acceptance 1, declarative: numbered markers", { timeout: 60000 }, async () => {
