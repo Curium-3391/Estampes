@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createServer } from "node:net";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -57,13 +57,39 @@ test("the annotation table is internally consistent", () => {
 
 test("tools that write, delete or fetch keep the hints their handlers need", () => {
   // Guards the decisions most likely to be flipped to read-only by mistake.
-  for (const name of ["validate_visual_annotations", "load_image", "render_pdf_page", "edit_visual_canvas"]) {
+  for (const name of ["present_visual", "prepare_module_change", "validate_visual_annotations", "load_image", "render_pdf_page", "edit_visual_canvas"]) {
     assert.equal(TOOL_ANNOTATIONS[name].readOnlyHint, false, name + " saves state");
   }
-  for (const name of ["edit_visual_canvas", "undo_workspace_change", "update_derived", "store_commit_plan", "execute_module"]) {
+  for (const name of ["present_visual", "edit_flow", "surface_cas", "edit_visual_canvas", "undo_workspace_change", "update_derived", "store_commit_plan", "execute_module"]) {
     assert.equal(TOOL_ANNOTATIONS[name].destructiveHint, true, name + " can remove or overwrite data");
   }
   for (const name of ["present_visual", "load_image", "render_pdf_page", "create_workspace", "import_workspace_bundle", "execute_module"]) {
     assert.equal(TOOL_ANNOTATIONS[name].openWorldHint, true, name + " can reach outside the server");
+  }
+});
+
+// Directory scanners read the source, not the running server: each registration spells out all four hints.
+test("every registration in the source writes the four hints as literals equal to the table", () => {
+  const root = new URL("../", import.meta.url);
+  const files = ["server.js", ...readdirSync(new URL("src/", root), { recursive: true }).filter((f) => f.endsWith(".js")).map((f) => "src/" + f)];
+  const seen = [];
+  for (const file of files) {
+    const source = readFileSync(new URL(file, root), "utf8");
+    for (const m of source.matchAll(/(?:registerAppTool\(\s*server,\s*|server\.registerTool\(\s*)(["'])(\w+)\1,\s*\{\s*(annotations: \{[^}]*\})?/g)) {
+      const name = m[2];
+      seen.push(name);
+      assert.ok(m[3], file + ": " + name + " needs a literal `annotations` as the first key of its config");
+      const literal = Object.fromEntries([...m[3].matchAll(/(\w+Hint): (true|false)\b/g)].map((h) => [h[1], h[2] === "true"]));
+      assert.deepEqual(literal, annotationsFor(name), file + ": " + name + " differs from src/tool-annotations.js");
+    }
+  }
+  assert.deepEqual(seen.sort(), Object.keys(TOOL_ANNOTATIONS).sort(), "the source registrations and the table list the same tools");
+
+  // The host probe is its own server with no row in the table; a source scanner still reads it.
+  const probe = readFileSync(new URL("scripts/host-probe/probe-server.mjs", root), "utf8");
+  const registrations = [...probe.matchAll(/registerAppTool\(server, "(\w+)", \{\s*(annotations: \{[^}]*\})?/g)];
+  assert.ok(registrations.length > 0);
+  for (const [, name, literal] of registrations) {
+    for (const h of HINTS) assert.match(literal ?? "", new RegExp(h + ": (true|false)\\b"), "host probe: " + name + " is missing " + h);
   }
 });

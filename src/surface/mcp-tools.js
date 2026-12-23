@@ -56,10 +56,10 @@ export function registerSurfaceTools(server, deps) {
   };
 
   registerAppTool(server, "surface_get_state", {
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     title: "Read the surface",
     description: "Panels, layouts and open calculator notebooks of the Visual Surface, for the Estampes widget.",
     inputSchema: z.object({ ...Where }),
-    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     _meta: { ui: { visibility: ["app"] } },
   }, async (args) => {
     try {
@@ -70,13 +70,13 @@ export function registerSurfaceTools(server, deps) {
   });
 
   registerAppTool(server, "surface_apply", {
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     title: "Arrange the surface",
     description: "Open or close panels and move, resize, dock or reorder them (user action from the widget). Layouts are kept per device profile.",
     inputSchema: z.object({
       ...Where, expectedRevision: z.number().int().min(1).optional(), idempotencyKey: z.string().min(1).max(64).optional(),
       ops: z.array(z.record(z.string(), z.unknown())).min(1).max(20),
     }),
-    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     _meta: { ui: { visibility: ["app"] } },
   }, async ({ imageId, workspaceId, expectedRevision, idempotencyKey, ops }) => {
     try {
@@ -87,6 +87,7 @@ export function registerSurfaceTools(server, deps) {
   });
 
   registerAppTool(server, "surface_cas", {
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
     title: "Run a calculator action",
     description: "Run one calculator (org.estampes.cas) capability for a panel: calculate, define, get_notebook, recompute or plot_result. Goes through the module router, so the module must be enabled and granted.",
     inputSchema: z.object({
@@ -94,7 +95,6 @@ export function registerSurfaceTools(server, deps) {
       params: z.record(z.string(), z.unknown()).refine((o) => JSON.stringify(o).length <= 20000, "params too large"),
       expectedSceneRevision: z.number().int().min(0).optional(),
     }),
-    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     _meta: { ui: { visibility: ["app"] } },
   }, async ({ imageId, capability, params, expectedSceneRevision }) => {
     try {
@@ -127,10 +127,10 @@ export function registerSurfaceTools(server, deps) {
   // Stops a running calculation the panel started (its `job` id). Nothing is
   // written: a cancelled calculation leaves no cell and no error behind.
   registerAppTool(server, "surface_cas_cancel", {
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     title: "Stop a calculation",
     description: "Cancel the calculator job with this id, if it is still running.",
     inputSchema: z.object({ job: z.string().regex(/^[0-9a-f]{8,32}$/) }),
-    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     _meta: { ui: { visibility: ["app"] } },
   }, async ({ job }) => {
     try {
@@ -151,10 +151,10 @@ export function registerSurfaceTools(server, deps) {
   };
 
   server.registerTool("get_surface_state", {
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     title: "Read the Visual Surface state",
     description: "What the user has open on the Estampes Visual Surface: panels (canvas/Graph, scientific calculator), which are open, and every calculator cell with its exact result, status (exact, approximate, complex, conditional, partial, undefined), freshness (fresh/stale/error) and the Graph objects drawn from it. Read this instead of asking the user what they typed into the calculator. Results here were computed by SymPy; do not restate them differently.",
     inputSchema: z.object({ ...Where, cells: z.number().int().min(1).max(100).default(30) }),
-    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
   }, async (args) => {
     try {
       if (args.imageId) await ensureImage(args.imageId);
@@ -174,6 +174,7 @@ export function registerSurfaceTools(server, deps) {
   // without any picture. `notebook` attaches a calculation the model already
   // made (execute_module org.estampes.cas) to the new calculator panel.
   registerAppTool(server, "manage_surface_panels", {
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     title: "Open or close a panel on the user's surface",
     description: "Open or close a panel (for example the scientific calculator) on the user's Visual Surface and show it. Use it when the user asks to open the calculator, or to show the calculator beside a canvas: pass the imageId of the canvas they are looking at (omit it to start a blank canvas). " +
       "After running org.estampes.cas through execute_module, pass that result's notebookId as `notebook` so the user sees the same cells. Opening never enables a module: if it is disabled the user enables it in the Store first. Panels: get_surface_state lists what is available; module or panel may be left out when only one panel fits, and a call that cannot tell lists the choices. For a module's view the result names the stored instance it shows.",
@@ -184,7 +185,6 @@ export function registerSurfaceTools(server, deps) {
       panelId: z.string().max(40).optional().describe("close: instance id such as p:calculator1"),
       notebook: z.string().regex(/^nb:[0-9a-f]{12}$/).optional().describe("open calculator: show this existing notebook instead of a new one"),
     }),
-    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     _meta: { ui: { resourceUri: deps.visualUri } },
   }, async ({ imageId, workspaceId, action, module, panel, panelId, notebook }) => {
     try {

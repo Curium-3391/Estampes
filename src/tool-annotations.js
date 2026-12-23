@@ -1,8 +1,8 @@
 // MCP tool annotations (readOnlyHint, destructiveHint, idempotentHint, openWorldHint) for every tool.
-// One table, one reason per row, so each decision can be reviewed; makeServer() applies it and refuses
-// to register a tool that has no row; this table wins over any inline `annotations` (src/surface/mcp-tools.js is a
-// sealed UVA source file, see tests/documents-foundation.test.js, so its older inline hints are left as they are).
-// tests/tool-annotations.test.js checks the live tool list too.
+// One table, one reason per row, so each decision can be reviewed. makeServer() applies it and refuses
+// to register a tool that has no row. Every registration also writes the same four values as literals, so
+// that directory scanners which read the source see them; tests/tool-annotations.test.js keeps the two
+// equal and checks the live tool list.
 //
 // How each hint is decided (from what the handler does, never to fill a field):
 //   readOnly    false when the call changes anything a user or a module relies on: canvas marks, layers,
@@ -26,7 +26,7 @@ export const TOOL_ANNOTATIONS = {
   record_number_line_selection: R("validates a number and returns its coordinate"),
 
   // The shared canvas
-  present_visual: { ...R("kept as it was on purpose (owner decision, 2026-11-28): it does save marks, but its read-only hint is not changed for now"), openWorldHint: true }, // imageUrl / pairImageUrl fetch a URL
+  present_visual: W(true, false, true, "saves, edits and removes marks like draw_on_canvas, can start a canvas, and shows it; imageUrl / pairImageUrl fetch a URL"),
   load_visual_pixels: R("reads pixel slices"),
   upload_visual_image: W(false, false, false, "app-only; each slice is appended to an upload buffer and the last one stores the image"),
   load_visual_canvas: R("app-only; re-sends the canvas payload"),
@@ -34,7 +34,7 @@ export const TOOL_ANNOTATIONS = {
   commands_get_status: R("app-only; reads whether a command id was applied"),
   get_visual_state: R("exports the canvas as JSON"),
   load_visual_region: R("app-only; reads a pixel tile"),
-  validate_visual_annotations: W(false, true, false, "app-only; saves the user's marks by id (set, not append); same ids give the same state"),
+  validate_visual_annotations: W(true, true, false, "app-only; saves the user's marks by id, overwriting a mark with the same id; same ids give the same state"),
   review_visual_link: W(false, true, false, "app-only; sets a verdict on one link, repeating sets the same verdict"),
   review_visual_finding: W(false, true, false, "app-only; sets a verdict on one note, repeating sets the same verdict"),
   review_gesture_group: W(false, true, false, "app-only; sets a verdict on a stroke group, repeating sets the same verdict"),
@@ -56,16 +56,16 @@ export const TOOL_ANNOTATIONS = {
   register_images: R("estimates a transform, stores nothing the user relies on"),
   compare_images: R("renders a comparison"),
   assess_image: R("measures sharpness and noise"),
-  calibrate_scale: W(false, true, false, "sets the scale of one measurement space; the same input sets the same scale"),
+  calibrate_scale: W(true, true, false, "replaces the scale of one measurement space; the same input sets the same scale"),
   measure_image: R("computes a measurement, not a mark"),
-  calibrate_frame: W(false, true, false, "sets one named frame of an image; the same input sets the same frame"),
+  calibrate_frame: W(true, true, false, "replaces the named frame of an image; the same input sets the same frame"),
   map_frame_points: R("converts points, stores nothing"),
   trace_to_data: R("reads a stroke and fits it, stores nothing"),
   create_region_set: W(false, false, false, "stores a new region set unless the same commandId is repeated"),
   get_region_set: R("reads stored region sets"),
   get_region_view: R("app-only; reads region sets and draws one"),
   review_region_set: W(false, true, false, "app-only; records the person's verdict on regions; the same commandId applies once"),
-  reshape_region: W(false, true, false, "app-only; replaces one region's outline with the one the person dragged; the same commandId applies once, and edit_region_set can undo it"),
+  reshape_region: W(true, true, false, "app-only; replaces one region's outline with the one the person dragged; the same commandId applies once, and edit_region_set can undo it"),
   edit_region_set: W(true, true, false, "changes and deletes regions of a stored set; the same commandId applies once"),
   render_pdf_page: W(false, true, true, "stores the rendered page as an image (content-addressed); pdfUrl fetches a URL"),
   detect_features: R("returns detections"),
@@ -95,24 +95,24 @@ export const TOOL_ANNOTATIONS = {
   read_module_data: R("reads a module's stored model instances; shows no card"),
   get_module_job: R("reads a job's status"),
   cancel_module_job: W(false, true, false, "stops a running background job so that its result is not applied; repeating changes nothing"),
-  prepare_module_change: R("records a plan for the user to approve; changes no module state"),
+  prepare_module_change: W(false, true, false, "records a pending plan and an activity entry for the user to approve; changes no module state, and the same request reuses the plan"),
   get_derived_bindings: R("lists derived objects"),
   update_derived: W(true, false, false, "refresh, overwrite or detach derived objects; an object the person edited is never overwritten without a preview token"),
   get_flow: R("reads flows"),
-  edit_flow: W(false, false, true, "creates, edits, undoes, runs, archives flows; run executes module capabilities that may use the network; commandId makes a retry safe"),
+  edit_flow: W(true, false, true, "creates, edits (nodes can be removed), undoes, runs and archives flows; a run replaces what a step drew and may use the network; commandId makes a retry safe"),
   store_get_catalog: R("app-only; Store catalog"),
   store_get_detail: R("app-only; module details"),
-  store_get_plan: R("app-only; records a plan for the user to confirm"),
+  store_get_plan: W(false, true, false, "app-only; records a pending plan and an activity entry for the user to confirm; the same request reuses the plan"),
   store_commit_plan: W(true, true, false, "app-only; applies a confirmed plan (enable, disable, install, update, remove); a plan applied twice reports repeated"),
   store_get_activity: R("app-only; reads recent activity"),
 
   // Surface and calculator
   surface_get_state: R("app-only; reads panels and notebooks"),
-  surface_apply: W(false, true, false, "app-only; opens, closes, moves panels to a set layout"),
-  surface_cas: W(false, false, false, "app-only; runs a calculator capability that adds or recomputes notebook cells; runs in a separate sandbox without network"),
+  surface_apply: W(false, false, false, "app-only; opens, closes and moves panels; open-panel without idempotencyKey can open another instance each time"),
+  surface_cas: W(true, false, false, "app-only; adds, redefines or recomputes notebook cells and refreshes linked plots; runs in a separate sandbox without network"),
   surface_cas_cancel: W(false, true, false, "app-only; cancels one job, repeating changes nothing"),
   get_surface_state: R("reads panels and calculator cells"),
-  manage_surface_panels: W(false, true, false, "opens or closes a panel and shows it"),
+  manage_surface_panels: W(false, false, false, "opens or closes a panel and shows it; opening without imageId or workspaceId makes a new blank canvas each time"),
   uva_store: R("read-only view of the store"),
 };
 

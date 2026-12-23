@@ -902,6 +902,7 @@ function makeServer() {
     server,
     "show_number_line",
     {
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       title: "Show interactive number line",
       description:
         "Display an interactive number line from -4 to 4 in the chat, with a mark at the specified integer.",
@@ -935,6 +936,7 @@ function makeServer() {
     server,
     "record_number_line_selection",
     {
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       title: "Validate number-line selection",
       description:
         "Validate a number picked by the user in the Estampes number-line UI, and return its normalized coordinate.",
@@ -1229,6 +1231,7 @@ function makeServer() {
     server,
     "present_visual",
     {
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
       title: "Present a shared visual canvas",
       description:
         "CANONICAL shared visual canvas the user sees in chat. Users will not name tools: when they ask to show, point out, circle, box, trace or draw on a photo, call this yourself. " +
@@ -1284,6 +1287,7 @@ function makeServer() {
   // modules): an open card picks the change up by polling, and one present_visual at the end shows a drawing made this way.
   const DRAW_FIELDS = ["imageId", "blank", "annotations", "shapes", "removeShapes", "findings", "remove", "reset", "layer", "coordinateFrame", "verify", "scratch", "dryRun"];
   server.registerTool("draw_on_canvas", {
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
     title: "Draw on a canvas without opening a card",
     description: "Add, change or remove marks and drawn `shapes` on a canvas exactly like present_visual (same types, ids, layers and checks), but open NO card in the chat. " +
       "Use it for every step of a drawing and for every fix after looking at a result: split a large drawing into several calls (at most " + MAX_MODEL_MARKS + " marks each), then show it once with present_visual({imageId}). " +
@@ -1303,6 +1307,7 @@ function makeServer() {
     server,
     "load_visual_pixels",
     {
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       title: "Load canvas pixels",
       description: "Fetch the Estampes canvas photo, a processed view or the verification image in slices, for the widget.",
       inputSchema: z.object({
@@ -1354,6 +1359,7 @@ function makeServer() {
     server,
     "upload_visual_image",
     {
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
       title: "Upload an image to the canvas",
       description: "Receive an image the user picked in the Estampes canvas, in base64 slices. A PDF is accepted too (needs server storage): it is kept and its documentSha256 returned, for render_pdf_page.",
       inputSchema: z.object({
@@ -1428,6 +1434,7 @@ function makeServer() {
     server,
     "load_visual_canvas",
     {
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       title: "Load visual canvas",
       description: "Reload a photo canvas for the Estampes widget.",
       inputSchema: z.object({
@@ -1531,6 +1538,7 @@ function makeServer() {
     server,
     "documents_get_changes",
     {
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       title: "Poll canvas documents for changes",
       description: "Ask which of up to 12 canvas documents changed since the revision the widget last saw.",
       inputSchema: z.object({
@@ -1592,6 +1600,7 @@ function makeServer() {
     server,
     "commands_get_status",
     {
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       title: "Look up widget commands",
       description: "Ask whether commands the widget sent (by command id) were applied to a canvas document.",
       inputSchema: z.object({
@@ -1633,6 +1642,7 @@ function makeServer() {
   server.registerTool(
     "get_visual_state",
     {
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       title: "Read the visual canvas state",
       description: "Return everything on an Estampes canvas as one estampes.visual/2 JSON document: images, layers (order, lock, opacity), marks (geometry normalized to their own image, style, label, note/status, who made them and how), links between a paired left and right image, the confidence, evidence and verification state of every note and link, the claims the user rejected, and optionally the recent change history. Read-only. Use it to recall what is on a canvas without redrawing it, or to hand the canvas to another tool.",
       inputSchema: z.object({
@@ -1701,6 +1711,7 @@ function makeServer() {
   server.registerTool(
     "create_workspace",
     {
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
       title: "Create a workspace with several images",
       description: "Create an Estampes WORKSPACE: any number of images (up to " + MAX_ITEMS + ") in one canvas, each keeping its own marks, layers and coordinates. Use it when the user wants three or more images together, or wants to combine canvases. Images can be new files, URLs, or images already in Estampes (`canvases`: their existing marks come along and stay editable; edits show in both places). `from` adds every image of existing workspaces or canvases (imageId, or imageId+pairImageId for a paired view). Never combine images by stitching them into one picture: that loses the marks. Show the result with present_visual {workspaceId}.",
       inputSchema: z.object({
@@ -1725,6 +1736,7 @@ function makeServer() {
   server.registerTool(
     "edit_workspace",
     {
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
       title: "Add, remove or arrange workspace images",
       description: "Change which images an Estampes workspace shows and where. `add` images (files, URLs or existing canvases, with their marks); `remove` item ids to DETACH them from this workspace only (the image and its marks are kept, also in other workspaces and in its own canvas); `arrange` moves, resizes, rotates (0/90/180/270) or renames items, which never changes the marks' own coordinates; `order` sets the item order; `autoLayout` re-flows them. Pass `expectedRevision` (from the last result) so a change made meanwhile is not overwritten. Returns an undoToken.",
       inputSchema: z.object({
@@ -1792,6 +1804,7 @@ function makeServer() {
   server.registerTool(
     "merge_workspaces",
     {
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
       title: "Merge canvases or workspaces",
       description: "Bring the images of one canvas or workspace, WITH their marks, layers and links, into another, so they are edited together (for example the user's paired view B into canvas A = one workspace with three images). Nothing is flattened and nothing is deleted: by default the source stays as it is and the marks are LINKED (the same marks, edits show in both places); mode copy makes independent copies; removeFromSource moves. Call it first WITHOUT commit to get a PREVIEW (counts of images, marks, layers, links and what is shared), then with commit:true and the previewId. Merging the same thing twice adds nothing. Returns an undoToken.",
       inputSchema: z.object({
@@ -1809,6 +1822,7 @@ function makeServer() {
   server.registerTool(
     "split_workspace",
     {
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
       title: "Split images out into a new workspace",
       description: "Put some images of a workspace or canvas, WITH their marks, into a NEW workspace. By default the source keeps them and the marks are linked (shared); mode copy makes independent copies; removeFromSource takes them out of the source workspace (a move). Preview first (no commit), then commit:true with the previewId. Returns an undoToken.",
       inputSchema: z.object({
@@ -1826,6 +1840,7 @@ function makeServer() {
   server.registerTool(
     "undo_workspace_change",
     {
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
       title: "Undo a workspace change",
       description: "Undo one create/edit/merge/split/move by the undoToken it returned. Every workspace it touched goes back to how it was; a workspace it created is removed (its images and marks are kept). Refused if one of them changed again since: undo the later change first. Marks drawn with present_visual are not affected.",
       inputSchema: z.object({ workspaceId: z.string().regex(/^ws:[0-9a-f]{16}$/), undoToken: z.string().regex(/^u-[0-9a-f]{12}$/) }),
@@ -1844,6 +1859,7 @@ function makeServer() {
   server.registerTool(
     "export_workspace_bundle",
     {
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
       title: "Export a workspace as a .estampes bundle",
       description: "Make a portable .estampes file of a workspace (or a canvas / paired view, which becomes a workspace first): every image, and every canvas's marks, layers, claims and links as editable DATA (nothing is flattened). The user can open it on another Estampes server with import_workspace_bundle. Returns a download link and the manifest. It contains no access key, link or chat content. Set fileNames:false to leave original file names out.",
       inputSchema: z.object({ workspace: WorkspaceRef, fileNames: z.boolean().default(true) }),
@@ -1874,6 +1890,7 @@ function makeServer() {
   server.registerTool(
     "import_workspace_bundle",
     {
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
       title: "Import a .estampes bundle",
       description: "Open a .estampes bundle (attached file or public https URL) as a new workspace. Hashes, format, paths and every mark are checked first; nothing is overwritten: a canvas that already has different marks gets an independent copy (collision copy) or, if identical, is reused (collision reuse). Importing the same bundle again returns the same workspace. Returns the workspace, what each canvas became, warnings, and a read-back verification against the bundle's own totals. Show it with present_visual {workspaceId}.",
       inputSchema: z.object({
@@ -1909,6 +1926,7 @@ function makeServer() {
   server.registerTool(
     "get_workspace_state",
     {
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       title: "Read a workspace",
       description: "Return an Estampes workspace as one " + WORKSPACE_PROTOCOL + " JSON document: its items (which image, which canvas, placement), the images, every canvas's layers and marks (geometry normalized to its own image, author, note, claim state, where a copy came from), links between items, rejected claims, the recent undo tokens and a CHECK of the totals. A single canvas (imageId) or a paired view (imageId+pairImageId) is returned in the same shape. Read-only.",
       inputSchema: z.object({ workspace: WorkspaceRef, history: z.number().int().min(0).max(200).default(0) }),
@@ -1932,6 +1950,7 @@ function makeServer() {
     server,
     "load_visual_region",
     {
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       title: "Load photo detail",
       description: "Return a higher-resolution tile of a photo region for the Estampes widget.",
       inputSchema: z.object({
@@ -1966,6 +1985,7 @@ function makeServer() {
     server,
     "validate_visual_annotations",
     {
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
       title:"Validate user visual annotations",
       description:"Validate the user's 2D normalized image annotations.",
       inputSchema:z.object({
@@ -2076,6 +2096,7 @@ function makeServer() {
     server,
     "review_visual_link",
     {
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       title: "Review a link between paired images",
       description: "Record the user's verdict on a link in an Estampes paired view.",
       inputSchema: z.object({
@@ -2122,6 +2143,7 @@ function makeServer() {
     server,
     "review_visual_finding",
     {
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       title: "Review a note on a mark",
       description: "Record the user's verdict on the assistant's note about one mark in an Estampes canvas.",
       inputSchema: z.object({
@@ -2160,6 +2182,7 @@ function makeServer() {
     server,
     "review_gesture_group",
     {
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       title: "Review a gesture group",
       description: "Record the user's verdict on whether some of their strokes in an Estampes canvas form one gesture.",
       inputSchema: z.object({
@@ -2211,6 +2234,7 @@ function makeServer() {
     server,
     "edit_visual_canvas",
     {
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
       title: "Edit the visual canvas",
       description: "Apply the user's own layer and mark edits from the Estampes canvas.",
       inputSchema: z.object({
@@ -2387,6 +2411,7 @@ function makeServer() {
   server.registerTool(
     "inspect_visual",
     {
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       title:"Inspect actual source pixels and annotated region",
       description:
         "Retrieve PIXEL IMAGES for a user-marked location on an Estampes demo SVG. Call this when asked what a marked object is, rather than inferring objects from coordinates or scene names. Pass imageId='demo:'+scene, revision='svg-v1', and focus={type:'point'|'rect'|'arrow',x,y[,x2,y2]} copied from the user's Estampes annotation; for arrows the crop centres on the head x2/y2; when the user's arrow shows a direction rather than a target, pass a rect covering the whole arrow instead. Returns original PNG, full PNG with focus overlay, and locally cropped magnified PNG. These are image content blocks plus geometry metadata; if your host does not expose image pixels to vision, explicitly state that and do not guess the object's identity. This M0.4.3 tool supports ONLY bundled SVG demo images, not arbitrary user uploads or web image search.",
@@ -2460,6 +2485,7 @@ function makeServer() {
     server,
     "present_visual_evidence",
     {
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       title:"Show Estampes visual evidence",
       description:
         "LEGACY standalone PNG evidence viewer, retained for older conversations and explicit requests for the separate 3-PNG view. Do NOT call after present_visual in the same visual task: present_visual now already includes annotation, original image and zoom in one shared canvas. For general new visual exchanges prefer inspect_visual (model pixels) followed by present_visual (one UI). This tool performs no object recognition.",
@@ -2526,6 +2552,7 @@ function makeServer() {
   server.registerTool(
     "load_image",
     {
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
       title: "Load a real image for Estampes",
       description:
         "Load a photo, scan or picture so Estampes can preprocess it (enhance, zoom, grid). To simply SHOW the user a photo with marks, call present_visual with the image directly instead; it loads it too. Pass `image` for a file the user attached or photographed in this conversation (hosts that pass attachments to tools), OR `imageUrl` for a public https image you found. If neither is possible (the host does not pass attachments), call present_visual with upload: true so the user picks or photographs the image in the canvas. Returns an imageId plus a preview image. Use the imageId with process_image (enhance, threshold, edges, zoom into a region) and overlay_grid (labelled grid for precise locating). Estampes never identifies content; you do, from the returned pixels.",
@@ -2590,6 +2617,7 @@ function makeServer() {
   const DerivedViewSchema = z.record(z.string(), z.unknown());
 
   server.registerTool("add_image_layer",{
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     title:"Add an independent image/canvas layer",
     description:"Promote the base image into an editable layer, optionally copy another canvas and its public objects/marks as independent layers. PNG transparency is preserved. Source is never modified. sourceSet can identify a workspace copy. region positions the copied content in destination normalized coordinates.",
     inputSchema:z.object({imageId:ImageIdSchema,sourceImageId:ImageIdSchema.optional(),sourceSet:z.string().regex(/^c[0-9a-f]{12}$/).optional(),region:RegionSchema.optional()}),
@@ -2604,6 +2632,7 @@ function makeServer() {
   });
 
   server.registerTool("render_canvas", {
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     title: "Read visible canvas pixels",
     description: "Render the base image, public scene objects and saved marks, including Graph and handwriting. Use for whiteboards and mixed scenes; process_image reads only source pixels. Pass the submission's canvasReads request (expectedRevision and hiddenLayers) to preserve its state and visibility; STALE_CANVAS means that old state is unavailable. Mark labels default to none; formula and axis text stay visible. Returns a pixel-to-canvas mapping. Does not run modules. Scratch objects are left out unless includeScratch is true (your own working notes, for checking them before publishing with manage_scratch_objects); this never changes the canvas or its revision. Shared layer visibility is respected; hiddenLayers can additionally hide layers for this render. Workspace copies require setId from canvasReads.",
     inputSchema: z.object({ imageId: CanvasIdSchema, setId: z.string().regex(/^c[0-9a-f]{12}$/).optional(),
@@ -2624,6 +2653,7 @@ function makeServer() {
   server.registerTool(
     "process_image",
     {
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       title: "Preprocess an image region",
       description:
         "Read only the source image, excluding scene objects and all annotations. For handwriting or Graph on the canvas use render_canvas. Return a processed view of a loaded image to help you read or locate details. Optionally crop to `region`, then apply `ops` in order, e.g. [{op:'clahe'},{op:'sharpen'}] for blurry scans or dark boards, [{op:'grayscale'},{op:'threshold',method:'adaptive'}] for handwriting and book pages, [{op:'edges'}] for thin lines and outlines. " +
@@ -2666,6 +2696,7 @@ function makeServer() {
   server.registerTool(
     "get_derived_view",
     {
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       title: "Re-render a processed view",
       description: "Render a processed view again from its derivedViewId (its recipe is kept with the image, also across restarts with storage), optionally at another delivered size or codec. Use it to look at an earlier result again or to get a lossless copy, instead of rebuilding the recipe. `includeImage:false` returns only the record (recipe, coordinate mapping, caveats).",
       inputSchema: z.object({
@@ -2698,6 +2729,7 @@ function makeServer() {
   server.registerTool(
     "inspect_image",
     {
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       title: "Describe an image source",
       description: "Report what Estampes knows about a loaded image without returning pixels: source file format, size before and after EXIF orientation, colour space, bit depth, alpha, ICC profile, density, the SHA-256 source asset id, the working copy's size, the coordinate spaces and the matrices between them, and the processed views made so far. Use it to decide whether native-resolution processing can show more than the working copy.",
       inputSchema: z.object({ imageId: ImageIdSchema }),
@@ -2732,6 +2764,7 @@ function makeServer() {
   server.registerTool(
     "register_images",
     {
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       title: "Align one image to another",
       description:
         "Estimate how image B maps onto image A (a transform in normalized coordinates, both directions) and report how good it is. `method: auto` matches corner features (needs texture shared by both photos: the same board, page or scene); `method: landmarks` fits a transform from 2-4+ point pairs you or the user identified (`landmarks: [{a:{x,y}, b:{x,y}}]`, normalized to each image); use it when auto fails or the two images are different kinds (a schematic and a photo are NOT alignable by pixels). `mirror: true` aligns a flipped copy of B (front vs back of a board). Result: status ok/failed with reasons, inliers, inlier ratio, median and P95 error in pixels, error at held-out points, conditioning, coverage and residuals per area of A; the returned `registrationId` feeds compare_images. `status: ok` means a transform was fitted and passed its checks; `alignmentConfidence` (high, medium, low, unverified) with `confidenceReasons` says how far to trust it across the whole image: four landmarks always fit a homography exactly (unverified), and points clustered in one area leave the rest extrapolated. A homography is exact only for flat subjects. Optional `mapPoints` maps points of A onto B (or B onto A with `direction: 'b-to-a'`). The alignment is a measurement aid; it creates no marks and does not say what anything is.",
@@ -2771,6 +2804,7 @@ function makeServer() {
   server.registerTool(
     "compare_images",
     {
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       title: "Compare two aligned images",
       description: "Show image B warped onto image A using a registration: `overlay` (50% blend), `difference` (absolute grey difference), `checkerboard` (alternating tiles to check edges line up) or `matches`. Also returns overlap, mean difference, PSNR and SSIM over the area both images cover; lighting changes lower them without any misalignment, so read differences as 'look here', not as proof. Areas of A with no pixels from B are dimmed.",
       inputSchema: z.object({
@@ -2798,6 +2832,7 @@ function makeServer() {
   server.registerTool(
     "assess_image",
     {
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       title: "Measure image quality",
       description: "Measure what limits reading an image or a region before choosing filters: sharpness (Laplacian variance), noise sigma, contrast and dynamic range, clipped highlights and crushed shadows per channel, colour cast, a luminance histogram and the dominant line tilt, with plain advice. Values depend on the analysis resolution (stated), so compare only crops measured at the same scale. `clippingMap: true` also returns an image with clipped highlights red and crushed shadows blue.",
       inputSchema: z.object({
@@ -2837,6 +2872,7 @@ function makeServer() {
   server.registerTool(
     "calibrate_scale",
     {
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
       title: "Set a real-world scale",
       description: "Tell Estampes that the distance between two points is a known length (a ruler, a connector pitch, a printed dimension), so measure_image can report real units. The scale belongs to one measurement space: the source image, or one processed view (pass its derivedViewId). Stored with the image. Only valid for a flat surface at the same distance as the reference.",
       inputSchema: z.object({
@@ -2862,6 +2898,7 @@ function makeServer() {
   server.registerTool(
     "measure_image",
     {
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       title: "Measure distance, path, area or angle",
       description: "Measure between points you read off an image or processed view: `distance` (2 points), `path` (polyline length), `area` (polygon) or `angle` (3 points: end, vertex, end). Without a calibrate_scale in the same space the answer is in pixels; real units are never guessed. Every value has an uncertainty from point precision (about one working pixel) and the scale. The result is a measurement, not a mark: draw it with present_visual if the user should see it.",
       inputSchema: z.object({
@@ -2895,6 +2932,7 @@ function makeServer() {
   server.registerTool(
     "calibrate_frame",
     {
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
       title: "Calibrate a data frame on an image",
       description: "Tie a picture to the coordinates of what it shows (an oscilloscope screen, a chart, a printed grid, a flat board): give 4 or more matched points, each with its place in the image and its value in data units, and Estampes fits a perspective (homography) map both ways. `affine` (3+ points) is only for a straight-on view. Use grid corners spread over the whole area; 5 or more points also give an independent leave-one-out error. With 12 or more (up to 24, spread over the whole area, the middle included) a curved screen or lens distortion (a CRT, a wide-angle photo) is detected and corrected; 20 or more also allow a thin-plate spline for uneven bending, so give 24 when you can. Stored with the image under `frame` (same name replaces it). Then use map_frame_points. If the photo is only attached in the chat and you have no imageId for it, call present_visual with upload:true and ask the person to pick it there, or load_image with a URL.",
       inputSchema: z.object({
@@ -2929,6 +2967,7 @@ function makeServer() {
   server.registerTool(
     "map_frame_points",
     {
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       title: "Map points between image and data",
       description: "Convert points through a calibrate_frame calibration, image-to-data or data-to-image. Image points are 0..1 of the image (marks' coordinates); results in the image are the same. A point outside the calibration points is flagged insideCalibrated:false (extrapolated), and one that cannot be mapped is reported, never clamped. Nothing is drawn.",
       inputSchema: z.object({
@@ -2965,6 +3004,7 @@ function makeServer() {
   server.registerTool(
     "create_region_set",
     {
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
       title: "Save regions of an image as a set",
       description: "Save closed regions (grains, cells, particles, pads, areas) of an image as a region set: a stored object of its own with stable region ids, not marks on the canvas, so it can hold many regions. Give `regions` (outlines you traced), or `detect` to run the `regions` engine of detect_features and save all it finds (up to 1000) without passing outlines through the conversation; try the parameters with detect_features first. Every region starts unverified; only a person can confirm one. No marks are drawn: for the person to review the set, call present_visual with the imageId and tell them to open the \"Region sets\" section under the image, where they tap a region to confirm, reject or reshape it. Read it back with get_region_set, change it with edit_region_set. Coordinates are 0..1 of the image (or of derivedViewId, mapped back).",
       inputSchema: z.object({
@@ -3029,6 +3069,7 @@ function makeServer() {
   server.registerTool(
     "get_region_set",
     {
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       title: "Read region sets",
       description: "With regionSetId: one region set's summary (count, classes, verification, summed region area as a fraction of the image, where overlaps count once per region) and a page of its regions. `picture: true` also returns the image with every region outlined and numbered (the number of r12 is 12), so a person can say which one they mean; no marks are drawn. To let the person confirm, reject or reshape regions, open the canvas with present_visual (imageId): the set is under \"Region sets\" below the image. With imageId instead: the sets saved for that image. Areas are fractions of the image, not real units.",
       inputSchema: z.object({
@@ -3074,6 +3115,7 @@ function makeServer() {
   server.registerTool(
     "edit_region_set",
     {
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
       title: "Change a region set",
       description: "Change a saved region set: add, update (outline, holes, class; class null clears it), delete, merge (give the merged outline yourself) or split (give the parts). The operations apply together or not at all, and need the set's current revision from get_region_set. Merged and split regions get new ids that name their parents; a changed region is unverified again. `undo` (alone) takes back the latest change not yet undone. No marks are drawn.",
       inputSchema: z.object({
@@ -3119,6 +3161,7 @@ function makeServer() {
     server,
     "get_region_view",
     {
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       title: "Show region sets to the person",
       description: "The region sets of an image and one of them drawn on it, for the widget.",
       inputSchema: z.object({
@@ -3158,6 +3201,7 @@ function makeServer() {
     server,
     "review_region_set",
     {
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       title: "Confirm or reject regions",
       description: "Record the person's verdict on regions of a set, from the widget.",
       inputSchema: z.object({
@@ -3178,6 +3222,7 @@ function makeServer() {
     server,
     "reshape_region",
     {
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
       title: "Move a region's outline",
       description: "Save the outline the person dragged in the widget. The region becomes unverified, like any changed region.",
       inputSchema: z.object({
@@ -3198,6 +3243,7 @@ function makeServer() {
   server.registerTool(
     "trace_to_data",
     {
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       title: "Read a traced line as data",
       description: "Turn a traced polyline (a mark's id, or points) into data: its vertices are mapped through a calibrate_frame calibration, and `fit` can add a least-squares line, polynomial or sine with its residuals. Without a `frame` the numbers are image-relative (0..1, y up), not measurements. The stroke is not changed and nothing is drawn: to show the result, run org.estampes.graph plot_points (points) or plot_function / update_plot (fit.expression) on axes calibrated to the same frame. A hand-traced line is no more precise than the tracing.",
       inputSchema: z.object({
@@ -3247,6 +3293,7 @@ function makeServer() {
   server.registerTool(
     "render_pdf_page",
     {
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
       title: "Render a PDF page as an image",
       description:
         "Render one PHYSICAL page of a PDF at a chosen DPI so it can be shown, processed and annotated like any image (the result is an imageId; use it with process_image, present_visual, ...). Pass the PDF as `pdf` (file from the conversation) or `pdfUrl`, or `documentSha256` of one given earlier (kept when the server has storage). `pageIndex` is 0-based physical position (the fifth page is 4); printed page numbers can differ, so the result lists `pageLabel` when the PDF defines it. Omit pageIndex to get only the page count and labels. `text: true` also returns the embedded text layer with boxes (normalized to the page image) so you can read text without OCR; scanned pages have none. The image covers the page's visible box with rotation applied, so normalized coordinates are the same at every DPI. Needs the optional PDF support to be installed on the server.",
@@ -3298,6 +3345,7 @@ function makeServer() {
   server.registerTool(
     "detect_features",
     {
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       title: "Detect structure with an analysis engine",
       description:
         "Run an analysis engine on an image or region and get structured detections in normalized image coordinates: `components` (connected dark/light regions as boxes), `regions` (closed regions such as grains, cells, particles or pads, with touching blobs split by shape; outline, area, perimeter, equivalent diameter, axes, circularity per region), `blobs` (point-like sources: stars, solder joints, particles, with centroid, flux and FWHM), `lines` (straight segments), `circles` (rings, holes, dials), `ocr` (words with boxes; optional install). Each detection has geometry, attributes and, where meaningful, a confidence, plus a ready `mark` you can pass to present_visual once you have checked it against the image. Detections are candidates: they say where pixels have a shape, not what the thing is (two lines are not a verified wire; recognised text is not a verified part number; a region count is not a verified count of objects). Nothing is drawn on the canvas. Call with `engine` omitted to list engines and whether each is available. Results state the analysis resolution; use sampling native for small features. " +
@@ -3336,6 +3384,7 @@ function makeServer() {
   server.registerTool(
     "overlay_grid",
     {
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       title: "Overlay a labelled grid",
       description:
         "Draw a labelled grid (rows A,B,C..., columns 1,2,3...) over a loaded image or a region of it, so you can name where something is ('it is in C7') instead of guessing decimals. structuredContent.cellCenters gives each cell's centre in source coordinates; use those values as present_visual x/y. For finer positioning call again with region set to the chosen cell or neighbourhood; the grid lines carry source-pixel rulers (xLines/yLines), so coordinates read between two labelled lines are exact enough to mark with. Works on any kind of image.",
