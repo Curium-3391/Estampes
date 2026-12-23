@@ -10,6 +10,10 @@
 
 **[直接在瀏覽器試用](https://curium-3391.github.io/Estampes/)**（腳本示範，不用安裝）
 
+![AI 框錯晶片，使用者把框拖到對的那顆，AI 讀出修改。](../images/demo.gif)
+
+<sub>實際的 Estampes 畫布，跑在模擬的對話主機上；對話是示意腳本。照片：<a href="https://zenodo.org/records/3886553">PCB DSLR Dataset</a>，CC BY 4.0，已裁切。</sub>
+
 ## 為什麼需要它
 
 「接頭旁邊那一顆」這種話很難講清楚。於是你截圖、另外開軟體畫圈、重新上傳，結果還是被問「哪一個？」。用 Estampes，你和 AI 看的是同一張畫布：它標出位置，你把標記拖到正確的地方，它看得到你改了什麼。

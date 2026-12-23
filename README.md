@@ -10,6 +10,10 @@ Put a photo on the canvas and point at it together. Draw, plot and measure on th
 
 [繁體中文說明](docs/zh-TW/README.md) · [Quick start](docs/QUICKSTART.md) · [Deployment](docs/DEPLOYMENT.md) · [Changelog](CHANGELOG.md)
 
+![The AI boxes the wrong chip, the user drags the box to the right one, and the AI reads the correction.](docs/images/demo.gif)
+
+<sub>Real Estampes canvas in a simulated chat host; the chat lines are scripted. Photo: <a href="https://zenodo.org/records/3886553">PCB DSLR Dataset</a>, CC BY 4.0, cropped.</sub>
+
 ## Why
 
 Words are a poor way to say "that one, next to the connector". So people screenshot, circle things in another editor, upload again and still get asked "which one?". With Estampes you and the AI look at one canvas: it marks the spot, you drag the mark where it belongs, and it sees exactly what you changed.
