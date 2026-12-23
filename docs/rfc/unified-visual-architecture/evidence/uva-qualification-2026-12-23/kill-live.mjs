@@ -38,4 +38,7 @@ for (let round = 1; round <= ROUNDS; round++) {
   writeFileSync(new URL('./kill-live.json', import.meta.url), JSON.stringify({ totalAckedSaves: n, rows }, null, 1));
   if (lost.length || status.state !== 'ready') { console.log('FAIL: stopping, container and volumes kept'); process.exit(1); }
 }
-await client.close(); console.log('PASS', ROUNDS, 'kills,', n, 'saves');
+await client.close();
+// Only a passing run cleans up; a failure keeps the container and volumes to look at.
+docker('rm', '-f', NAME); docker('volume', 'rm', 'estq-data', 'estq-uva');
+console.log('PASS', ROUNDS, 'kills,', n, 'saves');

@@ -378,8 +378,10 @@ History (#88): one canvas of 120 marks, one mark changed per commit.
 
 The first two columns simulate one day per 100 commits, so old history is
 retired during the run. Every case must also reopen at the last revision and
-pass `verify` and `checkpoint`; all three did. Maintenance backlog was not
-measured as a number: the evidence that it drains is the disk size.
+pass `verify` and `checkpoint`; all three did. **Sustained maintenance drain
+remains unqualified:** the backlog was not measured, the reports end with
+`maintenance.state: "scheduled"`, and disk size alone does not show that it
+drains.
 
 Large documents (#89): one synthetic document whose size is one extension
 string, opened through the engine, not the server.
@@ -393,10 +395,12 @@ string, opened through the engine, not the server.
 The near-64 MiB open has little margin under the 30 s startup timeout. Its error
 cases (over the size limit, interrupted open) were not run.
 
-Also passed: 100 kills of a bare store process and 30 kills of a test server
-while saves were uncommitted (1274 acknowledged saves), with no acknowledged
-save lost; export and recovery; 40 documents. Not run: full filesystem, power
-loss.
+Also passed: 100 kills of a bare store process (the latest acknowledged revision
+was there after each) and 30 kills of a test server while saves were uncommitted
+(1274 acknowledged saves; after each restart every mark showed its latest
+acknowledged value or a newer one). Earlier revisions and history were not
+compared. Export and recovery, and 40 documents, also passed. Not run: full
+filesystem, power loss.
 
 ## Evidence and reporting
 

@@ -12,6 +12,11 @@ To repeat: build the image as `estampes-qualify:test` (`docker build`), run
 `npm ci` on the host, copy `run.sh` and `kill-live.mjs` into `qualify-results/`
 at the repository root and start `qualify-results/run.sh`.
 
+After review, both scripts were changed: `run.sh` now exits non-zero when any
+case fails, and a passing run removes its test container and volumes. The logs
+here are from the versions before that change. The scripts do not compare the
+results with the thresholds; do that by reading the reports.
+
 | Files | Case |
 | --- | --- |
 | `document-*.log` | One document of that many MiB: commit, cold opens, full verify |
