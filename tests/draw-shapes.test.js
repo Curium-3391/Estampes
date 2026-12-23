@@ -466,3 +466,18 @@ test("drawing and moving snap to other figures, and the canvas downloads with it
     assert.deepEqual(ui.errors, []);
   } finally { await s.close(); }
 });
+
+test("a blank Graph canvas is called a canvas, and a function graph once it has axes", { skip: noBrowser, timeout: 180000 }, async () => {
+  const s = await startStack({ cas: false });
+  try {
+    await s.enable(["org.estampes.graph"]);
+    const { imageId } = (await s.call("present_visual", { blank: {} })).structuredContent;
+    assert.match(imageId, /^gph:/);
+    const ui = await s.open({ imageId });
+    await ui.frame.locator("#caption", { hasText: /^畫布 gph:/ }).waitFor({ state: "attached" });
+    const plotted = await s.call("execute_module", { module: "org.estampes.graph", capability: "plot_function", params: { expression: "sin(x)" }, canvas: imageId });
+    assert.ok(!plotted.isError, JSON.stringify(plotted.content));
+    await ui.frame.locator("#caption", { hasText: /^函數圖 gph:/ }).waitFor({ state: "attached", timeout: 30000 });
+    assert.deepEqual(ui.errors, []);
+  } finally { await s.close(); }
+});
