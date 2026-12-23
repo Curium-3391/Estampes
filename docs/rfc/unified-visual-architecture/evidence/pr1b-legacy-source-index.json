@@ -389,7 +389,7 @@
     },
     {
       "path": "cas-service/estampes_cas/ops.py",
-      "sha256": "b9d490f35846362f2ab4d39b28dbe004319614e44299c681e8499b07eedd10c3"
+      "sha256": "ab6266424921f8fd9d37987d3637b68ceca6eed6bec4b1a37c590395dc1842e5"
     },
     {
       "path": "cas-service/estampes_cas/parser.py",
@@ -401,7 +401,7 @@
     },
     {
       "path": "cas-service/estampes_cas/serialize.py",
-      "sha256": "4d834c8c760a2e0e7c8fd5944beacca7ea3add0928cdd01ee51371aa4d421a92"
+      "sha256": "947a8a0c68537133a26870de13482915bf4b91bf6507f6dd11dfda213feb98dd"
     },
     {
       "path": "cas-service/estampes_cas/server.py",
@@ -1163,6 +1163,33 @@
         "src/scene/canvas-render.js"
       ],
       "previousSha256": "b5d39c3d0719706b1c90e0895db586b5f3ff9efdb0a191a62e4b533fe8ab9602"
+    },
+    {
+      "date": "2026-12-23",
+      "authorizedBy": "user's request to make log mean the same in the calculator and the graph, in the flow-chaining thread",
+      "reason": "The calculator's LaTeX writes the natural logarithm as \\ln, matching what it and the graph read; \\log is base 10 to both.",
+      "files": [
+        "cas-service/estampes_cas/ops.py"
+      ],
+      "previousSha256": "b9d490f35846362f2ab4d39b28dbe004319614e44299c681e8499b07eedd10c3"
+    },
+    {
+      "date": "2026-12-23",
+      "authorizedBy": "user's request to make log mean the same in the calculator and the graph, in the flow-chaining thread",
+      "reason": "The calculator's LaTeX writes the natural logarithm as \\ln, matching what it and the graph read; \\log is base 10 to both.",
+      "files": [
+        "cas-service/estampes_cas/serialize.py"
+      ],
+      "previousSha256": "4d834c8c760a2e0e7c8fd5944beacca7ea3add0928cdd01ee51371aa4d421a92"
+    },
+    {
+      "date": "2026-12-23",
+      "authorizedBy": "user 「全部繼續」, with the user's live-test report that evaluate does not substitute, in the flow-chaining thread",
+      "reason": "The calculator refuses subs on operations other than substitute instead of ignoring it.",
+      "files": [
+        "cas-service/estampes_cas/ops.py"
+      ],
+      "previousSha256": "d070de7b91d794c27c1f79b8d39a8e1ebdcf17678dedce06fdafbc703d102a13"
     }
   ]
 }
