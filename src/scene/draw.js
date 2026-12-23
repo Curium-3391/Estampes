@@ -111,3 +111,36 @@ export function drawOperations(shapes, removals, { aspect, existing, visibility 
   });
   return [...ops, ...removals.map((id) => ({ op: "object.delete", id }))];
 }
+
+// A move, resize or turn the user made on the canvas, as new shape props.
+// `center` is in canvas fractions; dx and dy too. The work is done in width
+// units (y * aspect) so that a turn does not skew the figure.
+export const TransformSchema = z.object({
+  dx: z.number().finite().min(-4).max(4).default(0), dy: z.number().finite().min(-4).max(4).default(0),
+  scale: z.number().finite().min(0.02).max(50).default(1), rotate: z.number().finite().min(-360).max(360).default(0),
+  center: z.array(N).length(2).optional(),
+}).strict();
+
+export function transformShape(props, { dx = 0, dy = 0, scale = 1, rotate = 0, center }, aspect) {
+  if (props.space === "frame") throw new Error("this figure is placed on axes and keeps its data coordinates; it can be deleted, not moved");
+  if ((scale !== 1 || rotate) && !center) throw new Error("center is required to resize or turn");
+  const [cx, cy] = center ?? [0, 0];
+  const cos = Math.cos((rotate * Math.PI) / 180), sin = Math.sin((rotate * Math.PI) / 180);
+  const map = ([x, y]) => {
+    const u = (x - cx) * scale, v = (y - cy) * aspect * scale;
+    return [cx + u * cos - v * sin + dx, cy + (u * sin + v * cos) / aspect + dy];
+  };
+  const out = { ...props };
+  if (props.points) out.points = props.points.map(map);
+  else if (props.kind === "rect" && rotate) {
+    // A turned box is no longer a rect.
+    const { x, y, x2, y2, ...rest } = props;
+    return { ...rest, x: undefined, y: undefined, x2: undefined, y2: undefined, kind: "polygon", points: [[x, y], [x2, y], [x2, y2], [x, y2]].map(map), smooth: false };
+  } else {
+    [out.x, out.y] = map([props.x, props.y]);
+    if (props.x2 !== undefined) [out.x2, out.y2] = map([props.x2, props.y2]);
+    if (props.r !== undefined) out.r = props.r * scale;
+    if (props.kind === "text" && scale !== 1) out.size = Math.min(64, Math.max(6, (props.size ?? 15) * scale));
+  }
+  return out;
+}

@@ -510,6 +510,7 @@ const EDIT_TEXT = {
   "redo-edit": (e) => "redid their change to mark " + e.id + " (" + e.steps.join("+") + ")",
   "edit-object": (e) => "edited object " + e.id + (e.props ? " to " + JSON.stringify(e.props) : ""),
   "remove-object": (e) => "deleted object " + e.id,
+  "draw-object": (e) => "drew shape " + e.id,
 };
 // Scene objects added by modules (function plots, axes, shapes).
 const objectsText = (entry) => {

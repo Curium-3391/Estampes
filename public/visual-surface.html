@@ -221,7 +221,7 @@ body.estampes-background,body.data-only{padding:4px}body.estampes-background mai
 .awaiting-upload #upload-empty{display:flex;flex-direction:column;align-items:center;gap:10px;padding:48px 16px;border:2px dashed #8aa4c8;border-radius:12px;text-align:center}
 #data-only{display:none}
 .data-only main>*:not(#data-only){display:none!important}.data-only #data-only{display:block;padding:2px 8px;font-size:.82rem;color:GrayText}
-.awaiting-upload #upload,.awaiting-upload #surface,.awaiting-upload #caption,.awaiting-upload #edit-tools,.awaiting-upload #style-tools,.awaiting-upload #zoom-tools,.awaiting-upload .view-tabs,.awaiting-upload #context-details,.awaiting-upload .actions:not(#extra-actions){display:none}
+.awaiting-upload #upload,.awaiting-upload #surface,.awaiting-upload #caption,.awaiting-upload #edit-tools,.awaiting-upload #style-tools,.awaiting-upload #draw-tools,.awaiting-upload #zoom-tools,.awaiting-upload .view-tabs,.awaiting-upload #context-details,.awaiting-upload .actions:not(#extra-actions){display:none}
 </style></head><body><div id="wb" class="solo"><div id="wb-bar"></div><p id="wb-help" hidden data-i18n="vs.wb-help.text"></p><div id="wb-area"><template id="viewer-tpl"><main id="panel-canvas">
 <header><h2>Estampes · Visual Surface</h2><small>v__ESTAMPES_VERSION__</small></header>
 <p class="help" data-i18n-html="vs.help.html"></p>
@@ -276,6 +276,17 @@ body.estampes-background,body.data-only{padding:4px}body.estampes-background mai
 </svg>
 <figure id="check-view" hidden><img id="check-img" data-i18n-alt="vs.check-img.alt"><figcaption id="check-caption"></figcaption></figure>
 <p id="caption" data-i18n="vs.caption.text"></p>
+<div class="toolbar" id="draw-tools" role="group" data-i18n-aria-label="vs.draw-tools.aria-label">
+<button data-mode="d-line" aria-pressed="false" data-i18n="vs.shape.line"></button>
+<button data-mode="d-rect" aria-pressed="false" data-i18n="vs.shape.rect"></button>
+<button data-mode="d-circle" aria-pressed="false" data-i18n="vs.shape.circle"></button>
+<button data-mode="d-ellipse" aria-pressed="false" data-i18n="vs.shape.ellipse"></button>
+<button data-mode="d-polygon" aria-pressed="false" data-i18n-title="vs.shape.polygon.title" data-i18n="vs.shape.polygon"></button>
+<button id="draw-fill" aria-pressed="false" data-i18n="vs.shape.fill"></button>
+<button id="draw-dash" aria-pressed="false" data-i18n="vs.shape.dash"></button>
+<button id="shape-copy" hidden data-i18n="vs.shape.copy"></button>
+<button id="shape-delete" hidden data-i18n="vs.objects.delete"></button>
+</div>
 <section id="text-editor" hidden data-i18n-aria-label="vs.text-editor.aria-label">
 <strong id="text-subject" data-i18n="vs.text-subject.text"></strong>
 <label data-i18n="vs.textEditor.contentLabel"><textarea id="text-content" maxlength="80" rows="3" data-i18n-aria-label="vs.text-content.aria-label"></textarea></label>
@@ -1274,7 +1285,7 @@ function renderView(){
  outlineEl.style.display=hideMarks?"none":"";
  previewEl.style.display=hideMarks?"none":"";
  hit.style.pointerEvents=hideMarks?"none":"auto";
- editTools.hidden=hideMarks;styleTools.hidden=hideMarks;
+ editTools.hidden=hideMarks;styleTools.hidden=hideMarks;drawTools.hidden=hideMarks||!imageId||!!frames;
  svg.style.cursor=hideMarks||mode==="select"?"default":"crosshair";
  const marks=markOptions();
  focusChoice.hidden=viewMode!=="zoom"||marks.length<2;
@@ -1702,7 +1713,9 @@ async function editObject(id,args){
    const r=result?.structuredContent;
    if(result?.isError||r?.kind!=="estampes.scene_objects")throw Error(r?.message||result?.content?.[0]?.text||t("vs.err.failed"));
    setObjects(r.objects);if(typeof r.baseAsObject==="boolean")baseAsObject=r.baseAsObject;canRestoreObjects=!!r.canRestoreObjects;if(Array.isArray(r.layers))setLayers(r.layers);
-   status.textContent=t("vs.objects.done",{what:args.restore?t("vs.objects.restored"):t(args.remove?"vs.objects.removed":"vs.objects.updated",{id}),notes:r.notes?.length?t("vs.paren",{text:r.notes.map(n=>n.note).join(t("vs.sep.semicolon"))}):""});
+   const shown=r.created??id;
+   status.textContent=t("vs.objects.done",{what:args.restore?t("vs.objects.restored"):t(r.created?"vs.shape.drawn":args.remove?"vs.objects.removed":"vs.objects.updated",{id:shown}),notes:r.notes?.length?t("vs.paren",{text:r.notes.map(n=>n.note).join(t("vs.sep.semicolon"))}):""});
+   return r;
  }catch(err){status.textContent=t("wb.err.notApplied",{message:errText(err)});}
  finally{editingObject=null;render();}
 }
@@ -1746,7 +1759,7 @@ function render(){
  undoBtn.disabled=!past.length&&!canServerStep("undo");redoBtn.disabled=!future.length&&!canServerStep("redo");
  exportImageBtn.hidden=!!frames||!(imageId&&exportLinks?.image);exportMarksBtn.hidden=!!frames||!(imageId&&exportLinks?.marks);
  renderLayers();renderObjectsPanel();renderRegions();renderLinks();renderFindings();renderGestures();renderEvidenceBox();
- refreshFocus();renderView();if(textSession)textButtons();
+ refreshFocus();renderView();drawShapeSelection();if(textSession)textButtons();
 }
 tabNav.addEventListener("click",e=>{const tab=e.target.closest("[data-view]");if(tab&&!tab.disabled){viewMode=tab.dataset.view;render()}});
 function renderViewTabs(){
@@ -1774,7 +1787,7 @@ function applyInput(args){
  appliedKey=key;
  if(wsArg){
    const items=cleanItems(wsArg.items),same=ws?.id===wsArg.id;
-   if(!same){photo=null;exportLinks=null;views=[];cam=null;detail=null;layers=[];hiddenLayers=new Set();links=[];selectedLink=null;selectedEvidence=null;unsentReviews=[];unsentEdits=[];selected=null;resetFindings();renderViewTabs();}
+   if(!same){photo=null;exportLinks=null;views=[];cam=null;detail=null;layers=[];hiddenLayers=new Set();links=[];selectedLink=null;selectedEvidence=null;unsentReviews=[];unsentEdits=[];selected=null;shapeSel=null;polygon=null;cancelFigure();resetFindings();renderViewTabs();}
    const old=new Map((ws?.items??[]).map(it=>[it.imageId,it.photo]));
    pair=null;ws={id:wsArg.id,name:String(wsArg.name??"").slice(0,60)||t("vs.workspace.defaultName"),...(typeof wsArg.nameKey==="string"&&String(wsArg.name??"")?{nameKey:wsArg.nameKey,nameParams:wsArg.nameParams&&typeof wsArg.nameParams==="object"?wsArg.nameParams:{}}:{}),revision:Number(wsArg.revision)||0,items:items.map(it=>({...it,photo:old.get(it.imageId)??null}))};
    imageId=items[0].imageId;layoutWorkspace(ws.items);
@@ -1782,7 +1795,7 @@ function applyInput(args){
    if(ws){ws=null;frames=null;photo=null;}
    const pid=typeof pairId==="string"&&IMAGE_ID.test(pairId)?pairId:null;
    const sameImage=args.imageId===imageId&&pid===(pair?.imageId??null);
-   if(!sameImage){photo=null;exportLinks=null;views=[];cam=null;detail=null;layers=[];hiddenLayers=new Set();links=[];selectedLink=null;selectedEvidence=null;unsentReviews=[];unsentEdits=[];selected=null;resetFindings();gestures=[];gestureDecisions=[];selectedGesture=null;groupingFrom=null;objects=[];baseAsObject=false;canRestoreObjects=false;renderViewTabs();}
+   if(!sameImage){photo=null;exportLinks=null;views=[];cam=null;detail=null;layers=[];hiddenLayers=new Set();links=[];selectedLink=null;selectedEvidence=null;unsentReviews=[];unsentEdits=[];selected=null;shapeSel=null;polygon=null;cancelFigure();resetFindings();gestures=[];gestureDecisions=[];selectedGesture=null;groupingFrom=null;objects=[];baseAsObject=false;canRestoreObjects=false;renderViewTabs();}
    imageId=args.imageId;
    const w=Number(args.width),h=Number(args.height);
    if(pid){
@@ -2047,7 +2060,7 @@ function fromPointer(event){const point=svg.createSVGPoint();point.x=event.clien
 // marks continue the numbering and get ids that cannot collide with them.
 const ID_PREFIX="user-"+Math.random().toString(36).slice(2,6)+"-";
 let penStyle={color:"blue",size:"medium",pen:"pen"};
-const styleTools=scope.querySelector("#style-tools");
+const styleTools=scope.querySelector("#style-tools");const drawTools=scope.querySelector("#draw-tools");
 styleTools.addEventListener("click",e=>{
  const b=e.target.closest("button");if(!b)return;
  for(const key of ["color","size","pen"])if(b.dataset[key]){
@@ -2067,7 +2080,7 @@ function nextLabel(){
 function quadFrom(a,b){return polylineMark([{x:a.x,y:a.y},{x:b.x,y:a.y},{x:b.x,y:b.y},{x:a.x,y:b.y}],{closed:true});}
 function draft(a,b){if(mode==="quad")return {id:"preview",...quadFrom(a,b),label:nextLabel(),...styleFields()};
  return {id:"preview",type:mode,x:a.x,y:a.y,...(mode==="point"?{}:{x2:b.x,y2:b.y}),label:nextLabel(),...styleFields()};}
-function pickMode(next){mode=next;for(const b of scope.querySelectorAll("[data-mode]"))b.setAttribute("aria-pressed",String(b.dataset.mode===mode));
+function pickMode(next){mode=next;shapeSel=null;polygon=null;previewEl.replaceChildren();for(const b of scope.querySelectorAll("[data-mode]"))b.setAttribute("aria-pressed",String(b.dataset.mode===mode));
  if(mode!=="select"&&selected){selected=null;}
  if(mode!=="text"&&mode!=="select"){textOpening++;textSession=null;textEditor.hidden=true;cancelTextDrag();}
  render();}
@@ -2120,7 +2133,7 @@ svg.addEventListener("gesturechange",e=>{e.preventDefault();if(!zoomable())retur
 const pointers=new Map();
 let pinch=null,panning=null,gestureLock=false,spaceDown=false;
 const pinchState=()=>{const [a,b]=[...pointers.values()];return {d:Math.hypot(a.x-b.x,a.y-b.y)||1,m:{clientX:(a.x+b.x)/2,clientY:(a.y+b.y)/2}};};
-function cancelStroke(){cancelTextDrag();erasing=null;start=null;stroke=[];previewEl.replaceChildren();}
+function cancelStroke(){cancelTextDrag();cancelFigure();erasing=null;start=null;stroke=[];previewEl.replaceChildren();}
 svg.addEventListener("pointerdown",e=>{
  pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
  if(!zoomable())return;
@@ -2498,7 +2511,7 @@ function textButtons(){
 }
 async function openText(side,point,id=null,focus=true){
  const opening=++textOpening,context=textContext();
- textSession=null;textEditor.hidden=true;selected=null;status.textContent=t("vs.text.reading");
+ textSession=null;textEditor.hidden=true;selected=null;shapeSel=null;drawShapeSelection();status.textContent=t("vs.text.reading");
  try{
    const target=textTarget(side);
    const r=await callText(target,{action:"read"});if(opening!==textOpening||context!==textContext())return null;
@@ -2665,6 +2678,151 @@ function eraseShape(p){
  // One server edit at a time, in the order touched.
  shapeErasing=shapeErasing.then(()=>editObject(top.id,{remove:true}));
 }
+// ---- The user's own figures ---------------------------------------------
+// Lines, boxes, circles, ellipses and polygons are scene objects: the server
+// makes, moves and copies them (edit_scene_object), so they are stored like
+// the ones the assistant draws. In select mode one is moved by dragging it,
+// resized by the square handle and turned by the round one.
+let shapeSel=null,shapeDrag=null,polygon=null,drawStart=null,cornerDown=false;
+const fillBtn=scope.querySelector("#draw-fill"),dashBtn=scope.querySelector("#draw-dash"),copyBtn=scope.querySelector("#shape-copy"),deleteBtn=scope.querySelector("#shape-delete");
+for(const b of [fillBtn,dashBtn])b.addEventListener("click",()=>b.setAttribute("aria-pressed",String(b.getAttribute("aria-pressed")!=="true")));
+const shapeLayerEl=document.createElementNS(NS,"g");shapeLayerEl.id="shape-selection";hit.before(shapeLayerEl);
+const figureLook=()=>({color:penStyle.color,width:{fine:1,thin:1.6,medium:2.5,thick:5}[penStyle.size]??2.5,
+  ...(dashBtn.getAttribute("aria-pressed")==="true"?{dash:"dashed"}:{}),...(fillBtn.getAttribute("aria-pressed")==="true"?{fill:penStyle.color}:{})});
+const unit=(a,b)=>Math.hypot(b.x-a.x,(b.y-a.y)*VH/VW);
+function figureFrom(kind,a,b){
+ if(kind==="line")return {kind,x:a.x,y:a.y,x2:b.x,y2:b.y};
+ if(kind==="rect")return {kind,x:Math.min(a.x,b.x),y:Math.min(a.y,b.y),x2:Math.max(a.x,b.x),y2:Math.max(a.y,b.y)};
+ if(kind==="circle")return {kind,x:a.x,y:a.y,r:unit(a,b)};
+ return {kind,x:(a.x+b.x)/2,y:(a.y+b.y)/2,rx:Math.abs(b.x-a.x)/2,ry:Math.abs(b.y-a.y)/2};
+}
+const outline={fill:"none",stroke:"#356BD6"};
+function previewFigure(f){
+ previewEl.replaceChildren();const a={...outline,"stroke-width":2*U()};
+ if(f.kind==="line")node("line",{x1:px(f.x),y1:py(f.y),x2:px(f.x2),y2:py(f.y2),...a},previewEl);
+ else if(f.kind==="rect")node("rect",{x:px(f.x),y:py(f.y),width:px(f.x2-f.x),height:py(f.y2-f.y),...a},previewEl);
+ else if(f.kind==="circle")node("circle",{cx:px(f.x),cy:py(f.y),r:px(f.r),...a},previewEl);
+ else if(f.kind==="ellipse")node("ellipse",{cx:px(f.x),cy:py(f.y),rx:px(f.rx),ry:py(f.ry),...a},previewEl);
+ else node("polyline",{points:f.points.map(([x,y])=>px(x)+","+py(y)).join(" "),...a},previewEl);
+}
+async function drawFigure(figure){
+ previewEl.replaceChildren();
+ await editObject(null,{create:{...figure,...figureLook()}});
+}
+function finishPolygon(){
+ const pts=polygon;polygon=null;cornerDown=false;previewEl.replaceChildren();
+ if(pts&&pts.length>=3)drawFigure({kind:"polygon",points:pts});
+}
+const drawing=()=>mode.startsWith("d-")&&ready&&imageId&&!frames&&viewMode==="annotated";
+hit.addEventListener("pointerdown",e=>{
+ if(!drawing())return;const p=fromPointer(e);if(!p)return;e.preventDefault();
+ if(mode!=="d-polygon"){drawStart=p;hit.setPointerCapture(e.pointerId);return;}
+ // Corner by corner; a press on the first corner (or a double click) closes it.
+ polygon??=[];
+ const near=q=>Math.hypot(px(p.x-q[0]),py(p.y-q[1]))<10*U();
+ if(polygon.length>=3&&(near(polygon[0])||near(polygon.at(-1))))return finishPolygon();
+ if(polygon.length&&near(polygon.at(-1)))return;
+ polygon.push([p.x,p.y]);cornerDown=true;previewFigure({kind:"polygon",points:polygon});
+ status.textContent=t("vs.shape.polygon.title");
+});
+hit.addEventListener("pointermove",e=>{
+ if(!drawing())return;const p=fromPointer(e);if(!p)return;
+ if(drawStart)previewFigure(figureFrom(mode.slice(2),drawStart,p));
+ else if(polygon)previewFigure({kind:"polygon",points:[...polygon,[p.x,p.y]]});
+});
+hit.addEventListener("pointerup",e=>{
+ cornerDown=false;
+ if(!drawStart)return;const a=drawStart,p=fromPointer(e);drawStart=null;previewEl.replaceChildren();
+ if(!p||!drawing())return;
+ if(Math.hypot(px(p.x-a.x),py(p.y-a.y))<7*U()){status.textContent=t("vs.draw.tooShort");return;}
+ drawFigure(figureFrom(mode.slice(2),a,p));
+});
+// A pinch, a resize or another canvas ends a half-made figure gesture: nothing
+// is saved. A polygon keeps its corners, less the one the pinch's finger added.
+function cancelFigure(){
+ if(cornerDown){polygon?.pop();cornerDown=false;}
+ const d=shapeDrag;shapeDrag=null;drawStart=null;
+ if(!d)return;
+ shapeLayerEl.removeAttribute("transform");for(const n of groupsOf(d.id))n.removeAttribute("transform");
+}
+hit.addEventListener("pointercancel",()=>{cancelFigure();previewEl.replaceChildren();});
+onKey("keydown",e=>{
+ if(e.target.closest?.("input,textarea,select"))return;
+ if(polygon&&e.key==="Enter"){e.preventDefault();finishPolygon();}
+ else if(polygon&&e.key==="Escape"){polygon=null;previewEl.replaceChildren();}
+ else if(shapeSel&&e.key==="Escape"){shapeSel=null;render();}
+ else if(shapeSel&&!selected&&(e.key==="Delete"||e.key==="Backspace")){e.preventDefault();deleteBtn.click();}
+});
+// The box around a figure, in viewBox units, from what is drawn.
+function shapeBox(o){
+ const xs=[],ys=[],add=(x,y)=>{xs.push(x);ys.push(y);};
+ for(const q of o.primitives){
+   if(q?.k==="path"&&Array.isArray(q.pts))for(const [x,y] of q.pts)add(px(x),py(y));
+   else if(q?.k==="circle"){const r=q.r*VW/1000;add(px(q.x)-r,py(q.y)-r);add(px(q.x)+r,py(q.y)+r);}
+   else if(q?.k==="text"){const size=(q.size??14)*VW/1000,w=String(q.text??"").length*size*.6;add(px(q.x),py(q.y)-size/2);add(px(q.x)+w,py(q.y)+size/2);}
+ }
+ return xs.length?{x:Math.min(...xs),y:Math.min(...ys),x2:Math.max(...xs),y2:Math.max(...ys)}:null;
+}
+const selectedShape=()=>shapeSel&&mode==="select"&&!frames?objects.find(o=>o.id===shapeSel&&o.type==="shape"):null;
+const gripsOf=b=>({scale:{x:b.x2+6*U(),y:b.y2+6*U()},rotate:{x:(b.x+b.x2)/2,y:b.y-22*U()}});
+function drawShapeSelection(){
+ shapeLayerEl.replaceChildren();
+ const o=selectedShape(),b=o&&viewMode==="annotated"?shapeBox(o):null;
+ copyBtn.hidden=deleteBtn.hidden=!b;
+ if(!b)return;
+ copyBtn.disabled=deleteBtn.disabled=!ready||!!o.locked||!!editingObject;
+ const u=U();
+ node("rect",{x:b.x-6*u,y:b.y-6*u,width:b.x2-b.x+12*u,height:b.y2-b.y+12*u,...outline,"stroke-width":1.5*u,"stroke-dasharray":5*u},shapeLayerEl);
+ if(o.locked)return;
+ const g=gripsOf(b);
+ node("rect",{x:g.scale.x-6*u,y:g.scale.y-6*u,width:12*u,height:12*u,fill:"#fff",stroke:"#356BD6","stroke-width":2*u,"data-grip":"scale"},shapeLayerEl);
+ node("circle",{cx:g.rotate.x,cy:g.rotate.y,r:6*u,fill:"#fff",stroke:"#356BD6","stroke-width":2*u,"data-grip":"rotate"},shapeLayerEl);
+}
+function shapeAt(p){
+ const rank=o=>layers.findIndex(l=>l.id===o.layer);
+ return [...objects].reverse().sort((a,b)=>rank(b)-rank(a)).find(o=>o.type==="shape"&&o.editable?.kind!=="text"&&!hiddenLayers.has(o.layer)&&layerOf(o.layer)?.visible!==false&&shapeHit(o,p));
+}
+const groupsOf=id=>[...scope.querySelectorAll("#unified-layers g[data-object],#scene-objects g[data-object]")].filter(n=>n.dataset.object===id);
+hit.addEventListener("pointerdown",e=>{
+ if(mode!=="select"||!ready||!imageId||frames||viewMode!=="annotated"||dragHandle||textDrag)return;
+ const p=fromPointer(e);if(!p)return;
+ let o=selectedShape(),b=o&&!o.locked?shapeBox(o):null,how=null;
+ const P={x:px(p.x),y:py(p.y)};
+ if(b)for(const [name,g] of Object.entries(gripsOf(b)))if(Math.hypot(P.x-g.x,P.y-g.y)<12*U())how=name;
+ if(!how){
+   // Whichever is drawn on top of the other: layer order, marks over figures in one layer.
+   const mark=pickMark(p),rank=id=>layers.findIndex(l=>l.id===id);
+   o=shapeAt(p);
+   if(!o||mark&&(isFresh(mark)||rank(mark.layer)>=rank(o.layer))){if(shapeSel){shapeSel=null;render();}return;}
+   shapeSel=o.id;selected=null;dragMove=null;findingPointer=null;how="move";b=shapeBox(o);
+   status.textContent=t("vs.select.selected",{name:o.label||o.id});render();
+ }else{selected=null;dragMove=null;findingPointer=null;}
+ if(o.locked||editingObject||!b)return;
+ shapeDrag={id:o.id,how,start:P,centre:{x:(b.x+b.x2)/2,y:(b.y+b.y2)/2},next:null,slop:dragSlop(e)};
+ hit.setPointerCapture(e.pointerId);
+});
+hit.addEventListener("pointermove",e=>{
+ const d=shapeDrag;if(!d)return;const p=fromPointer(e);if(!p)return;
+ const P={x:px(p.x),y:py(p.y)},c=d.centre;
+ if(!d.next&&Math.hypot(P.x-d.start.x,P.y-d.start.y)<d.slop)return;
+ let dx=0,dy=0,scale=1,rotate=0;
+ if(d.how==="move"){dx=P.x-d.start.x;dy=P.y-d.start.y;}
+ else if(d.how==="scale")scale=clamp(Math.hypot(P.x-c.x,P.y-c.y)/(Math.hypot(d.start.x-c.x,d.start.y-c.y)||1),.05,20);
+ else{rotate=(Math.atan2(P.y-c.y,P.x-c.x)-Math.atan2(d.start.y-c.y,d.start.x-c.x))*180/Math.PI;rotate=((rotate+540)%360)-180;}
+ d.next={dx:dx/VW,dy:dy/VH,scale,rotate,...(d.how==="move"?{}:{center:[c.x/VW,c.y/VH]})};
+ const moved="translate("+(c.x+dx)+" "+(c.y+dy)+") rotate("+rotate+") scale("+scale+") translate("+(-c.x)+" "+(-c.y)+")";
+ for(const n of [...groupsOf(d.id),shapeLayerEl])n.setAttribute("transform",moved);
+});
+async function endShapeDrag(){
+ const d=shapeDrag;if(!d)return;shapeDrag=null;
+ if(d.next)await editObject(d.id,{transform:d.next});
+ shapeLayerEl.removeAttribute("transform");
+ for(const n of groupsOf(d.id))n.removeAttribute("transform");
+ render();
+}
+hit.addEventListener("pointerup",endShapeDrag);
+copyBtn.addEventListener("click",async()=>{const r=await editObject(shapeSel,{duplicate:true});if(r?.created){shapeSel=r.created;render();}});
+deleteBtn.addEventListener("click",()=>{const id=shapeSel;if(!id||selectedShape()?.locked)return;shapeSel=null;editObject(id,{remove:true});});
 // A fast drag skips samples: look at every few pixels between two of them.
 function eraseSweep(a,b){
  const n=Math.max(1,Math.ceil(Math.hypot(px(b.x-a.x),py(b.y-a.y))/(6*U())));
@@ -2680,9 +2838,9 @@ hit.addEventListener("pointermove",e=>{
  for(const ev of e.getCoalescedEvents?.()??[e]){const q=fromPointer(ev);if(!q)continue;eraseSweep(erasePrev,q);erasePrev=q;}
 });
 for(const type of ["pointerup","pointercancel"])hit.addEventListener(type,()=>{erasing=null;});
-hit.addEventListener("pointerdown",e=>{if(mode==="select"||mode==="text"||mode==="erase"||!ready||userMarks.length>=MAX_MARKS)return;start=fromPointer(e);if(!start)return;stroke=[start];
+hit.addEventListener("pointerdown",e=>{if(mode==="select"||mode==="text"||mode==="erase"||mode.startsWith("d-")||!ready||userMarks.length>=MAX_MARKS)return;start=fromPointer(e);if(!start)return;stroke=[start];
  strokeStart=performance.now();batchStart??=strokeStart;strokePointer=e.pointerType;hit.setPointerCapture(e.pointerId);});
-hit.addEventListener("pointermove",e=>{if(!start||mode==="point"||mode==="select"||mode==="text"||mode==="erase")return;const p=fromPointer(e);if(!p)return;
+hit.addEventListener("pointermove",e=>{if(!start||mode==="point"||mode==="select"||mode==="text"||mode==="erase"||mode.startsWith("d-"))return;const p=fromPointer(e);if(!p)return;
  if(mode==="polyline"){
    // Pens and tablets report more samples than pointermove fires; use them all.
    for(const ev of e.getCoalescedEvents?.()??[e]){
@@ -2693,7 +2851,7 @@ hit.addEventListener("pointermove",e=>{if(!start||mode==="point"||mode==="select
    return;
  }
  renderMarks(previewEl,[{...draft(start,p),label:""}],"#579DF6","YOU");});
-hit.addEventListener("pointerup",e=>{if(!start||mode==="select"||mode==="text"||mode==="erase")return;const p=fromPointer(e);if(p){
+hit.addEventListener("pointerup",e=>{if(!start||mode==="select"||mode==="text"||mode==="erase"||mode.startsWith("d-"))return;const p=fromPointer(e);if(p){
  if(mode==="polyline")stroke.push(p);
  let mark=mode==="polyline"
    ?{...freehandMark(thin(stroke)),id:ID_PREFIX+(++seq),label:nextLabel(),...styleFields()}

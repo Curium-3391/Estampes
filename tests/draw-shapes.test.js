@@ -139,3 +139,131 @@ test("draw_on_canvas draws shapes without a card, and a drawing no card could ho
     assert.ok(JSON.stringify(card).length < 145_000);
   } finally { await s.close(); }
 });
+
+test("the user draws, moves, resizes, turns and copies figures on the canvas", { skip: noBrowser, timeout: 240000 }, async () => {
+  const s = await startStack({ cas: false });
+  try {
+    const drawn = await s.call("present_visual", { blank: { kind: "image", width: 1000, height: 500 } });
+    const imageId = drawn.structuredContent.imageId;
+    const objects = async () => (await s.call("get_visual_state", { imageId })).structuredContent.objects ?? [];
+    const ui = await s.open({ imageId });
+    await ui.page.waitForFunction(() => window.hostLog.includes("ui/notifications/initialized"));
+    const at = (x, y) => ui.frame.locator("#surface").evaluate((svg, [x, y]) => {
+      const p = svg.createSVGPoint(), vb = svg.getAttribute("viewBox").split(" ").map(Number);
+      p.x = vb[0] + x * vb[2]; p.y = vb[1] + y * vb[3]; const q = p.matrixTransform(svg.getScreenCTM()); return { x: q.x, y: q.y };
+    }, [x, y]);
+    // Screen positions are read again each time: the page may scroll as panels appear.
+    const drag = async (from, to) => {
+      await ui.frame.locator("#surface").scrollIntoViewIfNeeded();
+      const a = await at(...from), a2 = await at(...from);
+      await ui.page.mouse.move(a.x, a2.y); await ui.page.mouse.down();
+      const b = await at(...to);
+      await ui.page.mouse.move(b.x, b.y, { steps: 6 }); await ui.page.mouse.up();
+    };
+    const until = async (check) => {
+      let list;
+      for (let i = 0; i < 60; i++) { list = await objects(); if (check(list)) return list; await ui.page.waitForTimeout(150); }
+      assert.fail("not reached: " + JSON.stringify(list));
+    };
+    const close = (a, b, tolerance = 0.015) => assert.ok(Math.abs(a - b) <= tolerance, a + " is not about " + b);
+
+    await ui.frame.locator('[data-mode="d-rect"]').click();
+    await drag([0.2, 0.2], [0.4, 0.6]);
+    let list = await until((l) => l.length === 1);
+    assert.equal(list[0].props.kind, "rect");
+    assert.equal(list[0].provenance?.author, "user");
+    await ui.frame.locator("#draw-fill").click();
+    await ui.frame.locator('[data-mode="d-circle"]').click();
+    await drag([0.7, 0.5], [0.8, 0.5]);
+    list = await until((l) => l.length === 2);
+    close(list[1].props.r, 0.1);
+    assert.ok(list[1].props.fill);
+    assert.equal(list[1].layer, list[0].layer);
+    await ui.frame.locator('[data-mode="d-polygon"]').click();
+    for (const q of [[0.45, 0.7], [0.55, 0.7], [0.5, 0.9]]) { const c = await at(...q); await ui.page.mouse.click(c.x, c.y); await ui.page.waitForTimeout(50); }
+    await ui.page.keyboard.press("Enter");
+    list = await until((l) => l.length === 3);
+    assert.equal(list[2].props.points.length, 3);
+
+    // Move the box by dragging its edge, then resize it from the square handle.
+    await ui.frame.locator('[data-mode="select"]').click();
+    await drag([0.2, 0.4], [0.3, 0.4]);
+    list = await until((l) => Math.abs(l[0].props.x - 0.3) < 0.015);
+    close(list[0].props.x2, 0.5);
+    // The canvas takes the next change once it has the answer to the last one.
+    const idle = () => ui.frame.locator("#shape-copy:enabled").waitFor();
+    // The grip and the figure's centre on screen, read together once the page has
+    // stopped moving: panels above the canvas load after an edit and shift it.
+    const grip = async (name) => {
+      await idle();
+      let last = "";
+      for (let i = 0; i < 50; i++) {
+        await ui.frame.locator("#surface").scrollIntoViewIfNeeded();
+        const box = await ui.frame.locator('#shape-selection [data-grip="' + name + '"]').boundingBox();
+        const now = { g: { x: box.x + box.width / 2, y: box.y + box.height / 2 }, centre: await at(0.4, 0.4) };
+        if (JSON.stringify(now) === last) return now;
+        last = JSON.stringify(now);
+        await ui.page.waitForTimeout(250);
+      }
+      assert.fail("the page kept moving: " + last);
+    };
+    let { g, centre } = await grip("scale");
+    await ui.page.mouse.move(g.x, g.y); await ui.page.mouse.down();
+    await ui.page.mouse.move(centre.x + (g.x - centre.x) * 1.5, centre.y + (g.y - centre.y) * 1.5, { steps: 6 }); await ui.page.mouse.up();
+    list = await until((l) => l[0].props.x2 - l[0].props.x > 0.25);
+    close(list[0].props.x2 - list[0].props.x, 0.3, 0.03);
+    // Turned, a box becomes a polygon with the same corners.
+    ({ g, centre } = await grip("rotate"));
+    await ui.page.mouse.move(g.x, g.y); await ui.page.mouse.down();
+    await ui.page.mouse.move(centre.x + (centre.y - g.y), centre.y, { steps: 6 }); await ui.page.mouse.up();
+    list = await until((l) => l[0].props.kind === "polygon");
+    assert.equal(list[0].props.points.length, 4);
+
+    await idle();
+    await ui.frame.locator("#shape-copy").click();
+    list = await until((l) => l.length === 4);
+    await idle();
+    await ui.frame.locator("#shape-delete").click();
+    await until((l) => l.length === 3);
+    // A resize under a finger ends the drag without saving it.
+    await ui.page.waitForTimeout(600);
+    await ui.frame.locator("#surface").scrollIntoViewIfNeeded();
+    const before = await objects(), from = await at(0.7, 0.3);
+    const circle = await at(0.8, 0.5);
+    await ui.page.mouse.move(circle.x, circle.y); await ui.page.mouse.down();
+    await ui.page.mouse.move(from.x, from.y, { steps: 3 });
+    await ui.page.setViewportSize({ width: 900, height: 800 });
+    await ui.page.waitForTimeout(400);
+    await ui.page.mouse.up();
+    await ui.page.waitForTimeout(600);
+    assert.deepEqual((await objects()).map((o) => o.revision), before.map((o) => o.revision));
+    // A figure drawn over a box annotation is the one picked, though the press is inside the box too.
+    await s.call("draw_on_canvas", { imageId, annotations: [{ id: "frame-all", type: "rect", x: 0.02, y: 0.02, x2: 0.98, y2: 0.98 }] });
+    await s.call("draw_on_canvas", { imageId, layer: "on top", shapes: [{ kind: "rect", x: 0.05, y: 0.7, x2: 0.25, y2: 0.95, fill: "red" }] });
+    await ui.frame.locator('#unified-layers g[data-object="o5"]').waitFor({ state: "attached", timeout: 20000 });
+    await ui.frame.locator('[data-mode="select"]').click();
+    const over = await at(0.15, 0.82);
+    await ui.page.mouse.click(over.x, over.y);
+    await ui.frame.locator("#shape-copy").waitFor();
+    // Choosing a text takes the selection from the figure, so Delete cannot reach it.
+    await s.call("draw_on_canvas", { imageId, layer: "words", shapes: [{ kind: "text", x: 0.6, y: 0.15, text: "hello", size: 30 }] });
+    await ui.frame.locator('#unified-layers g[data-object="o6"]').waitFor({ state: "attached", timeout: 20000 });
+    const word = await at(0.62, 0.15);
+    await ui.page.mouse.click(word.x, word.y);
+    await ui.frame.locator("#shape-copy").waitFor({ state: "hidden" });
+    await ui.frame.locator("#text-close").click();
+    await ui.frame.locator('[data-mode="select"]').click();
+    const again = await at(0.15, 0.82);
+    await ui.page.mouse.click(again.x, again.y);
+    await ui.frame.locator("#shape-copy").waitFor();
+    // Another canvas in the same card starts with nothing selected.
+    const other = await s.call("present_visual", { blank: { kind: "image", width: 1000, height: 500 }, shapes: [{ kind: "point", x: 0.5, y: 0.5 }, { kind: "point", x: 0.6, y: 0.5 }] });
+    await ui.page.evaluate((params) => document.getElementById("w").contentWindow.postMessage({ jsonrpc: "2.0", method: "ui/notifications/tool-result", params }, "*"),
+      { structuredContent: other.structuredContent, _meta: other._meta, content: other.content });
+    await ui.frame.locator('#unified-layers g[data-object="o2"]').waitFor({ state: "attached" });
+    await ui.frame.locator("#shape-copy").waitFor({ state: "hidden" });
+    // The assistant is told, and cannot redraw what the user drew.
+    const next = await s.call("present_visual", { imageId, shapes: [{ id: "o2", color: "red" }] });
+    assert.equal(next.isError, true);
+  } finally { await s.close(); }
+});

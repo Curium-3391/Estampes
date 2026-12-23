@@ -4,6 +4,7 @@ The version in `package.json` is the single source of truth. Earlier milestone d
 
 ## Unreleased
 
+- Drawing on the canvas yourself: line, box, circle, ellipse and polygon tools (fill, dashed), and in Select mode a figure can be moved, resized, turned, copied or deleted. Figures placed on axes can only be deleted. No stored-format change. Tested with the scripted host; not run on a real host.
 - Graph: `draw_circle`, `draw_point` and `draw_line` draw one figure from single number inputs, so flow steps can draw computed geometry (on the canvas or on axes).
 - Drawing: `present_visual` and `draw_on_canvas` take `shapes` (lines, polygons, rectangles, circles, ellipses, arcs, arrows, Bézier paths, dots, lettering; colour, translucent fill, width, dash) and `removeShapes`, for figures that are not annotations and so carry no label or review. The eraser also removes them. No stored-format change. Tested with the scripted host; not run on a real host.
 - A flow connection can fill a value inside a field (`subs.0.value`) or take one item of a list result (`solutions.0`), so a computed result can be substituted into the next expression.
