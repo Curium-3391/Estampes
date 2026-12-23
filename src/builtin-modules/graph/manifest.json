@@ -5,11 +5,11 @@
   "nameI18n": {
     "zh-TW": "函數圖"
   },
-  "description": "Plot functions, parametric curves, implicit curves and data on cartesian axes. Plots stay editable: they keep their formulas and axes, so changing sin(x) to sin(2x) re-computes the curve.",
+  "description": "Plot functions, parametric and implicit curves, 3D surfaces and data. Plots stay editable: they keep their formulas, so changing sin(x) to sin(2x) re-computes the curve.",
   "descriptionI18n": {
-    "zh-TW": "在座標軸上畫函數、參數式曲線、隱函數曲線與資料點。圖形保持可編輯：保留算式與座標軸，把 sin(x) 改成 sin(2x) 會重新計算曲線。"
+    "zh-TW": "畫函數、參數式曲線、隱函數曲線、3D 曲面與資料點。圖形保持可編輯：保留算式，把 sin(x) 改成 sin(2x) 會重新計算曲線。"
   },
-  "version": "1.1.0",
+  "version": "1.2.0",
   "publisher": {
     "name": "Estampes Project",
     "url": "https://github.com/Curium-3391/Estampes"
@@ -150,7 +150,7 @@
       ],
       "profile": {
         "whenToUse": "Plot y = f(x) from a formula so the user can edit it later.",
-        "whenNotToUse": "Data without a formula; implicit curves (plot_implicit), parametric curves (plot_parametric), 3D.",
+        "whenNotToUse": "Data without a formula; implicit curves (plot_implicit), parametric curves (plot_parametric), 3D (plot_3d).",
         "inputLimits": "Expression up to 256 characters in x; one curve per call.",
         "cost": {
           "latency": "instant",
@@ -175,7 +175,7 @@
       "profileI18n": {
         "zh-TW": {
           "whenToUse": "用公式畫 y = f(x)，之後使用者可以再編輯。",
-          "whenNotToUse": "沒有公式的資料；隱函數（用 plot_implicit）、參數式曲線（用 plot_parametric）、3D。",
+          "whenNotToUse": "沒有公式的資料；隱函數（用 plot_implicit）、參數式曲線（用 plot_parametric）、3D（用 plot_3d）。",
           "inputLimits": "算式最多 256 字元、變數 x；每次一條曲線。",
           "cost": {
             "latency": "instant",
@@ -511,12 +511,258 @@
       }
     },
     {
+      "id": "plot_3d",
+      "title": "Plot in 3D",
+      "titleI18n": {
+        "zh-TW": "畫 3D 圖"
+      },
+      "description": "Plot in three dimensions, seen from an angle the user can turn: a surface z = f(x, y) (give z), a parametric surface (x, y, z of u and v with uRange and vRange) or a space curve (x, y, z of t with tRange). Without a canvas a new blank canvas is created. It draws its own 3D box and does not use 2D axes.",
+      "target": "canvas-or-new",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "z"
+        ],
+        "properties": {
+          "z": {
+            "type": "string",
+            "maxLength": 256,
+            "description": "z = f(x, y), or z(u, v), or z(t)"
+          },
+          "x": {
+            "type": "string",
+            "maxLength": 256,
+            "description": "x(u, v) or x(t)"
+          },
+          "y": {
+            "type": "string",
+            "maxLength": 256,
+            "description": "y(u, v) or y(t)"
+          },
+          "xRange": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "surface z = f(x, y): default [-5, 5]"
+          },
+          "yRange": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "surface z = f(x, y): default [-5, 5]"
+          },
+          "uRange": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "parametric surface; default [0, 2π]"
+          },
+          "vRange": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "parametric surface; default [0, π]"
+          },
+          "tRange": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "space curve; default [0, 2π]"
+          },
+          "zRange": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "[zmin, zmax]; default fits the values"
+          },
+          "azimuth": {
+            "type": "number",
+            "minimum": -360,
+            "maximum": 360,
+            "description": "view angle around the z axis in degrees; default -60"
+          },
+          "elevation": {
+            "type": "number",
+            "minimum": -90,
+            "maximum": 90,
+            "description": "view angle above the x-y plane in degrees; default 30"
+          },
+          "samples": {
+            "type": "integer",
+            "minimum": 6,
+            "maximum": 22,
+            "description": "faces per side of a surface; default 16"
+          },
+          "region": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "x",
+              "y",
+              "x2",
+              "y2"
+            ],
+            "properties": {
+              "x": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "y": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "x2": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "y2": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              }
+            },
+            "description": "part of the canvas the plot occupies"
+          },
+          "color": {
+            "type": "string",
+            "enum": [
+              "blue",
+              "red",
+              "green",
+              "gold",
+              "magenta",
+              "cyan",
+              "black",
+              "gray"
+            ]
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "custom legend; empty hides it"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 80
+          }
+        }
+      },
+      "examples": [
+        {
+          "description": "a saddle",
+          "params": {
+            "z": "x^2/5 - y^2/5"
+          }
+        },
+        {
+          "description": "a helix",
+          "params": {
+            "x": "cos(t)",
+            "y": "sin(t)",
+            "z": "t/6",
+            "tRange": [
+              0,
+              25.132741228718345
+            ]
+          }
+        },
+        {
+          "description": "a torus",
+          "params": {
+            "x": "(3+cos(v))cos(u)",
+            "y": "(3+cos(v))sin(u)",
+            "z": "sin(v)",
+            "uRange": [
+              0,
+              6.283185307179586
+            ],
+            "vRange": [
+              0,
+              6.283185307179586
+            ]
+          }
+        }
+      ],
+      "profile": {
+        "whenToUse": "Plot in three dimensions: a surface z = f(x, y), a parametric surface (sphere, torus) or a space curve (helix).",
+        "whenNotToUse": "Curves in a plane (plot_function, plot_parametric, plot_implicit), 3D implicit surfaces, 3D data points.",
+        "inputLimits": "Expressions up to 256 characters; one surface or curve per call.",
+        "cost": {
+          "latency": "instant",
+          "resource": "Calculated on this server; at most a few thousand evaluations."
+        },
+        "dataFlow": {
+          "leavesServer": false,
+          "sends": "Nothing leaves the server."
+        },
+        "reliability": {
+          "kind": "heuristic",
+          "note": "A faceted drawing: faces are painted far to near, so surfaces that cut through themselves can overlap wrongly, and detail finer than a face is missed.",
+          "verify": "Look at the preview from two angles."
+        },
+        "fallbacks": [
+          {
+            "when": "the shape is hard to read",
+            "then": "Turn it with update_plot azimuth/elevation."
+          }
+        ]
+      },
+      "profileI18n": {
+        "zh-TW": {
+          "whenToUse": "畫 3D：曲面 z = f(x, y)、參數曲面（球、環面）或空間曲線（螺旋線）。",
+          "whenNotToUse": "平面上的曲線（plot_function、plot_parametric、plot_implicit）、3D 隱函數曲面、3D 資料點。",
+          "inputLimits": "算式最多 256 字元；每次一個曲面或一條曲線。",
+          "cost": {
+            "latency": "instant",
+            "resource": "在這台伺服器計算，最多幾千次取樣。"
+          },
+          "dataFlow": {
+            "leavesServer": false,
+            "sends": "沒有任何資料離開伺服器。"
+          },
+          "reliability": {
+            "kind": "heuristic",
+            "note": "以小面拼成並由遠到近繪製，自我相交的曲面可能疊錯，比一個小面還細的細節會漏掉。",
+            "verify": "從兩個角度看預覽圖。"
+          },
+          "fallbacks": [
+            {
+              "when": "形狀看不清楚",
+              "then": "用 update_plot 的 azimuth／elevation 轉動。"
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "update_plot",
       "title": "Change a plot",
       "titleI18n": {
         "zh-TW": "修改函數圖"
       },
-      "description": "Change an existing plot: a new expression and domain (function), x, y and tRange (parametric) or equation (implicit), colour or label. The curve is re-computed; the object keeps its id.",
+      "description": "Change an existing plot: a new expression and domain (function), x, y and tRange (parametric), equation (implicit) or the formula, ranges and view angles (3D: azimuth, elevation turn it), colour or label. The curve is re-computed; the object keeps its id.",
       "target": "canvas",
       "inputSchema": {
         "type": "object",
@@ -590,6 +836,74 @@
             "minItems": 2,
             "maxItems": 2,
             "description": "parametric plots: [tmin, tmax]"
+          },
+          "z": {
+            "type": "string",
+            "maxLength": 256,
+            "description": "3D plots: the new z"
+          },
+          "xRange": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "3D surface: [xmin, xmax]"
+          },
+          "yRange": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "3D surface: [ymin, ymax]"
+          },
+          "uRange": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "3D parametric surface"
+          },
+          "vRange": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "3D parametric surface"
+          },
+          "zRange": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "3D plots: [zmin, zmax]; default fits the values"
+          },
+          "azimuth": {
+            "type": "number",
+            "minimum": -360,
+            "maximum": 360,
+            "description": "3D plots: view angle around the z axis in degrees; default -60"
+          },
+          "elevation": {
+            "type": "number",
+            "minimum": -90,
+            "maximum": 90,
+            "description": "3D plots: view angle above the x-y plane in degrees; default 30"
+          },
+          "samples": {
+            "type": "integer",
+            "minimum": 6,
+            "maximum": 22,
+            "description": "3D plots: faces per side of a surface; default 16"
           }
         }
       },

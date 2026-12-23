@@ -4,6 +4,7 @@ The version in `package.json` is the single source of truth. Earlier milestone d
 
 ## Unreleased
 
+- Graph 1.2.0: 3D plots (`plot_3d`): surfaces `z = f(x, y)`, parametric surfaces and space curves, turned with buttons in the card or `update_plot`. Do not run an older build on a canvas that holds one. Tested without a real host.
 - Graph 1.1.0: parametric curves (`plot_parametric`, also polar curves) and implicit curves (`plot_implicit`, e.g. `x^2 + y^2 = 25`), editable in the card and with `update_plot`. Axis tick labels keep every decimal of the step (−7.5 was written −8). Do not run an older build on a canvas that holds the new curves. Tested without a real host.
 - The canvas is no longer presented as a function graph: a blank canvas is captioned 「畫布」 (it says 「函數圖」 only once it has axes), the panel is 「畫布」, the recall button is 「＋ 畫布」, and the separate 「函數圖」 button, which only brought the same canvas forward, is gone. Stored canvases are unchanged. Tested with the scripted host; not run on a real host.
 - The calculator refuses `subs` on any operation but `substitute` and says which to use (`evaluate` ignored it and returned the expression unchanged). A notebook cell that carried such ignored values shows this error when recomputed.

@@ -11,6 +11,7 @@
 import { apply, fitTransform, invert } from "../image/transform.js";
 import { z } from "zod";
 import { compileExpression, MAX_EXPRESSION_LENGTH } from "./expression.js";
+import { compile3d, render3d } from "./space.js";
 import { compileEquation, compileParametric, sampleParametric, traceImplicit } from "./curves.js";
 
 export const COLOR_NAMES = Object.freeze({
@@ -105,6 +106,20 @@ export const OBJECT_TYPES = {
     defaults: {},
     dependsOn: (props) => [props.frame],
   },
+  "plot-3d": {
+    description: "A 3D plot seen from a chosen angle: a surface z = f(x, y), a parametric surface (x, y, z of u, v) or a space curve (x, y, z of t).",
+    props: z.object({
+      z: z.string().min(1).max(MAX_EXPRESSION_LENGTH),
+      x: z.string().min(1).max(MAX_EXPRESSION_LENGTH).optional(), y: z.string().min(1).max(MAX_EXPRESSION_LENGTH).optional(),
+      xRange: Range.optional(), yRange: Range.optional(), zRange: Range.optional(),
+      uRange: Range.optional(), vRange: Range.optional(), tRange: Range.optional(),
+      azimuth: z.number().min(-360).max(360).optional(), elevation: z.number().min(-90).max(90).optional(),
+      // Bounded so one surface stays well inside a host's result size.
+      samples: z.number().int().min(6).max(22).optional(),
+      region: Region.optional(), title: Text.optional(), label: Text.optional(), style: Style.optional(),
+    }).strict(),
+    defaults: {},
+  },
   shape: {
     description: "A generic vector shape (polyline, polygon, dots, circle, rect, arrow, point or text) in canvas or frame space.",
     props: z.object({
@@ -163,6 +178,7 @@ export function validateProps(type, props, where = "props") {
     const issue = parsed.error.issues[0];
     throw new Error(where + (issue.path.length ? "." + issue.path.join(".") : "") + ": " + issue.message);
   }
+  if (type === "plot-3d") compile3d(parsed.data);
   if (PLOT_TYPES.includes(type)) {
     compilePlot(type, parsed.data); // throws a readable parse error
     // Legacy labels are always custom, even when they look like formulas.
@@ -503,6 +519,12 @@ export function renderObject(obj, { lookup, aspect = 0.625 }) {
       if (!axes.props.quad) return render(obj, axes);
       const flat = render(obj, flatAxes(axes));
       return { ...flat, primitives: projected(flat.primitives, axes) };
+    }
+    if (obj.type === "plot-3d") {
+      const p = obj.props;
+      const source = (p.x === undefined ? "z = " + p.z : "(" + [p.x, p.y, p.z].join(", ") + ")");
+      return render3d(p, { aspect, ink: COLOR_NAMES.ink, colour: colorOf(p.style?.color, null),
+        label: (p.label ?? autoLabel(source, "")).slice(0, 80) });
     }
     if (obj.type === "image") return { primitives: [{ k: "image", ...obj.props.region, href: obj.props.png }], info: {} };
     if (obj.type === "shape") return { primitives: painted(renderShape(obj, axes, aspect), obj.look, obj.props.kind), info: {} };

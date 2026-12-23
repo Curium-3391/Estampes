@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { compileExpression } from "../../scene/expression.js";
 import { plotContextOf } from "../../modules/plot-context.js";
 import { drawOperations } from "../../scene/draw.js";
+import { compile3d, facesOf, kindOf3d, MAX_FACES } from "../../scene/space.js";
 import { compileEquation, compileParametric, traceImplicit } from "../../scene/curves.js";
 
 export const manifest = JSON.parse(readFileSync(new URL("./manifest.json", import.meta.url), "utf8"));
@@ -131,6 +132,13 @@ function drawFigure(capability, params, canvas) {
   return { operations, summary: capability.slice("draw_".length) + (params.label ? " " + params.label : "") };
 }
 
+// Refuses before saving what the card could not be sent.
+function checkFaces(canvas, props, replacing) {
+  const others = (plotContextOf(canvas).curves ?? []).filter((o) => o.z !== undefined && o.id !== replacing);
+  const total = others.reduce((n, o) => n + facesOf(o), facesOf(props));
+  if (total > MAX_FACES) throw new Error("too much 3D surface for one canvas (" + total + " faces, at most " + MAX_FACES + "): use fewer samples or a new canvas");
+}
+
 export function run(capability, params, { canvas }) {
   if (capability.startsWith("draw_")) return drawFigure(capability, params, canvas);
   if (capability === "plot_function") {
@@ -157,23 +165,38 @@ export function run(capability, params, { canvas }) {
     return { ...planeCurve(params, canvas, "implicit-plot", { equation: fn.source }, () => implicitBox(fn), fn.source),
       method: "marching squares on a grid; a curve that touches zero without changing sign is not found" };
   }
+  if (capability === "plot_3d") {
+    const keys = ["x", "y", "z", "xRange", "yRange", "zRange", "uRange", "vRange", "tRange", "azimuth", "elevation", "samples", "region", "title", "label"];
+    const props = { ...Object.fromEntries(keys.filter((k) => params[k] !== undefined).map((k) => [k, params[k]])), ...style(params.color) };
+    // x, y, z without a range: a curve over t.
+    if (props.x !== undefined && !props.tRange && !props.uRange && !props.vRange) props.tRange = [0, TWO_PI];
+    compile3d(props);
+    checkFaces(canvas, props);
+    return { operations: [{ op: "object.create", type: "plot-3d", props }], summary: "3D " + kindOf3d(props) + " z = " + props.z,
+      method: "orthographic projection of sampled points, far faces drawn first" };
+  }
   if (capability === "update_plot") {
     const plots = plotContextOf(canvas);
     const target = [...plots.plots, ...(plots.curves ?? [])].find((o) => o.id === params.object);
     if (!target) throw new Error(params.object + " is not a function plot or curve on this canvas");
     // Each kind of plot takes its own formula fields.
-    const kind = target.equation !== undefined ? ["equation"] : target.x !== undefined ? ["x", "y", "tRange"] : ["expression", "domain"];
-    const wrong = ["expression", "domain", "equation", "x", "y", "tRange"].filter((k) => params[k] !== undefined && !kind.includes(k));
+    const view = ["azimuth", "elevation", "zRange", "samples"];
+    const kind = target.equation !== undefined ? ["equation"] : target.z !== undefined ? {
+      surface: ["z", "xRange", "yRange", ...view], parametric: ["x", "y", "z", "uRange", "vRange", ...view], curve: ["x", "y", "z", "tRange", ...view],
+    }[kindOf3d(target)] : target.x !== undefined ? ["x", "y", "tRange"] : ["expression", "domain"];
+    const fields = ["expression", "domain", "equation", "x", "y", "z", "xRange", "yRange", "uRange", "vRange", "tRange", ...view];
+    const wrong = fields.filter((k) => params[k] !== undefined && !kind.includes(k));
     if (wrong.length) throw new Error(target.id + " takes " + kind.join(", ") + ", not " + wrong.join(", "));
     if (params.expression) compileExpression(params.expression);
     const props = {
-      ...Object.fromEntries(["equation", "x", "y", "tRange"].filter((k) => params[k] !== undefined).map((k) => [k, params[k]])),
+      ...Object.fromEntries(kind.filter((k) => !["expression", "domain"].includes(k) && params[k] !== undefined).map((k) => [k, params[k]])),
       ...(params.expression ? { expression: params.expression } : {}), ...(params.domain ? { domain: params.domain } : {}),
       ...(params.label !== undefined ? { label: params.label } : {}),
       ...(params.labelMode !== undefined ? { labelMode: params.labelMode } : {}),
       ...(params.color ? { style: { ...(target.style ?? {}), color: params.color } } : {}),
     };
     if (!Object.keys(props).length) throw new Error("nothing to change: give " + kind.join(", ") + ", color, label or labelMode");
+    if (target.z !== undefined && props.samples !== undefined) checkFaces(canvas, { ...target, ...props }, target.id);
     return { operations: [{ op: "object.update", id: target.id, props }], summary: "updated " + target.id };
   }
   if (capability === "set_axes") {

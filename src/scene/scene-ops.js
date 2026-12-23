@@ -285,6 +285,8 @@ const EDITABLE = {
   "function-plot": (p) => ({ expression: p.expression, domain: p.domain ?? null, labelMode: p.labelMode ?? (p.label === undefined ? "auto" : "custom"), label: p.label ?? "" }),
   "parametric-plot": (p) => ({ x: p.x, y: p.y, tRange: p.tRange, labelMode: p.labelMode ?? "auto", label: p.label ?? "" }),
   "implicit-plot": (p) => ({ equation: p.equation, labelMode: p.labelMode ?? "auto", label: p.label ?? "" }),
+  "plot-3d": (p) => ({ ...Object.fromEntries(["z", "x", "y", "xRange", "yRange", "uRange", "vRange", "tRange"].filter((k) => p[k] !== undefined).map((k) => [k, p[k]])),
+    azimuth: p.azimuth ?? -60, elevation: p.elevation ?? 30, label: p.label ?? "" }),
   "axes-2d": (p) => ({ xRange: p.xRange, yRange: p.yRange, title: p.title ?? "" }),
 };
 export function widgetObjects(entry) {

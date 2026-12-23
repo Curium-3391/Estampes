@@ -11,14 +11,14 @@ export const PLOT_CONTEXT_VERSION = 1;
 const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o[k] !== undefined).map((k) => [k, o[k]]));
 const AXES_KEYS = ["xRange", "yRange", "xTicks", "grid", "title", "xLabel", "yLabel", "quad"];
 const PLOT_KEYS = ["expression", "frame", "domain", "label", "labelMode", "style"];
-// Parametric and implicit curves are listed apart: `plots` stays y = f(x).
-const CURVE_KEYS = ["x", "y", "tRange", "equation", "frame", "label", "labelMode", "style"];
+// Parametric, implicit and 3D plots are listed apart: `plots` stays y = f(x).
+const CURVE_KEYS = ["x", "y", "z", "xRange", "yRange", "zRange", "uRange", "vRange", "tRange", "azimuth", "elevation", "samples", "equation", "frame", "label", "labelMode", "style"];
 
 // objects: the module's view of the canvas objects ({id, type, props, ...}).
 // kind: "graph" for a Graph document, "image" otherwise.
 export function plotContext({ kind = "image", objects = [] } = {}) {
   const list = Array.isArray(objects) ? objects : [];
-  const curves = list.filter((o) => o?.type === "parametric-plot" || o?.type === "implicit-plot").map((o) => ({ id: o.id, ...pick(o.props ?? {}, CURVE_KEYS) }));
+  const curves = list.filter((o) => ["parametric-plot", "implicit-plot", "plot-3d"].includes(o?.type)).map((o) => ({ id: o.id, ...pick(o.props ?? {}, CURVE_KEYS) }));
   return {
     version: PLOT_CONTEXT_VERSION,
     kind,

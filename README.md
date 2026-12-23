@@ -32,7 +32,7 @@ Words are a poor way to say "that one, next to the connector". So people screens
 ### Draw and plot
 
 - Start from a blank canvas or draw over a photo: lines, curves, shapes, fills, text, groups and snapping.
-- Plot functions and data as editable objects. Marks can stay on the page, follow the axes or ride a curve.
+- Plot functions, parametric and implicit curves, 3D surfaces and data as editable objects. Marks can stay on the page, follow the axes or ride a curve.
 - Download what you see as PNG or SVG.
 
 ### Measure and extract
