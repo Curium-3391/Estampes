@@ -370,7 +370,7 @@ const OutputSpecSchema = z.object({
   maxLongSide: z.number().int().min(64).max(MAX_DELIVERY_SIDE).optional().describe("Delivered long side in px (default 1600)"),
   quality: z.number().int().min(40).max(100).optional().describe("JPEG quality (default 88)"),
 }).describe("Delivery size and codec of the returned image");
-const OpSchema = z.discriminatedUnion("op", [
+const PixelOps = [
   z.object({ op: z.literal("grayscale") }),
   z.object({ op: z.literal("normalize") }).describe("Stretch contrast to the full range"),
   z.object({ op: z.literal("clahe"), tile: z.number().int().min(8).max(256).optional(),
@@ -396,6 +396,13 @@ const OpSchema = z.discriminatedUnion("op", [
   z.object({ op: z.literal("canny"), sigma: z.number().min(0).max(5).optional(), low: z.number().min(0.01).max(1).optional(), high: z.number().min(0.01).max(1).optional() }).describe("Thin single-pixel edges with hysteresis; thresholds are fractions of the strongest gradient in the crop"),
   z.object({ op: z.literal("optical_density") }).describe("-log10 of each colour (0 white, 255 black): absorption, as in stained sections, adds up instead of multiplying"),
   z.object({ op: z.literal("distance_transform"), foreground: z.enum(["light", "dark"]).optional() }).describe("After threshold: each foreground pixel becomes its distance to the background in analysis pixels (255 = 255 or more)"),
+];
+const Foreground = z.enum(["light", "dark"]).optional();
+PixelOps.push(z.object({ op: z.literal("fill_holes"), foreground: Foreground }).describe("After threshold: fill every enclosed hole in the objects"));
+const OpSchema = z.discriminatedUnion("op", [...PixelOps,
+  z.object({ op: z.literal("mask_combine"), operation: z.enum(["and", "or", "subtract", "xor"]), foreground: Foreground,
+    with: z.array(z.discriminatedUnion("op", PixelOps)).min(1).max(6).describe("Operators that make the second mask, run on the same crop the chain started from") })
+    .describe("Combine this black and white image (the first mask) with a second one; subtract removes the second from the first. Light is the object unless foreground says dark"),
 ]);
 const Pt01 = z.object({ x: z.number().finite(), y: z.number().finite() });
 const GeometrySchema = z.array(z.discriminatedUnion("op", [
