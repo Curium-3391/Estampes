@@ -138,6 +138,7 @@ Compatibility: the scratch flag is one optional field on a layer record (canvas 
 | `plot_function` | Plot `y = f(x)`; creates a new blank canvas with axes if you give none |
 | `plot_parametric` | Plot `(x(t), y(t))` over `tRange` (default 0 to 2π); polar curves too |
 | `plot_implicit` | Plot the curve of an equation in `x` and `y`, e.g. `x^2 + y^2 = 25` |
+| `plot_3d` | A surface `z = f(x, y)`, a parametric surface or a space curve, seen from `azimuth` and `elevation` |
 | `update_plot` | Change a plot's formula (expression and domain; `x`, `y`, `tRange`; or `equation`), colour or label; the curve is re-computed |
 | `set_axes` | Change ranges, grid, `π` ticks, title and labels |
 | `plot_points` | Plot data points as a line or dots |
@@ -150,6 +151,8 @@ The `draw_*` inputs are single numbers and strings, so a flow can fill each one 
 Expressions: `x`, numbers, `+ - * / ^`, implicit multiplication (`2x`, `3(x+1)`, `2pi x`), `|x|`, constants `pi`, `e`, `tau`, and `sin cos tan sec csc cot asin acos atan atan2 sinh cosh tanh exp ln log log2 sqrt cbrt abs sign floor ceil round trunc min max pow hypot mod`. `log` is base 10. They are parsed by Estampes's own parser and never evaluated as JavaScript. Curves are sampled adaptively; asymptotes (`tan`, `1/x`) split the curve instead of being joined.
 
 Parametric and implicit curves are the object types `parametric-plot` and `implicit-plot`. New axes made for them use the same length for one unit of x and of y, so a circle looks round. A parametric curve is sampled adaptively over `t`. An implicit curve is traced by marching squares on a 240 × 160 grid over the axes' ranges, with each crossing refined by bisection: very small loops can be missed, and a curve that only touches zero without changing sign (`(x - y)^2 = 0`) is not found. Marks can be pinned to a curve (`function-x`) only on a `function-plot`. An older build does not know these two types: do not run one on a canvas that holds them.
+
+A 3D plot is one object of type `plot-3d` with its own box; it does not use 2D axes. `z` alone is the surface `z = f(x, y)` over `xRange` and `yRange` (default ±5); `x`, `y`, `z` with `uRange` and `vRange` is a parametric surface; with `tRange` a space curve. The view is an orthographic projection drawn on the server; the card turns it in 15° steps (and `update_plot` takes any angle). Surfaces are 16 × 16 faces by default (`samples`, up to 22); all surfaces of one canvas have at most 600 faces together, so the result fits the host limit. Faces are painted far to near, so a surface that cuts through itself can overlap wrongly. There is no drag-to-rotate, and no 3D implicit surface. Marks on a 3D plot stay where they are on the page. As above, do not run an older build on a canvas that holds one.
 
 ### Marks fixed to the axes (Graph documents)
 

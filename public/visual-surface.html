@@ -1592,7 +1592,7 @@ function restackLayers(){
  }
 }
 
-const OBJECT_KIND=i18nMap({"info-card":"vs.objectKind.info-card",image:"vs.objectKind.image","function-plot":"vs.objectKind.function-plot","parametric-plot":"vs.objectKind.parametric-plot","implicit-plot":"vs.objectKind.implicit-plot","axes-2d":"vs.objectKind.axes-2d",shape:"vs.objectKind.shape"});
+const OBJECT_KIND=i18nMap({"info-card":"vs.objectKind.info-card",image:"vs.objectKind.image","function-plot":"vs.objectKind.function-plot","parametric-plot":"vs.objectKind.parametric-plot","implicit-plot":"vs.objectKind.implicit-plot","plot-3d":"vs.objectKind.plot-3d","axes-2d":"vs.objectKind.axes-2d",shape:"vs.objectKind.shape"});
 const pair2=v=>Array.isArray(v)&&v.length===2&&v.every(num)?v:null;
 // Fact sheets (info-card objects) are grouped by module. Each card folds open
 // and closed, starts folded, and can be hidden; hidden cards are listed at the
@@ -1712,7 +1712,19 @@ function renderObjectsPanel(){
      fields.labelMode.addEventListener("change",()=>{fields.label.disabled=o.locked||!ready||fields.labelMode.value==="auto";});
    };
    const formula=(key,label)=>fields[key]=el("input",{className:"expr",value:String(o.editable[key]??""),maxLength:256,"aria-label":label,disabled:o.locked||!ready});
-   if(o.type==="parametric-plot"){
+   if(o.type==="plot-3d"){
+     for(const k of ["x","y","z"])if(o.editable[k]!==undefined){formula(k,k);row.append(k+" =",fields[k]);}
+     fields.azimuth=numIn(o.editable.azimuth,t("vs.objects.azimuth"));fields.elevation=numIn(o.editable.elevation,t("vs.objects.elevation"));
+     row.append(t("vs.objects.azimuth"),fields.azimuth,t("vs.objects.elevation"),fields.elevation);
+     // Turn the view 15 degrees at a time; the server draws it again.
+     const turn=(text,label,key,step,lo,hi)=>{
+       const b=el("button",{textContent:text,title:label,"aria-label":label,disabled:o.locked||!ready||editingObject===o.id,dataset:{act:"turn-"+key+(step<0?"-down":"-up")}});
+       b.addEventListener("click",()=>{const next=Number(o.editable[key])+step;editObject(o.id,{props:{[key]:key==="azimuth"?((next+540)%360)-180:Math.min(hi,Math.max(lo,next))}});});
+       row.append(b);
+     };
+     turn("◀",t("vs.objects.turnLeft"),"azimuth",-15);turn("▶",t("vs.objects.turnRight"),"azimuth",15);
+     turn("▲",t("vs.objects.turnUp"),"elevation",15,-90,90);turn("▼",t("vs.objects.turnDown"),"elevation",-15,-90,90);
+   }else if(o.type==="parametric-plot"){
      const range=pair2(o.editable.tRange);formula("x","x(t)");formula("y","y(t)");fields.t0=numIn(range?.[0],t("vs.objects.tStart"));fields.t1=numIn(range?.[1],t("vs.objects.tEnd"));labelFields();
      row.append("x(t) =",fields.x,"y(t) =",fields.y,"t",fields.t0,t("vs.objects.rangeSep"),fields.t1,fields.labelMode,fields.label);
    }else if(o.type==="implicit-plot"){
@@ -1735,7 +1747,10 @@ function renderObjectsPanel(){
    apply.addEventListener("click",()=>{
      const val=i=>i&&i.value.trim()!==""?Number(i.value):null;
      let props={};
-     if(o.type==="parametric-plot"||o.type==="implicit-plot"){
+     if(o.type==="plot-3d"){
+       for(const k of ["x","y","z"])if(fields[k])props[k]=fields[k].value.trim();
+       for(const k of ["azimuth","elevation"]){const v=val(fields[k]);if(v!==null)props[k]=v;}
+     }else if(o.type==="parametric-plot"||o.type==="implicit-plot"){
        props.labelMode=fields.labelMode.value;if(props.labelMode==="custom")props.label=fields.label.value;
        if(o.type==="implicit-plot")props.equation=fields.equation.value.trim();
        else{props.x=fields.x.value.trim();props.y=fields.y.value.trim();const a=val(fields.t0),b=val(fields.t1);if(a!==null&&b!==null)props.tRange=[a,b];}
