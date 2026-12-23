@@ -2,6 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { drawOperations } from "../src/scene/draw.js";
+import sharp from "sharp";
 import { startStack, noBrowser } from "./helpers/widget-host.js";
 
 const options = { aspect: 0.5, existing: () => null, visibility: "public" };
@@ -396,6 +397,70 @@ test("the user fills solid, selects several, groups, reorders and makes text bol
     await ui.frame.locator("#text-bold:enabled").check();
     await ui.frame.locator("#text-save:enabled").click();
     await until((l) => byId(l, "o3").look?.bold === true);
+    assert.deepEqual(ui.errors, []);
+  } finally { await s.close(); }
+});
+
+test("drawing and moving snap to other figures, and the canvas downloads with its figures as PNG and SVG", { skip: noBrowser, timeout: 240000 }, async () => {
+  const s = await startStack({ cas: false, env: { PUBLIC_BASE_URL: "https://estampes.example.test" } });
+  try {
+    const drawn = await s.call("present_visual", { blank: { kind: "image", width: 1000, height: 500 }, shapes: [{ kind: "rect", x: 0.2, y: 0.2, x2: 0.4, y2: 0.6, fill: "red", fillOpacity: 1 }] });
+    const { imageId, exports } = drawn.structuredContent;
+    const local = (href) => href.replace("https://estampes.example.test", "http://127.0.0.1:" + s.port);
+    const png = await fetch(local(exports.png));
+    assert.equal(png.status, 200);
+    assert.equal(png.headers.get("content-type"), "image/png");
+    const { data, info } = await sharp(Buffer.from(await png.arrayBuffer())).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+    const pixel = (x, y) => [...data.subarray((Math.floor(y * info.height) * info.width + Math.floor(x * info.width)) * 3).subarray(0, 3)];
+    assert.ok(pixel(0.3, 0.4)[0] > 200 && pixel(0.3, 0.4)[1] < 120, "the solid figure is in the picture");
+    const svg = await (await fetch(local(exports.svg))).text();
+    assert.match(svg, /^<svg [^>]+>(<image [^>]*href="data:image\/jpeg;base64,|<rect )/);
+    assert.match(svg, /fill-opacity="1"/);
+
+    const objects = async () => (await s.call("get_visual_state", { imageId })).structuredContent.objects;
+    const ui = await s.open({ imageId });
+    await ui.page.waitForFunction(() => window.hostLog.includes("ui/notifications/initialized"));
+    const at = async (x, y) => {
+      let last = "";
+      for (let i = 0; i < 50; i++) {
+        await ui.frame.locator("#surface").scrollIntoViewIfNeeded();
+        const now = await ui.frame.locator("#surface").evaluate((svg, [x, y]) => {
+          const p = svg.createSVGPoint(), vb = svg.getAttribute("viewBox").split(" ").map(Number);
+          p.x = vb[0] + x * vb[2]; p.y = vb[1] + y * vb[3]; const q = p.matrixTransform(svg.getScreenCTM()); return { x: q.x, y: q.y };
+        }, [x, y]);
+        if (JSON.stringify(now) === last) return now;
+        last = JSON.stringify(now);
+        await ui.page.waitForTimeout(200);
+      }
+      assert.fail("the page kept moving: " + last);
+    };
+    const drag = async (from, to, alt) => {
+      const a = await at(...from), b = await at(...to);
+      await ui.page.mouse.move(a.x, a.y); await ui.page.mouse.down();
+      if (alt) await ui.page.keyboard.down("Alt");
+      await ui.page.mouse.move(b.x, b.y, { steps: 6 }); await ui.page.mouse.up();
+      if (alt) await ui.page.keyboard.up("Alt");
+    };
+    const until = async (check) => {
+      let list;
+      for (let i = 0; i < 60; i++) { list = await objects(); if (check(list)) return list; await ui.page.waitForTimeout(150); }
+      assert.fail("not reached: " + JSON.stringify(list));
+    };
+    // A line that starts just off the box's corner starts on it.
+    await ui.frame.locator('[data-mode="d-line"]').click();
+    await drag([0.405, 0.608], [0.7, 0.8]);
+    let list = await until((l) => l.length === 2);
+    assert.deepEqual(list[1].props.points[0], [0.4, 0.6]);
+    // Moved so that its end comes near the box's other corner, it lands on it; with Alt it stays where dropped.
+    await ui.frame.locator('[data-mode="select"]').click();
+    await drag([0.55, 0.7], [0.55 + 0.004, 0.3 + 0.008]);
+    list = await until((l) => Math.abs(l[1].props.points[0][1] - 0.2) < 0.05);
+    assert.ok(Math.abs(list[1].props.points[0][0] - 0.4) < 1e-6 && Math.abs(list[1].props.points[0][1] - 0.2) < 1e-6, JSON.stringify(list[1].props.points));
+    await ui.frame.locator("#shape-copy:enabled").waitFor();
+    await drag([0.55, 0.3], [0.555, 0.31], true);
+    list = await until((l) => l[1].props.points[0][0] > 0.402);
+    assert.ok(Math.abs(list[1].props.points[0][0] - 0.405) < 0.003, JSON.stringify(list[1].props.points));
+    assert.equal(await ui.frame.locator("#export-png").isVisible(), true);
     assert.deepEqual(ui.errors, []);
   } finally { await s.close(); }
 });

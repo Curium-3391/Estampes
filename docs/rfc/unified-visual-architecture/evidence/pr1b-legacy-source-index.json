@@ -261,7 +261,7 @@
     },
     {
       "path": "src/scene/canvas-render.js",
-      "sha256": "b5d39c3d0719706b1c90e0895db586b5f3ff9efdb0a191a62e4b533fe8ab9602"
+      "sha256": "04b8fe6bba63fa6c62a8c7eaf0ed2b345ef1931227301c8347513d837f09abe9"
     },
     {
       "path": "src/scene/compose.js",
@@ -1154,6 +1154,15 @@
         "src/scene/scene-ops.js"
       ],
       "previousSha256": "55bd002f8e7205dbceac4117723510c073b0bb0f377ef82e53f36eccd5565292"
+    },
+    {
+      "date": "2026-12-23",
+      "authorizedBy": "user 「全部繼續」 in the project chat, for the drawing batches",
+      "reason": "Canvas drawing batch 4: renderCanvas can also give the canvas as one self-contained SVG, for the download.",
+      "files": [
+        "src/scene/canvas-render.js"
+      ],
+      "previousSha256": "b5d39c3d0719706b1c90e0895db586b5f3ff9efdb0a191a62e4b533fe8ab9602"
     }
   ]
 }

@@ -4,6 +4,7 @@ The version in `package.json` is the single source of truth. Earlier milestone d
 
 ## Unreleased
 
+- Drawing: snapping (吸附) to corners, ends, centres and axes grid lines while drawing and moving, and new downloads of the canvas as seen: picture, figures and marks as one PNG or SVG, also for a Graph. Needs `PUBLIC_BASE_URL` like the other downloads. Tested with the scripted host; not run on a real host.
 - Drawing: solid or partly transparent fill, bold and aligned text, front/back order, and groups. In Select mode several figures can be chosen (Shift-click or Select more), moved, restyled and grouped together. Undoing a delete puts figures back where they were in the drawing order. Older versions keep these canvases and draw the shapes without fill opacity, bold or grouping. Tested with the scripted host; not run on a real host.
 - A canvas with a few hundred marks opens again: its result was past the 145,000-character limit, so no card could show it. The card now takes the marks in parts, `present_visual` lists as many as fit, and `get_visual_state` pages with `marksFrom`.
 

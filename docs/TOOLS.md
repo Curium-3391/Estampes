@@ -116,6 +116,7 @@ Kept for older conversations and regression tests; new conversations do not need
 | `/mcp` | MCP endpoint. Needs the access key (or an OAuth token) when one is set. |
 | `/api/v1/canvas/<hash>[?pair=<hash>][&history=N]` | The `estampes.visual/2` document over plain HTTP (key required when set). |
 | `/api/v1/workspaces/<hex>[?history=N]` | The `estampes.workspace/1` document (key required when set). |
+| `/export/<hash>/canvas.png`, `/export/<hash>/canvas.svg` | The canvas as seen: picture, figures and marks with their labels (a Graph uses `gph-<id>` for `<hash>`). |
 | `/export/<hash>/image.jpg`, `/export/<hash>/marks.svg` | Downloads; signed with `?sig=` when a key is set. |
 | `/.well-known/oauth-protected-resource`, `/.well-known/oauth-authorization-server`, `/oauth/register`, `/oauth/authorize`, `/oauth/token` | OAuth 2.1 sign-in (PKCE, dynamic registration, client ID metadata documents) for hosts such as Claude; only when a key is set. See [Connecting Claude](DEPLOYMENT.md#connecting-claude). |
 | `/healthz`, `/version` | Public health check and build summary. |
