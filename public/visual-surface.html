@@ -285,6 +285,7 @@ body.estampes-background,body.data-only{padding:4px}body.estampes-background mai
 <button id="draw-fill" aria-pressed="false" data-i18n="vs.shape.fill"></button>
 <button id="draw-solid" aria-pressed="false" data-i18n="vs.shape.solid"></button>
 <button id="draw-dash" aria-pressed="false" data-i18n="vs.shape.dash"></button>
+<button id="draw-snap" aria-pressed="true" data-i18n-title="vs.shape.snap.title" data-i18n="vs.shape.snap"></button>
 <button id="shape-multi" aria-pressed="false" hidden data-i18n="vs.shape.multi"></button>
 <button id="shape-copy" hidden data-i18n="vs.shape.copy"></button>
 <button id="shape-front" hidden data-i18n="vs.shape.front"></button>
@@ -334,6 +335,8 @@ body.estampes-background,body.data-only{padding:4px}body.estampes-background mai
 <input type="file" id="upload-file" accept="image/*" hidden>
 <button id="fullscreen" data-i18n="vs.fullscreen.text"></button>
 <button id="export-image" hidden data-i18n-title="vs.export-image.title" data-i18n="vs.export-image.text"></button>
+<button id="export-png" hidden data-i18n-title="vs.export-png.title" data-i18n="vs.export-png.text"></button>
+<button id="export-svg" hidden data-i18n-title="vs.export-png.title" data-i18n="vs.export-svg.text"></button>
 <button id="export-marks" hidden data-i18n-title="vs.export-marks.title" data-i18n="vs.export-marks.text"></button>
 </div>
 <p id="status" role="status" aria-live="polite" data-i18n="vs.status.text"></p>
@@ -482,7 +485,7 @@ let tabs=[...scope.querySelectorAll("[data-view]")];const focusChoice=scope.quer
 let viewMode="annotated",selectedFocusId=null;
 const checkView=scope.querySelector("#check-view"),checkImg=scope.querySelector("#check-img"),checkCaption=scope.querySelector("#check-caption");
 const checkTab=scope.querySelector('[data-view="check"]'),undoBtn=scope.querySelector("#undo"),redoBtn=scope.querySelector("#redo");
-const exportImageBtn=scope.querySelector("#export-image"),exportMarksBtn=scope.querySelector("#export-marks");
+const exportImageBtn=scope.querySelector("#export-image"),exportMarksBtn=scope.querySelector("#export-marks"),exportPngBtn=scope.querySelector("#export-png"),exportSvgBtn=scope.querySelector("#export-svg");
 let exportLinks=null;
 const zoomTools=scope.querySelector("#zoom-tools"),zoomLevel=scope.querySelector("#zoom-level");
 const SCENES={
@@ -1791,6 +1794,7 @@ function render(){
  counter.textContent=t("vs.counter",{fresh,sent:userMarks.length-fresh+priorUserMarks.length});
  send.disabled=!ready||(fresh===0&&!unsentReviews.length&&!unsentEdits.length);
  undoBtn.disabled=!past.length&&!canServerStep("undo");redoBtn.disabled=!future.length&&!canServerStep("redo");
+ exportPngBtn.hidden=!!frames||!(imageId&&exportLinks?.png);exportSvgBtn.hidden=!!frames||!(imageId&&exportLinks?.svg);
  exportImageBtn.hidden=!!frames||!(imageId&&exportLinks?.image);exportMarksBtn.hidden=!!frames||!(imageId&&exportLinks?.marks);
  renderLayers();renderObjectsPanel();renderRegions();renderLinks();renderFindings();renderGestures();renderEvidenceBox();
  refreshFocus();renderView();drawShapeSelection();if(textSession)textButtons();
@@ -2734,7 +2738,8 @@ let shapeSel=null,shapeDrag=null,polygon=null,drawStart=null,cornerDown=false;
 const fillBtn=scope.querySelector("#draw-fill"),solidBtn=scope.querySelector("#draw-solid"),dashBtn=scope.querySelector("#draw-dash"),multiBtn=scope.querySelector("#shape-multi"),copyBtn=scope.querySelector("#shape-copy"),deleteBtn=scope.querySelector("#shape-delete");
 const frontBtn=scope.querySelector("#shape-front"),backBtn=scope.querySelector("#shape-back"),groupBtn=scope.querySelector("#shape-group"),ungroupBtn=scope.querySelector("#shape-ungroup");
 const pressed=b=>b.getAttribute("aria-pressed")==="true";
-for(const b of [fillBtn,solidBtn,dashBtn,multiBtn])b.addEventListener("click",()=>b.setAttribute("aria-pressed",String(!pressed(b))));
+const snapBtn=scope.querySelector("#draw-snap");
+for(const b of [fillBtn,solidBtn,dashBtn,snapBtn,multiBtn])b.addEventListener("click",()=>b.setAttribute("aria-pressed",String(!pressed(b))));
 // Solid implies filled. With figures selected, each toggle also restyles them.
 const fillOn=()=>pressed(fillBtn)||pressed(solidBtn);
 fillBtn.addEventListener("click",()=>{if(!pressed(fillBtn))solidBtn.setAttribute("aria-pressed","false");restyleShapes({fill:pressed(fillBtn)?penStyle.color:null,fillOpacity:.25});});
@@ -2745,6 +2750,52 @@ const figureWidth=()=>({fine:1,thin:1.6,medium:2.5,thick:5}[penStyle.size]??2.5)
 const figureLook=()=>({color:penStyle.color,width:figureWidth(),
   ...(pressed(dashBtn)?{dash:"dashed"}:{}),...(fillOn()?{fill:penStyle.color}:{}),...(pressed(solidBtn)?{fillOpacity:1}:{})});
 const unit=(a,b)=>Math.hypot(b.x-a.x,(b.y-a.y)*VH/VW);
+// Snapping: a point being drawn or moved takes a corner, end or centre of
+// another figure that is close by; failing that, a grid line of the axes.
+// Alt, or the 吸附 toggle, draws freely.
+const snapEl=document.createElementNS(NS,"g");snapEl.id="snap-mark";snapEl.setAttribute("pointer-events","none");hit.before(snapEl);
+function snapPoints(o){
+ const out=[];
+ for(const q of o.primitives){
+   if(q?.k==="path"&&Array.isArray(q.pts)&&q.pts.length<=12)for(const [x,y] of q.pts)out.push({x:px(x),y:py(y)});
+   else if(q?.k==="circle"){const r=q.r*VW/1000,x=px(q.x),y=py(q.y);out.push({x:x-r,y},{x:x+r,y},{x,y:y-r},{x,y:y+r});}
+ }
+ const b=shapeBox(o);if(b)out.push({x:(b.x+b.x2)/2,y:(b.y+b.y2)/2});
+ return out;
+}
+function snapTargets(exclude=[]){
+ const points=[{x:VW/2,y:VH/2}],gx=[],gy=[];
+ for(const o of objects){
+   if(exclude.includes(o.id)||hiddenLayers.has(o.layer)||layerOf(o.layer)?.visible===false)continue;
+   if(o.type==="shape"&&o.editable?.kind!=="text")points.push(...snapPoints(o));
+   else if(o.type==="axes-2d")for(const q of o.primitives){
+     if(q?.k!=="path"||q.pts?.length!==2)continue;
+     const [[x,y],[x2,y2]]=q.pts;
+     if(x===x2&&Math.abs(y2-y)>.1)gx.push(px(x));else if(y===y2&&Math.abs(x2-x)>.1)gy.push(py(y));
+   }
+ }
+ return {points,gx,gy};
+}
+// The shift that brings one of `from` onto a target, or nothing.
+function snapShift(from,targets){
+ const near=8*U();let best=null;
+ for(const p of from)for(const q of targets.points){const d=Math.hypot(q.x-p.x,q.y-p.y);if(d<(best?.d??near))best={d,dx:q.x-p.x,dy:q.y-p.y,at:q};}
+ if(best)return best;
+ let dx=null,dy=null,at=null;
+ for(const p of from){
+   for(const x of targets.gx)if(dx===null&&Math.abs(x-p.x)<near){dx=x-p.x;at??={x,y:p.y};}
+   for(const y of targets.gy)if(dy===null&&Math.abs(y-p.y)<near){dy=y-p.y;at={x:at?.x??p.x,y};}
+ }
+ return dx===null&&dy===null?null:{dx:dx??0,dy:dy??0,at};
+}
+const snapping=e=>pressed(snapBtn)&&!e.altKey;
+function showSnap(at){snapEl.replaceChildren();if(at)node("circle",{cx:at.x,cy:at.y,r:6*U(),fill:"none",stroke:"#E0662B","stroke-width":2*U()},snapEl);}
+function figurePoint(e){
+ const p=fromPointer(e);if(!p)return p;
+ const found=snapping(e)?snapShift([{x:px(p.x),y:py(p.y)}],snapTargets()):null;
+ showSnap(found?.at);
+ return found?{x:round(clamp((px(p.x)+found.dx)/VW,0,1)),y:round(clamp((py(p.y)+found.dy)/VH,0,1))}:p;
+}
 function figureFrom(kind,a,b){
  if(kind==="line")return {kind,x:a.x,y:a.y,x2:b.x,y2:b.y};
  if(kind==="rect")return {kind,x:Math.min(a.x,b.x),y:Math.min(a.y,b.y),x2:Math.max(a.x,b.x),y2:Math.max(a.y,b.y)};
@@ -2770,7 +2821,7 @@ function finishPolygon(){
 }
 const drawing=()=>mode.startsWith("d-")&&ready&&imageId&&!frames&&viewMode==="annotated";
 hit.addEventListener("pointerdown",e=>{
- if(!drawing())return;const p=fromPointer(e);if(!p)return;e.preventDefault();
+ if(!drawing())return;const p=figurePoint(e);if(!p)return;e.preventDefault();
  if(mode!=="d-polygon"){drawStart=p;hit.setPointerCapture(e.pointerId);return;}
  // Corner by corner; a press on the first corner (or a double click) closes it.
  polygon??=[];
@@ -2781,13 +2832,13 @@ hit.addEventListener("pointerdown",e=>{
  status.textContent=t("vs.shape.polygon.title");
 });
 hit.addEventListener("pointermove",e=>{
- if(!drawing())return;const p=fromPointer(e);if(!p)return;
+ if(!drawing())return;const p=figurePoint(e);if(!p)return;
  if(drawStart)previewFigure(figureFrom(mode.slice(2),drawStart,p));
  else if(polygon)previewFigure({kind:"polygon",points:[...polygon,[p.x,p.y]]});
 });
 hit.addEventListener("pointerup",e=>{
  cornerDown=false;
- if(!drawStart)return;const a=drawStart,p=fromPointer(e);drawStart=null;previewEl.replaceChildren();
+ if(!drawStart)return;const a=drawStart,p=figurePoint(e);drawStart=null;previewEl.replaceChildren();showSnap(null);
  if(!p||!drawing())return;
  if(Math.hypot(px(p.x-a.x),py(p.y-a.y))<7*U()){status.textContent=t("vs.draw.tooShort");return;}
  drawFigure(figureFrom(mode.slice(2),a,p));
@@ -2796,7 +2847,7 @@ hit.addEventListener("pointerup",e=>{
 // is saved. A polygon keeps its corners, less the one the pinch's finger added.
 function cancelFigure(){
  if(cornerDown){polygon?.pop();cornerDown=false;}
- const d=shapeDrag;shapeDrag=null;drawStart=null;
+ const d=shapeDrag;shapeDrag=null;drawStart=null;showSnap(null);
  if(!d)return;
  shapeLayerEl.removeAttribute("transform");for(const n of d.ids.flatMap(groupsOf))n.removeAttribute("transform");
 }
@@ -2867,7 +2918,8 @@ hit.addEventListener("pointerdown",e=>{
    status.textContent=t("vs.select.selected",{name:list.map(s=>s.label||s.id).join(t("vs.sep.list"))});render();
  }else{selected=null;dragMove=null;findingPointer=null;}
  if(list.some(o=>o.locked)||editingObject||!b)return;
- shapeDrag={ids:list.map(o=>o.id),how,drop,start:P,centre:{x:(b.x+b.x2)/2,y:(b.y+b.y2)/2},next:null,slop:dragSlop(e)};
+ const ids=list.map(o=>o.id);
+ shapeDrag={ids,how,drop,from:how==="move"?list.flatMap(snapPoints):[],targets:how==="move"?snapTargets(ids):null,start:P,centre:{x:(b.x+b.x2)/2,y:(b.y+b.y2)/2},next:null,slop:dragSlop(e)};
  hit.setPointerCapture(e.pointerId);
 });
 hit.addEventListener("pointermove",e=>{
@@ -2875,15 +2927,22 @@ hit.addEventListener("pointermove",e=>{
  const P={x:px(p.x),y:py(p.y)},c=d.centre;
  if(!d.next&&Math.hypot(P.x-d.start.x,P.y-d.start.y)<d.slop)return;
  let dx=0,dy=0,scale=1,rotate=0;
- if(d.how==="move"){dx=P.x-d.start.x;dy=P.y-d.start.y;}
+ if(d.how==="move"){
+   dx=P.x-d.start.x;dy=P.y-d.start.y;
+   const found=snapping(e)?snapShift(d.from.map(q=>({x:q.x+dx,y:q.y+dy})),d.targets):null;
+   if(found){dx+=found.dx;dy+=found.dy;}
+   showSnap(found?.at);
+ }
  else if(d.how==="scale")scale=clamp(Math.hypot(P.x-c.x,P.y-c.y)/(Math.hypot(d.start.x-c.x,d.start.y-c.y)||1),.05,20);
- else{rotate=(Math.atan2(P.y-c.y,P.x-c.x)-Math.atan2(d.start.y-c.y,d.start.x-c.x))*180/Math.PI;rotate=((rotate+540)%360)-180;}
+ else{rotate=(Math.atan2(P.y-c.y,P.x-c.x)-Math.atan2(d.start.y-c.y,d.start.x-c.x))*180/Math.PI;rotate=((rotate+540)%360)-180;
+   // Within a few degrees of a multiple of 15, the turn takes it.
+   if(snapping(e)&&Math.abs(rotate-Math.round(rotate/15)*15)<3)rotate=Math.round(rotate/15)*15;}
  d.next={dx:dx/VW,dy:dy/VH,scale,rotate,...(d.how==="move"?{}:{center:[c.x/VW,c.y/VH]})};
  const moved="translate("+(c.x+dx)+" "+(c.y+dy)+") rotate("+rotate+") scale("+scale+") translate("+(-c.x)+" "+(-c.y)+")";
  for(const n of [...d.ids.flatMap(groupsOf),shapeLayerEl])n.setAttribute("transform",moved);
 });
 async function endShapeDrag(){
- const d=shapeDrag;if(!d)return;shapeDrag=null;
+ const d=shapeDrag;if(!d)return;shapeDrag=null;showSnap(null);
  if(d.next)await editObject(null,{ids:d.ids,transform:d.next});
  else if(d.drop){const kept=(shapeSel??[]).filter(id=>!d.drop.includes(id));shapeSel=kept.length?kept:null;}
  shapeLayerEl.removeAttribute("transform");
@@ -2956,6 +3015,8 @@ function openLink(href){
  request("ui/open-link",{url:href}).catch(()=>{window.open(href,"_blank","noopener")});
 }
 exportImageBtn.addEventListener("click",()=>openLink(exportLinks?.image));
+exportPngBtn.addEventListener("click",()=>openLink(exportLinks?.png));
+exportSvgBtn.addEventListener("click",()=>openLink(exportLinks?.svg));
 exportMarksBtn.addEventListener("click",()=>{openLink(exportLinks?.marks);status.textContent=t("vs.export.marksHint")});
 // Pick or photograph an image right here. Some hosts cannot hand chat
 // attachments to tools, so the widget sends the file itself, in slices,

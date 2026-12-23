@@ -530,11 +530,15 @@ const userEditsText = (edits) => edits.length
 // With an access key the links are signed, so an image hash alone is not
 // enough to download a picture.
 const exportLink = (hex, file) => publicUrl() + "/export/" + hex + "/" + file + (ACCESS_KEY ? "?sig=" + exportSignature(ACCESS_KEY, hex, file) : "");
-// Download links serve an image's working copy and its marks; a Graph has no image, so it gets none (yet).
-const exportLinks = (imageId) => publicUrl() && /^img:/.test(imageId) ? {
-  image: exportLink(imageId.slice(4), "image.jpg"),
-  marks: exportLink(imageId.slice(4), "marks.svg"),
-} : undefined;
+// Download links serve the canvas as it is seen (PNG, SVG: picture, figures and marks), and for an image also its
+// working copy and its marks alone. A Graph has no image; its id is random, so it names the download like a content hash.
+const exportLinks = (imageId) => {
+  const name = publicUrl() && (/^img:/.test(imageId) ? imageId.slice(4) : /^gph:/.test(imageId) ? "gph-" + imageId.slice(4) : null);
+  return name ? { png: exportLink(name, "canvas.png"), svg: exportLink(name, "canvas.svg"),
+    ...(/^img:/.test(imageId) ? { image: exportLink(name, "image.jpg"), marks: exportLink(name, "marks.svg") } : {}) } : undefined;
+};
+
+const ExportLinksSchema = z.object({ png: z.string(), svg: z.string(), image: z.string().optional(), marks: z.string().optional() });
 
 // Render logs show what each call costs: text the model reads, images the
 // model sees, and bytes only the widget gets.
@@ -1241,7 +1245,7 @@ function makeServer() {
         "Choose color, size and pen YOURSELF; never ask the user. pen = precise points, outlines and paths; highlighter = translucent band to cover an area or follow a feature without hiding it. Sizes fine < thin < medium (default) < thick: a line must be narrower than the thing it follows (a fine trace, a pen stroke, a crack), thick only for large regions. " +
         "The result lists each changed mark's ink width in image pixels with warnings, and the verification image draws ink at its real width: if ink hides its target or is too faint, redraw the same id with another size or pen. " +
         "Mark types: point, rect, arrow (head = target) and polyline (`points`, up to 128 ordered vertices; `smooth` for a freehand curve, `closed` to circle something) for paths such as traces, wires, roads, outlines, handwriting strokes or loose circles. A rotated or perspective box (a tilted label, a screen or sign seen at an angle) is a quadrilateral: a polyline with `closed: true` and its 4 corners in order (not a rect, which is always axis-aligned); follow only what is visible in zoomed process_image output, and say where a path is hidden. " +
-        "`marksFile`: an Estampes marks SVG the user exported earlier and attached again; its marks are restored onto this image. The result has download links (`exports`) for the image and a layered marks SVG; give them when the user wants to save or export. " +
+        "`marksFile`: an Estampes marks SVG the user exported earlier and attached again; its marks are restored onto this image. The result has download links (`exports`): the canvas as seen (`png`, `svg`) and, for a picture, the `image` itself and a layered `marks` SVG; give them when the user wants to save or export. " +
         "PAIRED VIEW: to compare two DIFFERENT images side by side (a schematic and a board photo, a map and an aerial photo, a drawing and the object), pass the second as `pairImage`/`pairImageUrl`/`pairImageId`: it shows on the RIGHT, the first image on the LEFT. The images are never overlaid. Each annotation takes `side` (left|right, default left) with coordinates normalized to that image; ids are unique across both. `links` records that a left mark and a right mark are the same thing (same part, net, pin, building...), with your `confidence`. Every result lists all links as a table: use it to remember and reason about earlier matches, and trust USER CONFIRMED / USER REJECTED over your own guess. " +
         "CLAIMS AND EVIDENCE: a note on a mark and a link are claims. Give `evidence` for them: each item says what you see (`says`), what kind of clue it is, and the `region` (full-image 0..1, `side` in a paired view) where the user can zoom in to check it; list what is unresolved in `ambiguities`. Your evidence is recorded as your own observation: a claim stays UNVERIFIED until the user confirms it in the canvas or a tool's evidence backs it, whatever your confidence, so call such claims candidates, not facts. A claim the user REJECTED is remembered for that place even if its marks are deleted; repeating it without new evidence is refused. " +
         "WORKSPACE: for THREE OR MORE images, or to combine canvases, use create_workspace / merge_workspaces and then pass `workspaceId` here: every image keeps its own marks; each annotation, finding and evidence names its `item` (wi-1, wi-2…, default the first) with coordinates normalized to that image, links are { id, fromItem, from, toItem, to }, and remove entries may be 'wi-2:markId'. Never stitch images into one picture to show them together. " +
@@ -1263,9 +1267,9 @@ function makeServer() {
         marks: z.array(z.record(z.string(), z.unknown())).optional(),
         layers: z.array(LayerSchema).optional(),
         check: CheckSummarySchema.optional(),
-        exports: z.object({ image: z.string(), marks: z.string() }).optional(),
+        exports: ExportLinksSchema.optional(),
         pair: z.object({ imageId: z.string(), width: z.number(), height: z.number(),
-          exports: z.object({ image: z.string(), marks: z.string() }).optional() }).optional(),
+          exports: ExportLinksSchema.optional() }).optional(),
         workspace: z.object({ id: z.string(), name: z.string(), nameKey: z.string().optional(), nameParams: z.record(z.string(), z.unknown()).optional(), revision: z.number(), items: z.array(z.record(z.string(), z.unknown())) }).optional(),
         links: z.array(z.record(z.string(), z.unknown())).optional(),
         awaitingUpload: z.boolean().optional(),
@@ -3639,23 +3643,29 @@ const httpServer = createHttpServer((req, res) => {
   // Downloads for the canvas: the working image (EXIF-oriented, long side
   // <= 4096, the frame every coordinate refers to) and a layered marks SVG.
   // No access key: the id is a content hash, unguessable without the image.
-  const exportMatch = /^\/export\/([0-9a-f]{16})\/(image\.jpg|marks\.svg)$/.exec(url.pathname);
-  if (exportMatch && req.method === "GET") {
-    const imageId = "img:" + exportMatch[1];
-    const svg = exportMatch[2] === "marks.svg";
-    if (!exportAllowed(ACCESS_KEY, exportMatch[1], exportMatch[2], url.searchParams.get("sig"))) {
+  const exportMatch = /^\/export\/([0-9a-f]{16}|gph-[0-9a-f]{16})\/(image\.jpg|marks\.svg|canvas\.png|canvas\.svg)$/.exec(url.pathname);
+  if (exportMatch && req.method === "GET" && (!exportMatch[1].startsWith("gph-") || exportMatch[2].startsWith("canvas."))) {
+    const [, name, file] = exportMatch, imageId = name.startsWith("gph-") ? "gph:" + name.slice(4) : "img:" + name;
+    const type = { "image.jpg": "image/jpeg", "canvas.png": "image/png" }[file] ?? "image/svg+xml; charset=utf-8";
+    if (!exportAllowed(ACCESS_KEY, name, file, url.searchParams.get("sig"))) {
       res.writeHead(403, { "content-type": "text/plain; charset=utf-8" });
       res.end("This download link is not signed for this server. Ask for the canvas again to get a fresh link.");
       return;
     }
+    const make = async (entry) => {
+      if (file === "image.jpg") return entrySharp(entry).jpeg({ quality: 92 }).toBuffer();
+      if (file === "marks.svg") return Buffer.from(exportMarksSvg(entry, publicMarks(entry), publicLayers(entry)));
+      const maxSide = Math.min(4096, Math.max(1600, entry.width, entry.height));
+      return (await renderCanvas(entry, { maxSide, format: file.slice(-3), labels: "all" })).data;
+    };
     ensureImage(imageId).then((entry) => {
-      Promise.resolve(svg ? Buffer.from(exportMarksSvg(entry, publicMarks(entry), publicLayers(entry))) : entrySharp(entry).jpeg({ quality: 92 }).toBuffer())
-      .then((body) => {
+      make(entry).then((body) => {
         res.writeHead(200, {
-          "content-type": svg ? "image/svg+xml; charset=utf-8" : "image/jpeg",
-          "content-disposition": "attachment; filename=\"estampes-" + exportMatch[1] + (svg ? "-marks.svg" : ".jpg") + "\"",
+          "content-type": type,
+          "content-disposition": "attachment; filename=\"estampes-" + name + ({ "image.jpg": ".jpg", "marks.svg": "-marks.svg", "canvas.png": "-canvas.png", "canvas.svg": "-canvas.svg" }[file]) + "\"",
           "x-content-type-options": "nosniff",
-          "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'",
+          // The canvas SVG carries its picture (and image layers) as data URIs.
+          "content-security-policy": "default-src 'none'; img-src data:; style-src 'unsafe-inline'",
           "cache-control": "no-store",
         });
         res.end(body);
