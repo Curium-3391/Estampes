@@ -1,0 +1,62 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Estampes online demo</title>
+<link rel="icon" href="icon.png">
+<style>
+  :root { color-scheme: light dark; }
+  body { margin: 0; font: 16px/1.5 system-ui, sans-serif; background: Canvas; color: CanvasText; }
+  header, main, footer { max-width: 1280px; margin: 0 auto; padding: 12px 16px; }
+  h1 { font-size: 1.3rem; margin: 0 0 4px; }
+  header p { margin: 4px 0; }
+  .note { font-size: .9rem; opacity: .75; }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
+  iframe { width: 100%; height: 720px; border: 1px solid #8886; border-radius: 12px; }
+  aside { position: sticky; top: 12px; border: 1px solid #8886; border-radius: 12px; padding: 12px; }
+  aside h2 { font-size: 1rem; margin: 0 0 8px; }
+  #log { max-height: 55vh; overflow-y: auto; }
+  #log p { margin: 0 0 8px; padding: 8px 10px; border-radius: 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  #log .ai { background: #e8a33d26; }
+  #log .me { background: #3b82f626; margin-left: 24px; }
+  button { font: inherit; padding: 6px 12px; border-radius: 8px; cursor: pointer; }
+  footer { font-size: .9rem; }
+  @media (max-width: 860px) {
+    main { grid-template-columns: minmax(0, 1fr); padding-bottom: 36vh; }
+    aside { position: fixed; top: auto; bottom: 0; left: 0; right: 0; border-radius: 12px 12px 0 0; background: Canvas; box-shadow: 0 -2px 12px #0004; z-index: 1; }
+    #log { max-height: 20vh; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1 data-en="Estampes: try the shared canvas" data-zh="Estampes：試用共享畫布"></h1>
+  <p data-en="You and an AI point at the same picture. Drag its boxes, confirm or reject what it claims, or draw your own marks." data-zh="你和 AI 指著同一張圖說話。拖拉它的框、確認或否決它的說法，或畫上你自己的標記。"></p>
+  <p class="note" data-en="This page has no AI and no server: the replies follow a fixed script, and nothing you do leaves your browser." data-zh="這個網頁沒有接 AI，也沒有伺服器：回覆是照固定腳本產生的，你的操作不會離開瀏覽器。"></p>
+  <p class="note"><a id="other-lang"></a> · <a href="https://github.com/Curium-3391/Estampes" data-en="Run the real thing (GitHub)" data-zh="架設完整版（GitHub）"></a></p>
+</header>
+<main>
+  <iframe id="widget" title="Estampes canvas"></iframe>
+  <aside>
+    <h2 data-en="Chat (scripted)" data-zh="對話（腳本示範）"></h2>
+    <div id="log" aria-live="polite"></div>
+    <button id="look" data-en="Ask what the AI sees now" data-zh="請 AI 看我改了什麼"></button>
+    <button id="reset" data-en="Start over" data-zh="重新開始"></button>
+  </aside>
+</main>
+<script>
+  // ?lang= wins over the browser's language. The widget reads it as the host's locale.
+  const asked = new URLSearchParams(location.search).get("lang") || navigator.language;
+  window.DEMO_LOCALE = /^zh/i.test(asked) ? "zh-TW" : "en";
+  const zh = DEMO_LOCALE === "zh-TW";
+  document.documentElement.lang = DEMO_LOCALE;
+  for (const el of document.querySelectorAll("[data-en]")) el.textContent = zh ? el.dataset.zh : el.dataset.en;
+  const other = document.getElementById("other-lang");
+  other.textContent = zh ? "English" : "繁體中文";
+  other.href = "?lang=" + (zh ? "en" : "zh-TW");
+</script>
+<script type="importmap">{"imports":{"node:crypto":"./shims/crypto.js","zod":"./vendor/zod/index.js"}}</script>
+<script type="module" src="demo.js"></script>
+</body>
+</html>

@@ -111,3 +111,34 @@ test("on a phone-sized touch screen the view fits without sideways scrolling and
     assert.deepEqual(ui.errors, []);
   } finally { await s.close(); }
 });
+
+test("a readout of another module's model uses the shared read, and shows nothing once that read is refused (#389)", { skip: noBrowser, timeout: 120000 }, async () => {
+  const s = await startStack({ cas: false }); await s.enable(["org.estampes.graph"]);
+  try {
+    let refused = false; const calls = [];
+    const intercept = async (params, call) => {
+      if (params.name === "execute_module" && params.arguments.module === MOD) {
+        calls.push([params.arguments.capability, params.arguments.params]);
+        if (refused) throw new Error("that module is not enabled");
+        return ok({ instance: { id: "md:0123456789ab", revision: 1, value: { n: 7 } } });
+      }
+      if (params.name === "surface_get_state") {
+        const r = await call(params), sc = structuredClone(r.structuredContent), id = "p:view-x0";
+        sc.panels.push({ panelId: id, kind: "module-view", module: MOD, panel: "view-x", view: "x", open: true, title: "Explorer", moduleState: "enabled" });
+        for (const lay of Object.values(sc.layouts)) { lay.order.push(id); lay.placements[id] = { mode: "normal", rect: { x: 0.5, y: 0, w: 0.5, h: 1 }, z: 5 }; }
+        sc.moduleViews = { [id]: { module: MOD, view: "x", reads: ["design"], sources: { design: { module: "org.example.core", model: "design" } }, actions: [], bound: { design: "md:0123456789ab" }, instances: {},
+          renderer: { type: "declarative", schema: "estampes.renderer.declarative/1", payload: { root: { type: "readout", label: "N", model: "design", path: "/n" } } } } };
+        return { content: r.content, structuredContent: sc };
+      }
+      return undefined;
+    };
+    const canvas = await s.call("execute_module", { module: "org.estampes.graph", capability: "plot_function", params: { expression: "x" }, newCanvas: { kind: "graph" } });
+    const imageId = (JSON.stringify(canvas.structuredContent).match(/gph:[0-9a-f]{16}/) ?? [])[0];
+    const ui = await s.open({ imageId, intercept });
+    const shown = (want) => ui.page.waitForFunction((w) => document.querySelector("iframe").contentDocument.querySelector(".mv output")?.textContent === w, want, { timeout: 30000 });
+    await shown("7");
+    assert.deepEqual(calls[0], ["models.shared.get", { module: "org.example.core", model: "design", id: "md:0123456789ab" }]);
+    refused = true;
+    await shown("—");
+  } finally { await s.close(); }
+});

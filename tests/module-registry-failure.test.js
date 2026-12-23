@@ -17,7 +17,7 @@ const canvases = { ensure: ensureImage, create: createBlankCanvas, save: async (
 // Turning registry.json into a non-empty directory makes the atomic rename
 // fail, the same way a full or read-only disk would.
 async function breakFile(file) { await rm(file, { force: true }); await mkdir(file, { recursive: true }); await writeFile(join(file, "blocker"), "x"); }
-async function fixFile(file) { await rm(file, { recursive: true, force: true }); }
+async function fixFile(file) { await rm(file, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); }
 
 test("registry: a failed enable leaves the module in its persisted state, and the next enable succeeds", async () => {
   const dir = await mkdtemp(join(tmpdir(), "estampes-reg-fail-"));

@@ -11,6 +11,7 @@ export const PERMISSIONS = Object.freeze({
   "workspace.write": { risk: "low", zh: t("perm.workspaceWrite", undefined, "zh-TW"), en: t("perm.workspaceWrite", undefined, "en") },
   "asset.read.selected": { risk: "medium", zh: t("perm.assetReadSelected", undefined, "zh-TW"), en: t("perm.assetReadSelected", undefined, "en") },
   "module.storage.write": { risk: "medium", zh: t("perm.moduleStorageWrite", undefined, "zh-TW"), en: t("perm.moduleStorageWrite", undefined, "en") },
+  "module.models.read": { risk: "medium", zh: t("perm.moduleModelsRead", undefined, "zh-TW"), en: t("perm.moduleModelsRead", undefined, "en") },
   "cas.compute": { risk: "medium", zh: t("perm.casCompute", undefined, "zh-TW"), en: t("perm.casCompute", undefined, "en") },
   "network.request.approved": { risk: "high", zh: t("perm.networkRequestApproved", undefined, "zh-TW"), en: t("perm.networkRequestApproved", undefined, "en") },
   "ui.sandboxed-frame": { risk: "high", zh: t("perm.uiSandboxedFrame", undefined, "zh-TW"), en: t("perm.uiSandboxedFrame", undefined, "en") },

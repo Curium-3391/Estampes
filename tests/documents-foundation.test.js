@@ -200,6 +200,12 @@ test("JSON byte budgets include escaping and UTF-8; canonical raw fields cannot 
   fail(()=>parseDocumentJson(" ".repeat(64*1024*1024+1)),"LIMIT");
   fail(()=>parse(CommitRootSchema,{...root(),extra:"x".repeat(65536)}),"LIMIT");
 });
+test("JSON byte budgets match the encoded size for every kind of character and number", () => {
+  const characters=["a",'"',"\\","\b","\f","\n","\r","\t","\u0000","\u001f","\u007f","é","\u07ff","\u0800","中","\ud800","\udc00","😀","\udfff","\uffff"];
+  const values=[...characters,...characters.flatMap(a=>characters.map(b=>a+b)),characters.join(""),0,-0,1e21,-1.5e-7,123456789.125,true,false,null];
+  for(const value of values){const size=Buffer.byteLength(JSON.stringify(value));assertJson(value,{maxBytes:size});fail(()=>assertJson(value,{maxBytes:size-1}),"LIMIT");}
+  assert.throws(()=>assertJson({a:[1,{b:undefined}]}),e=>e.code==="INVALID_INPUT"&&e.path.join(".")==="a.1.b");
+});
 // The original isolation seal is preserved in source-index.json. PR-1B
 // authorizes product integration and must preserve newer main, so protect its
 // untouched files and explicitly enumerate the allowed integration seams.

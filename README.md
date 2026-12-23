@@ -6,7 +6,13 @@ Put a photo on the canvas and point at it together. Draw, plot and measure on th
 
 [![M8ven Score](https://m8ven.ai/badge/mcp/curium-3391-estampes-gzwn2t?v=555a26cb79941f5f59b88979b3085efa)](https://m8ven.ai/mcp/curium-3391-estampes-gzwn2t?s=readme)
 
+**[Try it in your browser](https://curium-3391.github.io/Estampes/)** (a scripted demo, nothing to install)
+
 [繁體中文說明](docs/zh-TW/README.md) · [Quick start](docs/QUICKSTART.md) · [Deployment](docs/DEPLOYMENT.md) · [Changelog](CHANGELOG.md)
+
+![The AI boxes the wrong chip, the user drags the box to the right one, and the AI reads the correction.](docs/images/demo.gif)
+
+<sub>Real Estampes canvas in a simulated chat host; the chat lines are scripted. Photo: <a href="https://zenodo.org/records/3886553">PCB DSLR Dataset</a>, CC BY 4.0, cropped.</sub>
 
 ## Why
 

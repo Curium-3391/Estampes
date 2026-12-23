@@ -43,6 +43,7 @@ export function validateSandboxedWeb(payload, ctx) {
     if (!st || typeof st !== "object" || Array.isArray(st)) fail("payload.state", "must be an object");
     for (const k of Object.keys(st)) if (!["model", "report"].includes(k)) fail("payload.state." + k, "is not part of estampes.renderer.sandboxed-web/1");
     if (typeof st.model !== "string" || !ctx.view.reads.includes(st.model)) fail("payload.state.model", "must be one of the view's reads");
+    if (ctx.shared?.has(st.model)) fail("payload.state.model", "must be one of this module's own models; another module's data is read-only");
     const r = st.report;
     if (!r || typeof r !== "object" || Array.isArray(r)) fail("payload.state.report", "must say which action keeps the reported state");
     for (const k of Object.keys(r)) if (!["action", "path", "param", "minIntervalMs"].includes(k)) fail("payload.state.report." + k, "is not part of estampes.renderer.sandboxed-web/1");
