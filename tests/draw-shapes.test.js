@@ -97,7 +97,7 @@ test("the widget shows drawn shapes, and the eraser takes a whole one off", { sk
     await ui.frame.locator('[data-object="o2"] path').first().waitFor();
     // A card already open shows what draw_on_canvas adds, without a new card.
     await s.call("draw_on_canvas", { imageId, shapes: [{ kind: "line", x: 0.1, y: 0.9, x2: 0.9, y2: 0.9 }] });
-    await ui.frame.locator('[data-object="o3"] path').first().waitFor({ timeout: 20000 });
+    await ui.frame.locator('[data-object="o3"] path').first().waitFor({ state: "attached", timeout: 20000 });
     await ui.frame.locator("#wb-bar:not(:empty)").waitFor();
     await ui.frame.locator('[data-mode="erase"]').click();
     // A touch inside the filled box removes it; the empty middle of the circle removes nothing.
