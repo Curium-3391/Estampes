@@ -8,16 +8,21 @@ unchanged without it.
 ## Build and run
 
 The SDK (`pavane-sdk`, MPL-2.0) is not published to a package index and is not
-copied into this repository, so you need a checkout of its `sdk/` folder:
+copied into this repository, so you need a checkout of its `sdk/` folder at the
+commit named in `sdk.pin`:
 
 ```sh
-PAVANE_SDK_DIR=/path/to/sdk PAVANE_SDK_REVISION=<commit> \
-  docker compose -f compose.yaml -f compose.pavane.yaml up -d --build
+PAVANE_SDK_DIR=/path/to/sdk docker compose -f compose.yaml -f compose.pavane.yaml up -d --build
 ```
 
-`hello` reports the SDK version, a hash of the installed SDK sources and the
-ngspice version, so a result can be traced to exact code. `PAVANE_SDK_REVISION`
-is only a label on the image.
+The image builds a wheel from that folder and **fails unless the version, the
+hash of the installed sources and the hash of the wheel equal `sdk.pin`**. The
+wheel stays in the image (`/opt/wheel`), and `hello` reports the version, the
+source hash (`sdkHash`) and the ngspice version.
+
+To move to another SDK: change `version`, `pavaneCommit` and the two hashes in
+`sdk.pin`. A failing build prints the values it found; check that the checkout
+is the commit you meant before copying them.
 
 The container has no network, a read-only root, uid 1000, no capabilities and
 process, memory and CPU limits.

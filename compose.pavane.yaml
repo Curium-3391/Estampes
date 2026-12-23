@@ -17,8 +17,7 @@ services:
       context: ./pavane-service
       additional_contexts:
         pavane-sdk: ${PAVANE_SDK_DIR:?set PAVANE_SDK_DIR to the folder that holds the Pavane SDK pyproject.toml}
-      args:
-        PAVANE_SDK_REVISION: ${PAVANE_SDK_REVISION:-unrecorded}
+      # Which SDK is accepted is fixed by pavane-service/sdk.pin.
     image: estampes-pavane:local
     container_name: estampes-pavane
     restart: unless-stopped

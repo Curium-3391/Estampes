@@ -1,11 +1,11 @@
 """The only place that calls the Pavane SDK. A request carries `circuit-ir/1`,
 or netlist text that the SDK's allow-list parser turns into it; never a path.
 The SDK builds what ngspice runs and inserts only registered models."""
-import hashlib
 from functools import lru_cache
 from pathlib import Path
 
 from .limits import PavaneError
+from .pin import source_hash
 
 CIRCUIT = {"ir", "netlist", "subckt", "portMap", "supplies"}
 FIELDS = {
@@ -56,18 +56,13 @@ def engine_info():
         from pavane_sdk.models.registry import ModelRegistry
     except Exception as exc:
         raise PavaneError("engine_unavailable", "the Pavane SDK cannot be imported (%s)" % type(exc).__name__)
-    root = Path(pavane_sdk.__file__).parent
-    digest = hashlib.sha256()
-    for path in sorted(root.rglob("*")):
-        if path.is_file() and "__pycache__" not in path.parts:
-            digest.update(str(path.relative_to(root)).encode() + b"\0" + hashlib.sha256(path.read_bytes()).digest())
     try:
         models = ModelRegistry.from_env().describe()
     except Exception as exc:  # a configured model that is missing or changed
         raise PavaneError("engine_unavailable", "a configured device model was refused (%s)" % type(exc).__name__)
     return {
         "sdkVersion": api.SDK_VERSION,
-        "sdkHash": "sha256:" + digest.hexdigest(),
+        "sdkHash": source_hash(Path(pavane_sdk.__file__).parent),
         "ngspiceVersion": api.ngspice_version(),
         "models": models,
     }
