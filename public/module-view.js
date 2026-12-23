@@ -9,16 +9,18 @@ const MV_TYPES=new Set(["stack","text","readout","toggle","number","select","but
 const mvState=id=>{let s=mv.get(id);if(!s){s={values:{},loaded:null,busy:false,msg:"",kind:""};mv.set(id,s);}return s;};
 const mvPointer=(value,path)=>{let v=value;for(const seg of String(path).slice(1).split("/")){if(v==null||typeof v!=="object"||!Object.prototype.hasOwnProperty.call(v,seg))return undefined;v=v[seg];}return v;};
 const mvText=(node,field)=>{const loc=node[field+"I18n"];const lang=(typeof i18nLocale==="function"?i18nLocale():"")||"";return (loc&&(loc[lang]??loc[lang.split("-")[0]]))??node[field]??"";};
-function mvBoundKey(def){return JSON.stringify(def?.bound??{});}
+function mvBoundKey(def){return JSON.stringify([def?.bound??{},def?.blocked??{}]);}
+// Which host capability reads the instance bound to a name: the module's own, or another module's shared model (#389).
+const mvGet=(p,def,name,id)=>{const src=def.sources?.[name];return wbCall("execute_module",{module:p.module,capability:src?"models.shared.get":"models.get",params:src?{module:src.module,model:src.model,id}:{model:name,id}});};
 async function mvLoad(p){
  const def=wb.moduleViews?.[p.panelId],s=mvState(p.panelId);
  if(!def||def.unavailable||p.moduleState!=="enabled")return;
  const next={};let failed=null;
  for(const name of def.reads){
   const id=def.bound?.[name];if(!id){next[name]=null;continue;}
-  try{const r=await wbCall("execute_module",{module:p.module,capability:"models.get",params:{model:name,id}});
+  try{const r=await mvGet(p,def,name,id);
    const inst=r.data?.instance;next[name]=inst?{id:inst.id,revision:inst.revision,value:inst.value}:null;}
-  catch(err){if(err.code==="stale")return;next[name]=s.values[name]??null;failed=err;}
+  catch(err){if(err.code==="stale")return;next[name]=def.sources?.[name]&&!err.transient?null:s.values[name]??null;failed=err;}
  }
  const changed=JSON.stringify(next)!==JSON.stringify(s.values);
  s.loaded=mvBoundKey(def);
@@ -89,10 +91,12 @@ function mvDraw(p){
  if(p.moduleState!=="enabled")return note(t("wb.view.moduleOff"));
  const root=def.renderer?.type==="declarative"?def.renderer.payload?.root:null;
  if(!root)return note(t("wb.view.none"));
- const missing=def.reads.some(m=>!def.bound?.[m]);
+ for(const name of Object.keys(def.blocked??{}))s.values[name]=null;
+ const missing=def.reads.some(m=>!def.bound?.[m]&&!def.blocked?.[m]);
  body.replaceChildren(h("div",{class:"mv","aria-busy":String(s.busy)},
   h("div",{class:"mv-bar"},h("button",{class:"wb-mini mv-refresh",type:"button",title:t("wb.view.refresh"),"aria-label":t("wb.view.refresh"),onclick:async()=>{s.loaded=null;await wbLoad();}},"↻")),
   mvNode(p,def,s,root,1),
+  ...Object.keys(def.blocked??{}).map(name=>h("p",{class:"wb-note mv-note"},t("wb.view.sharedUnavailable",{source:def.sources[name].module}))),
   missing?h("p",{class:"wb-note mv-note"},t("wb.view.noInstance")):null,
   // Nothing is sent again from here: the button reads the stored values, and the person uses the control again if they are unchanged.
   s.fail?wbFail(s.fail.err,async()=>{s.fail=null;s.loaded=null;mvDraw(p);await wbLoad();},s.fail.kind==="write"?t("wb.net.reread"):undefined):null,
@@ -106,11 +110,14 @@ function renderModuleView(p){
  if(def&&!def.unavailable&&p.moduleState==="enabled"&&s.loaded!==mvBoundKey(def)){s.loaded=mvBoundKey(def);mvLoad(p);}
 }
 // Values are refreshed every few seconds while a view is open and the page is visible (the assistant or another window may change them).
-setInterval(()=>{
+setInterval(async()=>{
  if(document.visibilityState!=="visible"||!wb.surface)return;
  const open=openPanels().filter(p=>p.kind==="module-view");
  if(!open.length)return;
- if(open.some(p=>{const d=wb.moduleViews?.[p.panelId];return d&&!d.unavailable&&p.moduleState==="enabled"&&d.reads.some(m=>!d.bound?.[m]);}))return void wbLoad();
+// A name with nothing bound reads the surface again. With another module's data in the view (#389) the loaded values are refreshed too: one
+ // source that cannot be read must not freeze the others.
+ const unbound=open.map(p=>wb.moduleViews?.[p.panelId]).filter((d,i)=>d&&!d.unavailable&&open[i].moduleState==="enabled"&&d.reads.some(m=>!d.bound?.[m]));
+ if(unbound.length){const loaded=wbLoad();if(!unbound.some(d=>d.sources))return;await loaded;}
  for(const p of open){
   if(wb.moduleViews?.[p.panelId]?.renderer?.type==="flow-graph"){if(!fvState(p.panelId).busy)fvLoad(p);continue;}
   if(wb.moduleViews?.[p.panelId]?.renderer?.type==="sandboxed-web"){svSync(p.panelId,true);continue;}

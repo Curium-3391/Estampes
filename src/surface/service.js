@@ -7,6 +7,7 @@ import { localized } from "../modules/manifest.js";
 import { PROFILES, applyLayoutOp, reconcile, LayoutError, MAX_PANELS } from "./layout.js";
 import { SurfaceError } from "./store.js";
 import { viewPanels } from "./module-views.js";
+import { readName, sharedSource } from "../modules/shared-models.js";
 
 const OpSchema = z.discriminatedUnion("op", [
   z.object({ op: z.literal("open-panel"), module: z.string().max(100), panel: z.string().max(40), notebook: z.string().regex(/^nb:[0-9a-f]{12}$/).optional(),
@@ -102,8 +103,14 @@ export function createSurfaceService({ store, registry, notebooks, models = () =
                 const mod2 = models();
                 const def = mod.manifest.views.find((v) => v.id === desc.view);
                 for (const [name, id] of Object.entries(op.models)) {
-                  if (!def.reads.includes(name)) throw new SurfaceError("the view " + desc.view + " does not read " + name);
-                  if (!mod2 || !(await mod2.list({ module: op.module, model: name })).some((r) => r.id === id)) throw new SurfaceError("no " + name + " instance " + id + " of " + op.module);
+                  const read = def.reads.find((r) => readName(r) === name);
+                  if (!read) throw new SurfaceError("the view " + desc.view + " does not read " + name);
+                  let source = { module: op.module, model: name };
+                  if (typeof read !== "string") {
+                    if (sharedSource(registry, op.module, read).reason) throw new SurfaceError(desc.view + " cannot read " + read.module + " " + read.model + " now");
+                    source = { module: read.module, model: read.model };
+                  }
+                  if (!mod2 || !(await mod2.list(source)).some((r) => r.id === id)) throw new SurfaceError("no " + name + " instance " + id + " of " + source.module);
                 }
                 inst.models = op.models;
               }

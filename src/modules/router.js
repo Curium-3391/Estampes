@@ -15,6 +15,7 @@ import { register, sourceChanged, markStale, bindingsOf, MAX_DERIVED_PER_CANVAS 
 import { deliverBroadcast } from "../documents/derived-broadcast.js";
 import { ModelError } from "../models/store.js";
 import { allCapabilities, runHostCapability, runUiCapability } from "./model-capabilities.js";
+import { READ_PERMISSION, readName, sharedReader } from "./shared-models.js";
 import { randomBytes } from "node:crypto";
 
 // A string in a v2 module's input that names a document (an image, a Graph
@@ -152,7 +153,7 @@ export function createRouter({ registry, audit, canvases, runtimes, jobs = null,
       if (cap.host === "models") {
         if (imageId || newCanvas) throw new ModuleError(capId + " does not work on a canvas; leave canvas and newCanvas out");
         let out;
-        try { out = await runHostCapability({ store: modelStore(), manifest, capability: capId, input }); } catch (error) { throw asModuleError(error); }
+        try { out = await runHostCapability({ store: modelStore(), manifest, capability: capId, input, registry, fail: (message, code) => new ModuleError(message, code) }); } catch (error) { throw asModuleError(error); }
         audit.record({ kind: "run.host", module: manifest.id, capability: capId, ms: Date.now() - started });
         return { module: manifest, capability: cap, entry: null, createdCanvas: false, scene: { created: [], updated: [], deleted: [], published: [], refs: {}, notes: [], revision: null }, summary: out.summary, data: out.data, ms: Date.now() - started };
       }
@@ -255,6 +256,18 @@ export function createRouter({ registry, audit, canvases, runtimes, jobs = null,
         ctx.models = {
           list: async (name) => { typeOf(name); return modelStore().list({ module: manifest.id, model: name }); },
           read: async (name, id) => { try { return await modelStore().read({ module: manifest.id, type: typeOf(name), id }); } catch (error) { throw asModuleError(error); } },
+        };
+      }
+      // #389: a built-in module reads the models of other modules that this capability declares (`reads`), by their declared names. Read-only.
+      const sharedReads = manifest.v2?.reads?.[capId];
+      if (builtin && sharedReads?.length && effective.includes(READ_PERMISSION)) {
+        const reader = sharedReader({ registry, store: { list: (q) => modelStore().list(q), read: (q) => modelStore().read(q) }, manifest, fail: (message, code) => new ModuleError(message, code) });
+        const sourceOf = (name) => sharedReads.find((r) => readName(r) === name) ?? (() => { throw new ModuleError(capId + " did not declare that it reads " + JSON.stringify(name), "permission"); })();
+        // A provider that was disabled, updated or re-permissioned while this ran drops the result, as for `uses`.
+        const remember = (source) => { const m = reader.open(source).provider; usedKeys.set(source.module, JSON.stringify([m.record.state, m.record.version, [...(m.record.granted ?? [])].sort()])); };
+        ctx.shared = {
+          list: async (name) => { const source = sourceOf(name); remember(source); return reader.list(source); },
+          read: async (name, id) => { const source = sourceOf(name); remember(source); try { return await reader.read(source, id); } catch (error) { throw asModuleError(error); } },
         };
       }
       // The original image of the target canvas, for built-in modules and for
