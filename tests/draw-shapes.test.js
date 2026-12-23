@@ -192,19 +192,28 @@ test("the user draws, moves, resizes, turns and copies figures on the canvas", {
     close(list[0].props.x2, 0.5);
     // The canvas takes the next change once it has the answer to the last one.
     const idle = () => ui.frame.locator("#shape-copy:enabled").waitFor();
+    // The grip and the figure's centre on screen, read together once the page has
+    // stopped moving: panels above the canvas load after an edit and shift it.
     const grip = async (name) => {
       await idle();
-      await ui.frame.locator("#surface").scrollIntoViewIfNeeded();
-      const box = await ui.frame.locator('#shape-selection [data-grip="' + name + '"]').boundingBox();
-      return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+      let last = "";
+      for (let i = 0; i < 50; i++) {
+        await ui.frame.locator("#surface").scrollIntoViewIfNeeded();
+        const box = await ui.frame.locator('#shape-selection [data-grip="' + name + '"]').boundingBox();
+        const now = { g: { x: box.x + box.width / 2, y: box.y + box.height / 2 }, centre: await at(0.4, 0.4) };
+        if (JSON.stringify(now) === last) return now;
+        last = JSON.stringify(now);
+        await ui.page.waitForTimeout(250);
+      }
+      assert.fail("the page kept moving: " + last);
     };
-    let g = await grip("scale"), centre = await at(0.4, 0.4);
+    let { g, centre } = await grip("scale");
     await ui.page.mouse.move(g.x, g.y); await ui.page.mouse.down();
     await ui.page.mouse.move(centre.x + (g.x - centre.x) * 1.5, centre.y + (g.y - centre.y) * 1.5, { steps: 6 }); await ui.page.mouse.up();
     list = await until((l) => l[0].props.x2 - l[0].props.x > 0.25);
     close(list[0].props.x2 - list[0].props.x, 0.3, 0.03);
     // Turned, a box becomes a polygon with the same corners.
-    g = await grip("rotate"); centre = await at(0.4, 0.4);
+    ({ g, centre } = await grip("rotate"));
     await ui.page.mouse.move(g.x, g.y); await ui.page.mouse.down();
     await ui.page.mouse.move(centre.x + (centre.y - g.y), centre.y, { steps: 6 }); await ui.page.mouse.up();
     list = await until((l) => l[0].props.kind === "polygon");
