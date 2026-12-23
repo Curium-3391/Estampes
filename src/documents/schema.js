@@ -1,6 +1,7 @@
 // Versioned read models. Imported nowhere by existing tools or stores.
 import { z } from "zod";
-import { OBJECT_TYPES, COLOR_NAMES, PLOT_TYPES, compilePlot } from "../scene/objects.js";
+import { OBJECT_TYPES, COLOR_NAMES } from "../scene/objects.js";
+import { compileExpression } from "../scene/expression.js";
 import { DocumentIdSchema, SceneIdSchema, AnnotationIdSchema, ObjectIdSchema, LayerIdSchema, FrameIdSchema,
   BindingIdSchema, EventIdSchema, CommandIdSchema, TransactionIdSchema, AssetRefSchema, LegacySetKeySchema } from "./identity.js";
 import { RefSchema, ObjectRefSchema } from "./references.js";
@@ -76,8 +77,8 @@ const objectVariants = Object.entries(OBJECT_TYPES).map(([type, spec]) => z.obje
   props: type === "image" ? z.object({ asset: AssetRefSchema, region: spec.props.shape.region, source: z.string().max(100).optional() }).strict() : spec.props,
 }).strict());
 export const SceneObjectSchema = bounded(z.union([...objectVariants, EmbeddedDocumentObjectSchema])).superRefine((o, ctx) => {
-  if (PLOT_TYPES.includes(o.type)) {
-    try { compilePlot(o.type, o.props); } catch { issue(ctx, "INVALID_INPUT", "Invalid function expression", ["props","expression"]); }
+  if (o.type === "function-plot") {
+    try { compileExpression(o.props.expression); } catch { issue(ctx, "INVALID_INPUT", "Invalid function expression", ["props","expression"]); }
   }
 });
 export const CoordinateFrameSchema = z.discriminatedUnion("kind", [
@@ -149,7 +150,7 @@ function validateScene(s, ctx) {
       continue;
     }
     if (o.coordinateFrameId && !maps.frame.has(o.coordinateFrameId)) issue(ctx, "UNRESOLVED_REFERENCE", "Missing object coordinate frame");
-    if (PLOT_TYPES.includes(o.type) || (o.type === "shape" && o.props.space === "frame")) {
+    if (o.type === "function-plot" || (o.type === "shape" && o.props.space === "frame")) {
       if (maps.object.get(o.props.frame)?.type !== "axes-2d") issue(ctx, "UNRESOLVED_REFERENCE", "Object frame must be local axes");
       const descriptor=maps.frame.get(o.coordinateFrameId);
       if (descriptor && (descriptor.kind !== "axes" || descriptor.ownerObjectId !== o.props.frame)) issue(ctx,"INTEGRITY_ERROR","Object frame envelope differs from canonical axes association");
