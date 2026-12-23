@@ -127,3 +127,19 @@ test("a stroke without a tag cannot be picked where the tag would be, and late l
     assert.deepEqual(ui.errors, []);
   } finally { await s.close(); }
 });
+
+test("a poll reports a verification image made after the marks were saved", { timeout: 60000 }, async () => {
+  const s = await startStack({ cas: false });
+  try {
+    const mark = [{ id: "a", type: "point", x: 0.5, y: 0.5, label: "a" }];
+    const { imageId } = (await s.call("draw_on_canvas", { blank: { kind: "image" }, verify: false, annotations: mark })).structuredContent;
+    const poll = async (sinceRevision) => (await s.client.callTool({ name: "documents_get_changes", arguments: { documents: [{ documentId: imageId, ...(sinceRevision ? { sinceRevision } : {}) }] } })).structuredContent.documents[0];
+    const before = await poll();
+    assert.equal(before.snapshot.check, null);
+    // The same mark again: nothing on the canvas changes, only the verification is new.
+    await s.call("draw_on_canvas", { imageId, verify: true, annotations: mark });
+    const after = await poll(before.revision);
+    assert.notEqual(after.status, "unchanged");
+    assert.ok(after.snapshot.check.stamp);
+  } finally { await s.close(); }
+});

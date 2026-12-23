@@ -1552,11 +1552,12 @@ function makeServer() {
           } else {
             const entry = await ensureSet(documentId);
             // The content hash does not cover the user's gesture verdicts, which the snapshot carries.
-            hash = canvasRevision(entry) + ":" + createHash("sha256").update(JSON.stringify(entry.gestureDecisions ?? null)).digest("hex").slice(0, 8);
+            // Nor the verification image, which is made after the marks are saved: a poll in between must hear of it later.
+            const check = entry.lastCheck ? { ...checkSummary(entry.lastCheck), stamp: createHash("sha256").update(entry.lastCheck.data).digest("hex").slice(0, 12) } : null;
+            hash = canvasRevision(entry) + ":" + createHash("sha256").update(JSON.stringify([entry.gestureDecisions ?? null, check?.stamp ?? null])).digest("hex").slice(0, 8);
             body = () => ({ width: entry.width, height: entry.height, annotations: publicMarks(entry), layers: publicLayers(entry),
               gestureGroups: gestureGroups(publicMarks(entry), entry, entry.gestureDecisions), objects: widgetObjects(entry), baseAsObject: !!entry.baseAsObject,
-              // The stamp tells an open card that its cached verification image is stale.
-              check: entry.lastCheck ? { ...checkSummary(entry.lastCheck), stamp: createHash("sha256").update(entry.lastCheck.data).digest("hex").slice(0, 12) } : null });
+              check }); // its stamp tells an open card that the cached verification image is stale
           }
           const revision = documentRevisions.observe(documentId, hash);
           const status = classifyChange(sinceRevision, revision);

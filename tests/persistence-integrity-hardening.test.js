@@ -73,22 +73,10 @@ for (const profile of ["linux-process-crash-test"]) {
 test("H-01 / SIGKILL during exact CURRENT claim cleanup still replays the durable ACK", async t => {
   const f = await lifecycleFixture(t, native);
   const d = durable(), cmd = command([d]), files = new ManagedFiles(f.root);
-  // Stop just before unlink of the CURRENT claim. Earlier atomic writes have
-  // their own claims. The real pause is armed from an observed dry run below.
-  const dry = await lifecycleFixture(t, native);
-  t.diagnostic("Both disposable lease workers are ready");
-  const previous = (await dry.store.diagnostics()).trace.length;
-  await dry.store.commit(cmd, actor(), await epoch(dry.store));
-  const trace = (await dry.store.diagnostics()).trace.slice(previous);
-  await dry.store.close();
-  const barrier = trace.indexOf("current.after-dir-fsync");
-  assert.ok(barrier >= 0);
-  const cleanup = trace.indexOf("temporary-claim.before-unlink", barrier);
-  assert.ok(cleanup > barrier);
-  const nth = trace.slice(0, cleanup + 1).filter(name => name === "temporary-claim.before-unlink").length;
-  assert.ok(nth > 0);
-  t.diagnostic("CURRENT cleanup is temporary-claim.before-unlink occurrence " + nth);
-  await killAt(f, "temporary-claim.before-unlink", async () => f.store.commit(cmd, actor(), await epoch(f.store)), nth);
+  // Stop as the CURRENT rename becomes durable: its claim cleanup is the next
+  // step, so the claim is still on disk. Counting claim unlinks in a dry run of
+  // a second store to aim at before-unlink itself hit the next claim on CI.
+  await killAt(f, "current.after-dir-fsync", async () => f.store.commit(cmd, actor(), await epoch(f.store)));
   assert.equal((await onlyClaim(files)).value.finalPath, current);
   t.diagnostic("SIGKILL left only the durable CURRENT claim");
   const before = await loadCommitted(files);
