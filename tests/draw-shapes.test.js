@@ -84,8 +84,8 @@ test("present_visual draws, redraws and removes shapes, and leaves what others m
     const dot = text(scratch).match(/\bo\d+\b/g).at(-1);
     const published = await stack.call("manage_scratch_objects", { canvas: imageId, action: "publish", ids: [dot] });
     assert.ok(!published.isError, text(published));
-    const after = await state(imageId), layer = after.objects.find((o) => o.id === dot).layer;
-    assert.ok(!after.layers.find((l) => l.id === layer).scratch);
+    const later = await state(imageId), layer = later.objects.find((o) => o.id === dot).layer;
+    assert.ok(!later.layers.find((l) => l.id === layer).scratch);
   } finally { await stack.close(); }
 });
 
