@@ -14,6 +14,7 @@ import { createNotebooks } from "../src/cas/notebooks.js";
 import * as cas from "../src/builtin-modules/cas/index.js";
 const { configure } = cas;
 import { runFlow, emptyState } from "../src/flow/run.js";
+import { compileExpression } from "../src/scene/expression.js";
 import { validateManifest, runtimeManifest } from "../src/modules/manifest.js";
 import { declarativeRuntime } from "../src/modules/runtimes/declarative.js";
 import { validateFlow, FLOW_SCHEMA } from "../src/flow/graph.js";
@@ -116,4 +117,25 @@ test("a calculated result is substituted into the next expression", { skip }, as
   assert.ok(Math.abs(a.state.nodes.vswr.data.value - 2.87178445) < 1e-6, JSON.stringify(a.state));
   const b = await run(flow("100"), a.state);
   assert.ok(Math.abs(b.state.nodes.vswr.data.value - 2) < 1e-9, JSON.stringify(b.state));
+});
+
+// One convention on both sides: log is base 10 and ln is natural, in what the calculator reads, what it writes (text and LaTeX) and what the graph draws.
+test("a logarithm means the same in the calculator's results and on the graph", { skip }, async () => {
+  const run = async (capability, params) => (await h.router.execute({ module: CAS, capability, params })).data;
+  for (const [input, at100] of [["log(x)", 2], ["ln(x)", Math.log(100)], ["log(x)+ln(x)", 2 + Math.log(100)]]) {
+    const out = await run("compute", { operation: "evaluate", text: input });
+    assert.ok(Math.abs(compileExpression(out.text)(100) - at100) < 1e-9, input + " -> " + out.text);
+  }
+  const latex = async (input) => (await createCasClient({ socketPath: join(dir, "cas.sock") }).compute({ operation: "evaluate", input, params: {}, env: { definitions: {}, assumptions: {} }, angle: "rad", precision: 12, timeoutMs: 8000 }));
+  const natural = await latex({ text: "ln(x)" });
+  const shown = (natural.result ?? natural).exact;
+  assert.match(shown.latex, /\\ln/);
+  const back = await latex({ latex: shown.latex });
+  assert.equal((back.result ?? back).exact.plain, "ln(x)", "the LaTeX of a result reads back as the same function");
+});
+
+test("values given to an operation that does not substitute are refused with the one that does", { skip }, async () => {
+  const out = await run({ schema: FLOW_SCHEMA, nodes: [node("v", { operation: "evaluate", text: "(1+g)/(1-g)", subs: [{ name: "g", value: "1/3" }] })], edges: [] });
+  assert.deepEqual(out.failed, ["v"]);
+  assert.match(out.state.nodes.v.message, /use operation substitute/);
 });
