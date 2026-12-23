@@ -18,6 +18,10 @@ export class DocumentValidationError extends Error {
   }
 }
 
+// Characters whose JSON encoding can differ from their UTF-8 bytes: quote,
+// backslash, control characters and surrogates.
+const NEEDS_ESCAPE_CHECK = /["\\\u0000-\u001f\ud800-\udfff]/;
+
 // Inspect descriptors before values: accessors, cycles and exotic prototypes
 // must not execute user code or overflow a recursive Zod parser.
 export function assertJson(value, { maxBytes = MAX_DOCUMENT_BYTES, maxDepth = 32, maxNodes = 4_000_000 } = {}) {
@@ -27,23 +31,23 @@ export function assertJson(value, { maxBytes = MAX_DOCUMENT_BYTES, maxDepth = 32
     bytes += n;
     if (bytes > maxBytes) throw new DocumentValidationError("LIMIT", "JSON byte limit exceeded", path);
   };
+  // Encoded length of a string, computed by native code. A per-character loop
+  // here was most of the cold-open time of a large Document: every validation
+  // and hash walks each string again.
   const addString = (value, path) => {
-    add(2, path);
-    for (let i = 0; i < value.length; i++) {
-      const code = value.charCodeAt(i);
-      if (code === 34 || code === 92 || [8,9,10,12,13].includes(code)) add(2, path);
-      else if (code < 32) add(6, path);
-      else if (code < 128) add(1, path);
-      else if (code < 2048) add(2, path);
-      else if (code >= 0xD800 && code <= 0xDBFF && value.charCodeAt(i+1) >= 0xDC00 && value.charCodeAt(i+1) <= 0xDFFF) { add(4, path); i++; }
-      else if (code >= 0xD800 && code <= 0xDFFF) add(6, path);
-      else add(3, path);
-    }
+    // Every code unit encodes to at least one byte, so an over-long string is
+    // rejected before any escaped copy of it is made.
+    if (value.length + 2 > maxBytes - bytes) add(value.length + 2, path);
+    if (!NEEDS_ESCAPE_CHECK.test(value)) add(Buffer.byteLength(value) + 2, path);
+    else add(Buffer.byteLength(JSON.stringify(value)), path);
   };
-  const visit = (v, depth, path) => {
+  // One shared path stack: errors copy it, so it need not be rebuilt per value.
+  const path = [];
+  const visit = (v, depth) => {
     if (++nodes > maxNodes || depth > maxDepth) throw new DocumentValidationError("LIMIT", "JSON structure limit exceeded", path);
     if (v === null || typeof v === "boolean" || typeof v === "string" || (typeof v === "number" && Number.isFinite(v))) {
-      if (typeof v === "string") addString(v, path); else add(Buffer.byteLength(JSON.stringify(v)), path);
+      // null, booleans and finite numbers are ASCII, spelled as String() does.
+      if (typeof v === "string") addString(v, path); else add(String(v).length, path);
       return;
     }
     if (typeof v !== "object") throw new DocumentValidationError("INVALID_INPUT", "Expected finite JSON data", path);
@@ -54,7 +58,7 @@ export function assertJson(value, { maxBytes = MAX_DOCUMENT_BYTES, maxDepth = 32
     }
     if (active.has(v)) throw new DocumentValidationError("INVALID_INPUT", "Cyclic JSON input", path);
     active.add(v);
-    const keys = Reflect.ownKeys(v).filter(k => !(array && k === "length"));
+    const own = Reflect.ownKeys(v), keys = array ? own.filter(k => k !== "length") : own;
     if (array && keys.length !== v.length) throw new DocumentValidationError("INVALID_INPUT", "Sparse or decorated array", path);
     add(2 + Math.max(0, keys.length - 1), path);
     for (const key of keys) {
@@ -63,11 +67,13 @@ export function assertJson(value, { maxBytes = MAX_DOCUMENT_BYTES, maxDepth = 32
         throw new DocumentValidationError("INVALID_INPUT", "Non-JSON property or accessor", path);
       }
       if (!array) { addString(key, path); add(1, path); }
-      visit(d.value, depth + 1, [...path, array ? Number(key) : key]);
+      path.push(array ? Number(key) : key);
+      visit(d.value, depth + 1);
+      path.pop();
     }
     active.delete(v);
   };
-  visit(value, 0, []);
+  visit(value, 0);
   return value;
 }
 
