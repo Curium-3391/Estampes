@@ -8,7 +8,7 @@ from .interp import ASSUMPTIONS, Context, to_sympy
 from .limits import LIMITS, CasError
 from .latex_in import latex_to_text
 from .parser import parse
-from .serialize import plain, text
+from .serialize import latex, plain, text
 
 VERSION = sp.__version__
 OPERATIONS = (
@@ -81,7 +81,7 @@ def numeric(e, digits):
         v = sp.N(e, digits)
         if v.has(sp.nan, sp.zoo):
             return None
-        return {"plain": sp.sstr(v), "latex": sp.latex(v), "digits": digits}
+        return {"plain": sp.sstr(v), "latex": latex(v), "digits": digits}
     except Exception:
         return None
 
@@ -140,7 +140,7 @@ def run_op(op, p, ctx, digits):
             extra = {"variable": v.name, "plusC": True}
             res = finish(op, r, ctx, digits, extra)
             if res["status"] != "partial":
-                res["display"] = {"plain": plain(r) + " + C", "latex": sp.latex(r) + " + C"}
+                res["display"] = {"plain": plain(r) + " + C", "latex": latex(r) + " + C"}
             return res
         r = sp.integrate(e, (v, expr(lo, ctx), expr(hi, ctx)))
         return finish(op, r, ctx, digits, {"variable": v.name})
@@ -158,7 +158,7 @@ def run_op(op, p, ctx, digits):
         s = sp.series(e, v, expr(get("point", "0"), ctx), n)
         r = s.removeO()
         res = finish(op, r, ctx, digits, {"variable": v.name, "order": n})
-        res["display"] = {"plain": plain(r) + " + O(" + plain(v) + "^" + str(n) + ")", "latex": sp.latex(s)}
+        res["display"] = {"plain": plain(r) + " + O(" + plain(v) + "^" + str(n) + ")", "latex": latex(s)}
         return res
     if op in ("summation", "product"):
         v = one_variable(e, ctx, get("variable"))
