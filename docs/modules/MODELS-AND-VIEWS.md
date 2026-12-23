@@ -95,6 +95,20 @@ An action runs through `execute_module` with every check an ordinary call has; t
 
 **Not there**: network access from the frame, loading code from a URL, a consent screen inside the frame, a live round trip from the assistant into a running frame, Service Workers and Web Workers, and streaming state. The test is `tests/sandboxed-view-e2e.test.js` (a scripted host in Chromium) and `tests/sandboxed-view.test.js` (manifest, package, `ui.get`).
 
+## 7. Show another module's data
+
+The owner marks the model `"exports": ["read"]`. The reader adds `module.models.read` and names the source in `reads`:
+
+```json
+"permissions": ["module.models.read", "ui.sandboxed-frame"],
+"views": [{ "id": "explorer", "title": "Explorer", "actions": [],
+  "reads": [{ "module": "org.example.core", "model": "design", "dataVersions": [1] },
+            { "module": "org.example.core", "model": "check", "dataVersions": [1] }],
+  "renderer": { "type": "sandboxed-web", "schema": "estampes.renderer.sandboxed-web/1", "payload": { "entry": "ui/index.html" } } }]
+```
+
+The person approves the list in the Store, and the access is read-only. In a `sandboxed-web` view that reads another module, `init` and `changed` also carry `models`: `{ <name>: { id, revision, data } | null | { unavailable } }` for every name in `reads`; `data` is that of `state.model`, or of the first read. Each name shows one instance, the panel's binding or else the most recently changed one, so instances that belong together (a design and its check) must be matched by the page. The exact rules are in [Modules](../MODULES.md#reading-another-modules-models).
+
 ## What is not there yet
 
-No delete or undo of an instance's creation, one new instance per result, no reading another module's instances, and no model data in a view's canvas selection.
+No delete or undo of an instance's creation, one new instance per result, no writing another module's instances or calling its capabilities from a view (reading shared ones: section 7), and no model data in a view's canvas selection.

@@ -9,6 +9,7 @@
 import { createHash } from "node:crypto";
 import { gzipSync } from "node:zlib";
 import { config } from "../config.js";
+import { READ_PERMISSION, sharedReadsOf, sharedReader, readKey } from "./shared-models.js";
 export const HOST_PERMISSIONS = ["module.storage.write"];
 const LIST_MAX = 100;
 
@@ -28,7 +29,8 @@ const hasSandboxedView = (manifest) => (manifest.views ?? []).some((v) => v.rend
 export function hostCapabilities(manifest) {
   const types = manifest.v2?.models;
   const ui = hasSandboxedView(manifest) ? [uiCapability] : [];
-  if (!types || !Object.keys(types).length) return ui;
+  const shared = sharedCapabilities(manifest);
+  if (!types || !Object.keys(types).length) return [...shared, ...ui];
   const names = Object.keys(types);
   const model = { type: "string", enum: names, description: "A model type of this module: " + names.join(", ") };
   return [
@@ -36,14 +38,40 @@ export function hostCapabilities(manifest) {
       target: "none", permissions: HOST_PERMISSIONS, needs: HOST_PERMISSIONS, inputSchema: { type: "object", properties: { model }, additionalProperties: false } },
     { id: "models.get", host: "models", title: "Read one stored instance", description: "Read one stored model instance of this module, with its value and revision. Quote the revision when changing it. Read-only; answered by the host, not by the module.",
       target: "none", permissions: HOST_PERMISSIONS, needs: HOST_PERMISSIONS, inputSchema: { type: "object", properties: { model, id: { type: "string", pattern: "^md:[0-9a-f]{12}$" } }, required: ["model", "id"], additionalProperties: false } },
+    ...shared,
     ...ui,
+  ];
+}
+
+// #389: the host also reads the other modules' models that a module declares (and the person approved). Same ids for every reader.
+function sharedCapabilities(manifest) {
+  const sources = sharedReadsOf(manifest);
+  if (!sources.length) return [];
+  const about = " Declared sources (module/model): " + [...new Set(sources.map(readKey))].join(", ") + ".";
+  const module = { type: "string", maxLength: 100 }, model = { type: "string", maxLength: 32 };
+  const cap = (id, title, description, properties, required) => ({ id, host: "models", title, description: description + about, target: "none", permissions: [READ_PERMISSION], needs: [READ_PERMISSION],
+    inputSchema: { type: "object", properties, required, additionalProperties: false } });
+  return [
+    cap("models.shared.list", "List another module's shared instances", "List the instances of a model another module shares with this one (no values). Read-only.", { module, model }, ["module", "model"]),
+    cap("models.shared.get", "Read another module's shared instance", "Read one instance of a model another module shares with this one. Read-only; only the owner module writes it.", { module, model, id: { type: "string", pattern: "^md:[0-9a-f]{12}$" } }, ["module", "model", "id"]),
   ];
 }
 
 // The manifest's own capabilities and the host's, for discovery and for running.
 export const allCapabilities = (manifest) => [...manifest.capabilities, ...hostCapabilities(manifest)];
 
-export async function runHostCapability({ store, manifest, capability, input }) {
+export async function runHostCapability({ store, manifest, capability, input, registry, fail }) {
+  if (capability.startsWith("models.shared.")) {
+    const source = sharedReadsOf(manifest).find((r) => r.module === input.module && r.model === input.model);
+    if (!source) throw fail(manifest.id + " did not declare that it reads " + readKey(input), "permission");
+    const reader = sharedReader({ registry, store, manifest, fail });
+    if (capability === "models.shared.list") {
+      const rows = await reader.list(source);
+      return { summary: rows.length + " instance" + (rows.length === 1 ? "" : "s"), data: { instances: rows.slice(0, LIST_MAX), total: rows.length, ...(rows.length > LIST_MAX ? { omitted: rows.length - LIST_MAX } : {}) } };
+    }
+    const one = await reader.read(source, input.id);
+    return { summary: one.module + " " + one.model + " " + one.id + " revision " + one.revision, data: { instance: one } };
+  }
   const types = manifest.v2.models;
   if (capability === "models.list") {
     const rows = await store.list({ module: manifest.id, ...(input.model ? { model: input.model } : {}) });

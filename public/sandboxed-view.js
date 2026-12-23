@@ -226,12 +226,26 @@ function svClearFail(id,kind){const s=sv.get(id);if(!s?.fail||s.fail.kind!==kind
 const svError=(id,err)=>svSay(id,t("wb.view.failed",{message:String(err.message||err)}),"error");
 function svSend(s,type,body){try{s.port?.postMessage({schema:"estampes.ui/1",id:"h"+Math.random().toString(16).slice(2,10),type,...body});}catch{}}
 const svModel=def=>def.renderer.payload.state?.model??def.reads[0]??null;
-async function svRead(p,def){
- const name=svModel(def),id=name&&def.bound?.[name];
+async function svReadOne(p,def,name){
+ const id=name&&def.bound?.[name];
  if(!id)return null;
- const r=await wbCall("execute_module",{module:p.module,capability:"models.get",params:{model:name,id}});
+ const r=await mvGet(p,def,name,id);
  const i=r.data?.instance;return i?{id:i.id,revision:i.revision,value:i.value}:null;
 }
+// The instance the frame's state belongs to. A view that reads another module's data (#389) also gets every name it reads, as `models`;
+// one that cannot be read is { unavailable } and never keeps an earlier value.
+async function svRead(p,def){
+ if(!def.sources)return svReadOne(p,def,svModel(def));
+ const models={};
+ for(const name of def.reads){
+  if(def.blocked?.[name]){models[name]={unavailable:def.blocked[name]};continue;}
+  try{const i=await svReadOne(p,def,name);models[name]=i?{id:i.id,revision:i.revision,data:i.value}:null;}
+  catch(err){if(!def.sources[name]||err.transient||err.code==="stale")throw err;models[name]={unavailable:String(err.code||"failed")};}
+ }
+ const main=models[svModel(def)];
+ return{...(main?.id?{id:main.id,revision:main.revision,value:main.data}:{id:null,revision:null,value:null}),models};
+}
+const svSeen=inst=>JSON.stringify([inst?.id??null,inst?.revision??null,Object.entries(inst?.models??{}).map(([n,m])=>[n,m?.id??m?.unavailable??null,m?.revision??null])]);
 // Reads the bound instance and tells the frame when it changed (own: the change came from this frame's own action or report).
 // tick: the timer, which skips its turn while a read is running. Anyone else (after a write, a retry) waits for that read and then
 // reads again, because the running one may have started before the write.
@@ -247,8 +261,8 @@ async function svSync(id,tick){
  finally{if(s.gen===gen)s.syncing=null;done();}
  if(s.gen!==gen)return;
  svClearFail(id,"read");
- if((inst?.revision??null)===(s.inst?.revision??null)&&(inst?.id??null)===(s.inst?.id??null))return;
- s.inst=inst;s.basis=inst?{id:inst.id,revision:inst.revision}:null;svSend(s,"changed",{revision:inst?.revision??null,data:inst?.value??null,own:s.own});s.own=false;
+ if(svSeen(inst)===svSeen(s.inst))return;
+ s.inst=inst;s.basis=inst?.id?{id:inst.id,revision:inst.revision}:null;svSend(s,"changed",{revision:inst?.revision??null,data:inst?.value??null,own:s.own,...(inst?.models?{models:inst.models}:{})});s.own=false;
 }
 // own is set only while this refresh reads the instance, and only when this view's own write succeeded (wrote). After a refused or failed write whatever the refresh
 // reads was written by somebody else, so it must reach the frame as an outside change; marking it own would make the frame keep its old state while believing it is current.
@@ -306,7 +320,7 @@ function svFlushReport(id){
   const value=rp.path===""?data:mvPointer(data,rp.path);
   if(value===undefined)return;
   // A report based on "no instance yet" must not create a second one when an instance has appeared since; the frame is told about it and reports again.
-  if(!basis&&s.inst){svSay(id,t("wb.sv.staleReport"),"error");return;}
+  if(!basis&&s.inst?.id){svSay(id,t("wb.sv.staleReport"),"error");return;}
   const params={[rp.param??"data"]:value};
   if(basis){params.id=basis.id;params.revision=basis.revision;}
   if(JSON.stringify(params).length>SV.paramBytes*2){svDrop(s,"size");return;}
@@ -357,8 +371,8 @@ function svOnMessage(id,ev){
  if(m.type==="ready"){
   if(s.ready)return;
   s.ready=true;clearTimeout(s.watchdog);svSay(id,"","");
-  s.basis=s.inst?{id:s.inst.id,revision:s.inst.revision}:null;
-  svSend(s,"init",{locale:(typeof i18nLocale==="function"?i18nLocale():"")||"",view:def.view,title:def.title,actions:def.actions,revision:s.inst?.revision??null,instance:s.inst?{id:s.inst.id,revision:s.inst.revision}:null,data:s.inst?.value??null});
+  s.basis=s.inst?.id?{id:s.inst.id,revision:s.inst.revision}:null;
+  svSend(s,"init",{locale:(typeof i18nLocale==="function"?i18nLocale():"")||"",view:def.view,title:def.title,actions:def.actions,revision:s.inst?.revision??null,instance:s.inst?.id?{id:s.inst.id,revision:s.inst.revision}:null,data:s.inst?.value??null,...(s.inst?.models?{models:s.inst.models}:{})});
   return;
  }
  if(!s.ready){svDrop(s,"type");return;}

@@ -134,6 +134,7 @@ function renderDetail(){
  box.append(dl);
  box.append(el("h3",{textContent:t("store.detail.capabilities")}));
  box.append(el("ul",{className:"caps"},...m.capabilities.map(c=>el("li",{},el("strong",{textContent:c.title+" "}),el("code",{textContent:c.id}),el("div",{className:"muted",textContent:c.description}),capProfile(c)))));
+ if(m.reads?.length)box.append(el("h3",{textContent:t("store.reads.label")}),...m.reads.map(r=>el("div",{className:"perm"},el("code",{textContent:r.module+" / "+r.model}))));
  box.append(el("h3",{textContent:t("store.detail.permissions")}));
  for(const p of m.permissions)box.append(el("div",{className:"perm"},badge(RISK[p.risk]??p.risk,p.risk),el("span",{textContent:p.zh}),el("code",{textContent:p.id})));
  if(m.network)box.append(el("div",{className:"box alert"},el("strong",{textContent:t("store.dataFlow.label")}),el("span",{textContent:t("store.network.connects",{hosts:m.network.allow.join(t("store.list.sep")),dataFlow:m.network.dataFlow})})));
@@ -158,6 +159,7 @@ function renderPlan(){
  add(t("store.plan.expires"),new Date(p.expiresAt).toLocaleTimeString());box.append(dl);
  if(p.permissions.added.length){box.append(el("h3",{textContent:t("store.plan.addedPermissions")}));for(const q of p.permissions.added)box.append(el("div",{className:"perm"},badge(RISK[q.risk]??q.risk,q.risk),el("span",{textContent:q.zh}),el("code",{textContent:q.id})));}
  if(p.permissions.removed.length)box.append(el("p",{className:"muted",textContent:t("store.plan.removedPermissions",{list:p.permissions.removed.join(t("store.list.sep"))})}));
+ if(p.reads?.length)box.append(el("h3",{textContent:t("store.reads.label")}),...p.reads.map(r=>el("div",{className:"perm"},el("span",{textContent:r.moduleName||r.module}),el("code",{textContent:r.module+" / "+r.model}))));
  if(p.dataFlow)box.append(el("div",{className:"box alert"},el("strong",{textContent:t("store.dataFlow.label")}),el("span",{textContent:p.dataFlow})));
  for(const n of p.notes??[])box.append(el("p",{className:"muted",textContent:t("store.plan.note",{note:n})}));
  if(p.status!=="pending"){box.append(el("p",{textContent:p.status==="committed"?t("store.plan.committed"):t("store.plan.otherStatus",{status:p.status})}));view.replaceChildren(box);return;}

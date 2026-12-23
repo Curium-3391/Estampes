@@ -7,6 +7,7 @@ import { allCapabilities } from "./model-capabilities.js";
 import { z } from "zod";
 import { registerAppTool, registerAppResource, RESOURCE_MIME_TYPE } from "@modelcontextprotocol/ext-apps/server";
 import { localized } from "./manifest.js";
+import { describeReads, sharedReadsOf } from "./shared-models.js";
 import { JOB_ID } from "./jobs.js";
 import { buildIndex, searchCapabilities, compactModules, schemaHash, SEARCH_DEFAULTS } from "./search.js";
 import { describePermission, riskOf, capabilityPermissions } from "./permissions.js";
@@ -45,6 +46,7 @@ export function catalogEntry(mod, lang = "zh-TW") {
     ...(m.homepage ? { homepage: m.homepage } : {}), ...(m.source ? { sourceUrl: m.source } : {}),
     state: mod.record.state, granted: mod.record.granted ?? [],
     permissions: m.permissions.map(describePermission), risk: riskOf(m.permissions),
+    ...(sharedReadsOf(m).length ? { reads: describeReads(m) } : {}),
     ...(m.network ? { network: m.network } : {}),
     capabilities: m.capabilities.map((c) => ({ id: c.id, title: localized(c, "title", lang) ?? c.id, description: c.description, target: m.v2?.targets[c.id] ?? c.target,
       ...(c.async ? { async: true } : {}), ...(localized(c, "profile", lang) ? { profile: localized(c, "profile", lang) } : {}) })),

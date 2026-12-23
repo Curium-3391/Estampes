@@ -5,6 +5,7 @@
 // model it is bound to; what the view reads and does comes from the manifest and the instances, so nothing here is a second copy of it.
 import { localized } from "../modules/manifest.js";
 import { uiChunkBytes, uiFileInfo } from "../modules/model-capabilities.js";
+import { readName, sharedSource } from "../modules/shared-models.js";
 
 export const MODULE_VIEW_KIND = "module-view";
 const panelIdOf = (viewId) => "view-" + viewId;
@@ -30,9 +31,18 @@ export async function moduleViewsOf({ view, registry, models }) {
     const mod = registry.get(p.module);
     const def = mod?.manifest.views?.find((v) => v.id === p.view);
     if (!def) { out[p.panelId] = { module: p.module, view: p.view, unavailable: mod ? "no-view" : "no-module" }; continue; }
-    const instances = {}, bound = {};
-    for (const name of def.reads) {
-      const rows = models ? (await models.list({ module: p.module, model: name })).sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt))) : [];
+    // `reads` in the widget's copy are names; `sources` says which of them are another module's (#389), `blocked` why one cannot be read now.
+    const instances = {}, bound = {}, sources = {}, blocked = {}, reads = def.reads.map(readName);
+    for (const read of def.reads) {
+      const name = readName(read);
+      let owner = p.module, model = name;
+      if (typeof read !== "string") {
+        sources[name] = { module: read.module, model: read.model };
+        const { reason } = sharedSource(registry, p.module, read);
+        if (reason) { blocked[name] = reason; instances[name] = []; bound[name] = null; continue; }
+        owner = read.module; model = read.model;
+      }
+      const rows = models ? (await models.list({ module: owner, model })).sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt))) : [];
       instances[name] = rows.slice(0, 20).map((r) => ({ id: r.id, revision: r.revision, dataVersion: r.dataVersion }));
       bound[name] = p.models?.[name] && rows.some((r) => r.id === p.models[name]) ? p.models[name] : rows[0]?.id ?? null;
     }
@@ -42,7 +52,7 @@ export async function moduleViewsOf({ view, registry, models }) {
       const ui = mod.runtime?.ui ?? {}, pl = def.renderer.payload;
       frame = { capability: "ui.get", entry: pl.entry, chunk: uiChunkBytes(), files: [pl.entry, ...(pl.assets ?? [])].filter((f) => ui[f]).map((f) => uiFileInfo(f, ui[f])) };
     }
-    out[p.panelId] = { module: p.module, view: def.id, title: localized(def, "title"), reads: def.reads, actions: def.actions, renderer: def.renderer, ...(frame ? { frame } : {}), bound, instances,
+    out[p.panelId] = { module: p.module, view: def.id, title: localized(def, "title"), reads, ...(Object.keys(sources).length ? { sources } : {}), ...(Object.keys(blocked).length ? { blocked } : {}), actions: def.actions, renderer: def.renderer, ...(frame ? { frame } : {}), bound, instances,
       models: Object.fromEntries((mod.manifest.models ?? []).filter((t) => def.reads.includes(t.id)).map((t) => [t.id, { dataVersion: t.dataVersion }])) };
   }
   return out;
