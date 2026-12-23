@@ -178,6 +178,7 @@
           "subs": {
             "type": "array",
             "maxItems": 8,
+            "description": "operation substitute only: the values put into the expression (evaluate and the others do not substitute, and refuse it)",
             "items": {
               "type": "object",
               "additionalProperties": false,
@@ -391,6 +392,7 @@
           "subs": {
             "type": "array",
             "maxItems": 8,
+            "description": "operation substitute only: the values put into the expression (evaluate and the others do not substitute, and refuse it)",
             "items": {
               "type": "object",
               "additionalProperties": false,
@@ -583,6 +585,7 @@
           "subs": {
             "type": "array",
             "maxItems": 8,
+            "description": "operation substitute only: the values put into the expression (evaluate and the others do not substitute, and refuse it)",
             "items": {
               "type": "object",
               "additionalProperties": false,

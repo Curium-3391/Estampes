@@ -112,6 +112,9 @@ def run_op(op, p, ctx, digits):
         src = latex_to_text(inp["latex"])
     if src is None:
         raise CasError("syntax", "no input")
+    # Refused, not ignored: an ignored value looks like a result that simply kept its symbols.
+    if op != "substitute" and get("subs"):
+        raise CasError("syntax", "%s does not substitute values: use operation substitute to put subs into an expression" % str(op)[:30])
     e = expr(src, ctx)
     if op == "evaluate":
         if isinstance(e, sp.Basic) and not isinstance(e, sp.Rel):

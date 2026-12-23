@@ -389,7 +389,7 @@
     },
     {
       "path": "cas-service/estampes_cas/ops.py",
-      "sha256": "d070de7b91d794c27c1f79b8d39a8e1ebdcf17678dedce06fdafbc703d102a13"
+      "sha256": "ab6266424921f8fd9d37987d3637b68ceca6eed6bec4b1a37c590395dc1842e5"
     },
     {
       "path": "cas-service/estampes_cas/parser.py",
@@ -1166,7 +1166,7 @@
     },
     {
       "date": "2026-12-23",
-      "authorizedBy": "user 「全部繼續」 in the project chat, for the drawing batches",
+      "authorizedBy": "user's request to make log mean the same in the calculator and the graph, in the flow-chaining thread",
       "reason": "The calculator's LaTeX writes the natural logarithm as \\ln, matching what it and the graph read; \\log is base 10 to both.",
       "files": [
         "cas-service/estampes_cas/ops.py"
@@ -1175,12 +1175,21 @@
     },
     {
       "date": "2026-12-23",
-      "authorizedBy": "user 「全部繼續」 in the project chat, for the drawing batches",
+      "authorizedBy": "user's request to make log mean the same in the calculator and the graph, in the flow-chaining thread",
       "reason": "The calculator's LaTeX writes the natural logarithm as \\ln, matching what it and the graph read; \\log is base 10 to both.",
       "files": [
         "cas-service/estampes_cas/serialize.py"
       ],
       "previousSha256": "4d834c8c760a2e0e7c8fd5944beacca7ea3add0928cdd01ee51371aa4d421a92"
+    },
+    {
+      "date": "2026-12-23",
+      "authorizedBy": "user 「全部繼續」, with the user's live-test report that evaluate does not substitute, in the flow-chaining thread",
+      "reason": "The calculator refuses subs on operations other than substitute instead of ignoring it.",
+      "files": [
+        "cas-service/estampes_cas/ops.py"
+      ],
+      "previousSha256": "d070de7b91d794c27c1f79b8d39a8e1ebdcf17678dedce06fdafbc703d102a13"
     }
   ]
 }
