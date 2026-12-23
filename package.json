@@ -13,7 +13,8 @@
     "uva:qualify": "node scripts/uva-qualify.mjs",
     "release:check": "node scripts/check-release.mjs",
     "docs:check": "node scripts/check-docs.mjs",
-    "i18n:check": "node scripts/check-i18n.mjs"
+    "i18n:check": "node scripts/check-i18n.mjs",
+    "demo:build": "node scripts/build-demo.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "^2.6.0",

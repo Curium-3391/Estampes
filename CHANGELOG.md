@@ -4,6 +4,7 @@ The version in `package.json` is the single source of truth. Earlier milestone d
 
 ## Unreleased
 
+- Online demo: a static page (`demo/`, `npm run demo:build`) with the real canvas and a scripted assistant, published to GitHub Pages. No server and no AI; nothing the visitor does leaves the browser.
 - Modules can read other modules' data, read-only (#389). A module marks a model `exports: ["read"]`; another names it in a view's or a built-in capability's `reads`, needs the new permission `module.models.read`, and the Store lists each source for the person to approve. Disabling, removing or re-permissioning either module ends the read. Tested with the scripted host, not on a real ChatGPT or Claude.
 - Security: the oldest `zod` that `package.json` accepts is now 4.6.6, the version that fixes GHSA-mrhx-c7xc-m3w5. The lockfile and the Docker image already had 4.6.7, so no installed code changes.
 - Modules: a background job may write its module's models when it ends, under the same checks as an immediate capability. A built-in capability with `partialOnCancel` also keeps what it last reported if the job is cancelled or times out, marked `partial`. A module that declares either is refused by older servers. No built-in module uses it yet; not run on a real host.

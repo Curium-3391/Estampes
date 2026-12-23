@@ -8,6 +8,8 @@
 
 [English](../../README.md) · 繁體中文
 
+**[直接在瀏覽器試用](https://curium-3391.github.io/Estampes/)**（腳本示範，不用安裝）
+
 ![AI 框錯晶片，使用者把框拖到對的那顆，AI 讀出修改。](../images/demo.gif)
 
 <sub>實際的 Estampes 畫布，跑在模擬的對話主機上；對話是示意腳本。照片：<a href="https://zenodo.org/records/3886553">PCB DSLR Dataset</a>，CC BY 4.0，已裁切。</sub>
