@@ -8,11 +8,11 @@
     "url": "https://github.com/Curium-3391/Estampes",
     "source": "github"
   },
-  "version": "0.21.0",
+  "version": "0.22.0",
   "packages": [
     {
       "registryType": "oci",
-      "identifier": "ghcr.io/curium-3391/estampes:0.21.0",
+      "identifier": "ghcr.io/curium-3391/estampes:0.22.0",
       "transport": {
         "type": "streamable-http",
         "url": "http://localhost:8787/mcp",
