@@ -348,6 +348,8 @@ __ESTAMPES_USERVOICE__
 const ERR_CODES=["GRAPH_READ_ONLY","OUTSIDE_AXES","OFF_CURVE","NO_CURVE","LAYER_LOCKED","HISTORY_CONFLICT","STALE_CANVAS","SAVE_FAILED","RECOVERY_REQUIRED","STORAGE_UNAVAILABLE","RESULT_TOO_LARGE"];
 function toolError(result,fallback){const e=Error(result?.content?.[0]?.text||fallback);const c=result?.structuredContent?.code;if(typeof c==="string")e.code=c;return e;}
 function errText(err){const m=String(err?.message||err);const c=typeof err?.code==="string"?err.code:/host result limit/.test(m)?"RESULT_TOO_LARGE":/\[([A-Z_]+)\]/.exec(m)?.[1];return ERR_CODES.includes(c)?i18nT("vs.err.code."+c):m;}
+// A failure on the way to the server (a gateway's 5xx page, the host's own timeout, a dropped connection), not an answer from it.
+const wbTransient=text=>/Error POSTing to endpoint[\s\S]*?(\b(408|429|50[0234]|52\d)\b|"retryable"\s*:\s*true)|"cloudflare_error"\s*:\s*true[\s\S]*?"retryable"\s*:\s*true|bad gateway|service unavailable|gateway time-?out|^Host timeout|failed to fetch|fetch failed|network ?error|ECONNRESET|socket hang up/i.test(text);
 // ===== HostBridge: the one conversation with the host (MCP Apps / window.openai) =====
 // The widget talks to its host once, however many viewers it shows. Viewers
 // subscribe to events (tool-input, tool-result, globals) and send requests
@@ -1636,13 +1638,16 @@ async function addLayerFromDevice(file){
  if(!ready){status.textContent=t("vs.upload.notReady");return}
  if(!/^image\//.test(file.type||"image/")){status.textContent=t("vs.upload.notImage");return}
  const target=imageId;uploading=true;uploadBtn.disabled=true;render();
+ let sent=false;
  try{
    const {result}=await sendImage(file);
    const id=result?.structuredContent?.imageId;
    if(!id)throw Error(t("vs.upload.noCanvas"));
+   sent=true;
    await addImageLayer(id,target);
    status.textContent=t("vs.upload.layerDone");
- }catch(err){status.textContent=t("vs.upload.failed",{message:errText(err)})}
+ // Adding the layer is not repeatable (a second call adds a second layer), so only a failed send offers a retry.
+ }catch(err){uploadFailed(err,sent?null:()=>{if(imageId===target)addLayerFromDevice(file)},sent?t("wb.net.unsure"):undefined)}
  finally{uploading=false;uploadBtn.disabled=false;render()}
 }
 layerFile.addEventListener("change",()=>{const f=layerFile.files?.[0];layerFile.value="";if(f)addLayerFromDevice(f)});
@@ -2965,8 +2970,30 @@ async function uploadBytes(file){
 }
 function toBase64(bytes){let s="";for(let i=0;i<bytes.length;i+=0x8000)s+=String.fromCharCode.apply(null,bytes.subarray(i,i+0x8000));return btoa(s)}
 let uploading=false;
-// Sends one picture through upload_visual_image in slices; returns the last result (the new canvas) and the name sent.
+// Sending a picture again is harmless: the server names an image by its content, so the same bytes open the same canvas. After a
+// transient failure the whole upload starts over (a single slice cannot be repeated: the server may already have taken it).
+const UPLOAD_RETRY_MS=[1000,3000];
+const uploadTransient=err=>{const m=String(err?.message||err);return !/^Estampes:/.test(m)&&wbTransient(m)};
 async function sendImage(file){
+ for(let i=0;;i++){
+   try{return await sendImageOnce(file)}
+   catch(err){
+     if(!uploadTransient(err)||i>=UPLOAD_RETRY_MS.length)throw err;
+     status.textContent=t("vs.upload.retrying");
+     await new Promise(done=>later(done,UPLOAD_RETRY_MS[i]));
+   }
+ }
+}
+// A failed upload: a readable sentence with the host's text folded away, and a button when trying again is safe.
+function uploadFailed(err,retry,message){
+ if(!uploadTransient(err)){status.textContent=t("vs.upload.failed",{message:errText(err)});return}
+ const box=el("div",{className:"wb-fail"},el("span",{},message??t("vs.upload.unreachable")));
+ if(retry)box.append(el("button",{type:"button",className:"wb-retry",onclick:retry},t("wb.net.retry")));
+ box.append(el("details",{},el("summary",{},t("wb.net.details")),el("pre",{},String(err?.message||err).slice(0,4000))));
+ status.replaceChildren(box);
+}
+// Sends one picture through upload_visual_image in slices; returns the last result (the new canvas) and the name sent.
+async function sendImageOnce(file){
    status.textContent=t("vs.upload.preparing");
    const {bytes,name}=await uploadBytes(file);
    const data=toBase64(bytes);
@@ -3008,7 +3035,7 @@ async function uploadImage(file){
    const text=t("vs.upload.message",{id:r.imageId,width:r.width,height:r.height,name:JSON.stringify(name),inspect:"inspect_image({imageId:\""+r.imageId+"\"})",present:"present_visual({imageId:\""+r.imageId+"\", annotations:[…]})"});
    await tellModel(text);
    status.textContent=t("vs.upload.done",{id:r.imageId});
- }catch(err){status.textContent=t("vs.upload.failed",{message:errText(err)})}
+ }catch(err){uploadFailed(err,()=>uploadImage(file))}
  finally{uploading=false;uploadBtn.disabled=false}
 }
 // Model context first (silent); a chat message where the host lacks it.

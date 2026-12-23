@@ -204,7 +204,7 @@ export function registerModuleTools(server, deps) {
       // A module can ask to be followed up (the calculator redraws its linked plots); a failure there never hides the run itself.
       const followUp = run.job || !deps.afterRun ? "" : await Promise.resolve(deps.afterRun({ module, capability, params, run })).then((n) => (n ? " " + n : ""), () => "");
       if (run.job) {
-        return shown({ content: [{ type: "text", text: module + " " + capability + " is running in the background as " + run.job.id + (entry ? " on canvas " + entry.imageId : "") +
+        return shown({ content: [{ type: "text", text: (run.repeated ? "The same request is already running, so no second job was started. " : "") + module + " " + capability + " is running in the background as " + run.job.id + (entry ? " on canvas " + entry.imageId : "") +
           ". It can take minutes. Call get_module_job with this id (waitSeconds up to 25) until its status is done or failed; the result lands on the canvas when it is done. Tell the user it is running." }],
           structuredContent: entry ? { ...(await canvasPayload(entry)).structuredContent, kind: "estampes.module_job", job: run.job } : { kind: "estampes.module_job", job: run.job },
           ...(entry ? { _meta: (await canvasPayload(entry))._meta } : {}) });
@@ -354,7 +354,7 @@ export function registerModuleTools(server, deps) {
 
   registerAppTool(server, "get_module_job", {
     title: "Check a module's background job",
-    description: "Return the status of a background job started by execute_module (running, done, failed or interrupted), with its progress, result summary and the objects it created. waitSeconds (up to 25) waits for it to finish before answering. Read-only.",
+    description: "Return the status of a background job started by execute_module (running, done, failed, cancelled or interrupted), with its progress, result summary and the objects it created. waitSeconds (up to 25) waits for it to finish before answering. Read-only.",
     inputSchema: z.object({ job: z.string().regex(JOB_ID).describe("job id from execute_module, e.g. job_1a2b3c4d5e6f"), waitSeconds: z.number().min(0).max(25).default(0) }),
     _meta: { ui: { resourceUri: visualUri } },
   }, async ({ job: id, waitSeconds }) => {
@@ -374,6 +374,18 @@ export function registerModuleTools(server, deps) {
         return job.status === "running" ? inBackground(out) : out;
       }
       return { content: [{ type: "text", text }], structuredContent: { kind: "estampes.module_job", job } };
+    } catch (error) { return fail(error); }
+  });
+
+  server.registerTool("cancel_module_job", {
+    title: "Cancel a module's background job",
+    description: "Stop a background job that is still running (from execute_module). Nothing it would have answered is applied to the canvas. A job that is finished, or is already writing its result, is left as it is. What a job had already sent to an outside service is not taken back.",
+    inputSchema: z.object({ job: z.string().regex(JOB_ID).describe("job id from execute_module, e.g. job_1a2b3c4d5e6f") }),
+  }, async ({ job: id }) => {
+    try {
+      const out = host.router.cancelJob(id);
+      const text = out.cancelled ? id + " was cancelled; nothing was applied." : out.applying ? id + " is already writing its result and can no longer be cancelled." : id + " was not running (" + out.job.status + "); nothing changed.";
+      return { content: [{ type: "text", text }], structuredContent: { kind: "estampes.module_job", job: out.job, cancelled: out.cancelled } };
     } catch (error) { return fail(error); }
   });
 

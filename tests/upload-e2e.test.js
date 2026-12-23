@@ -246,3 +246,39 @@ test("LibreChat shows an upload explanation without sending the selected file", 
     assert.deepEqual(errors, []);
   } finally { await stack.close(); }
 });
+
+test("an upload that meets a 502 starts over by itself; one that keeps failing shows a sentence, folded details and a retry", { skip: noBrowser, timeout: 120000 }, async () => {
+  const stack = await startStack({ cas: false });
+  try {
+    const photo = await noisyJpeg(1600, 1200);
+    const { page, frame, errors } = await stack.open({ result: () => stack.call("present_visual", { upload: true }) });
+    await frame.locator("#upload-big").waitFor();
+    await page.evaluate(() => {
+      const original = window.hostCall;
+      window.fail = 2; window.uploadOffsets = [];
+      window.hostCall = async params => {
+        if (params.name !== "upload_visual_image") return original(params);
+        const { offset } = params.arguments;
+        window.uploadOffsets.push(offset);
+        // The first slice gets through and the gateway fails on the second.
+        if (offset > 0 && window.fail > 0) { window.fail--; throw Error('Error POSTing to endpoint: {"title":"Error 502: Bad gateway","status":502,"retryable":true}'); }
+        return original(params);
+      };
+    });
+    const pick = () => frame.locator("#upload-file").setInputFiles({ name: "board.jpg", mimeType: "image/jpeg", buffer: photo });
+    await page.evaluate(() => { window.fail = 99; });
+    await pick();
+    const box = frame.locator("#status .wb-fail");
+    await box.waitFor({ timeout: 30000 });
+    assert.doesNotMatch(await box.locator("> span").textContent(), /502|\{/);
+    assert.match(await box.locator("pre").textContent(), /Bad gateway/);
+    assert.equal(await box.locator("details").getAttribute("open"), null);
+    assert.deepEqual(await page.evaluate(() => window.uploadOffsets), [0, 240000, 0, 240000, 0, 240000], "the whole upload, three times");
+    await page.evaluate(() => { window.fail = 1; }); // the retry button, and one more failure it gets past by itself
+    await box.locator(".wb-retry").click();
+    await frame.locator("#status").filter({ hasText: "已上傳" }).waitFor({ timeout: 30000 });
+    assert.ok(await frame.locator("#surface").isVisible());
+    assert.equal(await frame.locator(".wb-fail").count(), 0);
+    assert.deepEqual(errors, []);
+  } finally { await stack.close(); }
+});

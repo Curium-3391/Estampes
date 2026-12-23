@@ -459,3 +459,10 @@ test("#195: a reloaded Store asks for the same install again, gets the plan the 
   const p2 = await h2.lifecycle.prepare("install", "org.example.callout", {}, { by: "store" });
   await assert.rejects(h2.lifecycle.commit(p2.planId, { consent: p2.consent }), new RegExp("approve " + p2.planId));
 });
+
+test("cancelling stops a WebAssembly module's process", async () => {
+  const { wasmRuntime } = await import("../src/modules/runtimes/wasm.js");
+  const stop = new AbortController();
+  stop.abort();
+  await assert.rejects(wasmRuntime.run({ manifest: wasmManifest, runtime: { wasm: wasmBytes } }, wasmManifest.capabilities[0].id, {}, { signal: stop.signal }), /cancelled/);
+});
