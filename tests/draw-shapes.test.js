@@ -139,3 +139,85 @@ test("draw_on_canvas draws shapes without a card, and a drawing no card could ho
     assert.ok(JSON.stringify(card).length < 145_000);
   } finally { await s.close(); }
 });
+
+test("the user draws, moves, resizes, turns and copies figures on the canvas", { skip: noBrowser, timeout: 240000 }, async () => {
+  const s = await startStack({ cas: false });
+  try {
+    const drawn = await s.call("present_visual", { blank: { kind: "image", width: 1000, height: 500 } });
+    const imageId = drawn.structuredContent.imageId;
+    const objects = async () => (await s.call("get_visual_state", { imageId })).structuredContent.objects ?? [];
+    const ui = await s.open({ imageId });
+    await ui.page.waitForFunction(() => window.hostLog.includes("ui/notifications/initialized"));
+    const at = (x, y) => ui.frame.locator("#surface").evaluate((svg, [x, y]) => {
+      const p = svg.createSVGPoint(), vb = svg.getAttribute("viewBox").split(" ").map(Number);
+      p.x = vb[0] + x * vb[2]; p.y = vb[1] + y * vb[3]; const q = p.matrixTransform(svg.getScreenCTM()); return { x: q.x, y: q.y };
+    }, [x, y]);
+    // Screen positions are read again each time: the page may scroll as panels appear.
+    const drag = async (from, to) => {
+      await ui.frame.locator("#surface").scrollIntoViewIfNeeded();
+      const a = await at(...from), a2 = await at(...from);
+      await ui.page.mouse.move(a.x, a2.y); await ui.page.mouse.down();
+      const b = await at(...to);
+      await ui.page.mouse.move(b.x, b.y, { steps: 6 }); await ui.page.mouse.up();
+    };
+    const until = async (check) => {
+      let list;
+      for (let i = 0; i < 60; i++) { list = await objects(); if (check(list)) return list; await ui.page.waitForTimeout(150); }
+      assert.fail("not reached: " + JSON.stringify(list));
+    };
+    const close = (a, b, tolerance = 0.015) => assert.ok(Math.abs(a - b) <= tolerance, a + " is not about " + b);
+
+    await ui.frame.locator('[data-mode="d-rect"]').click();
+    await drag([0.2, 0.2], [0.4, 0.6]);
+    let list = await until((l) => l.length === 1);
+    assert.equal(list[0].props.kind, "rect");
+    assert.equal(list[0].provenance?.author, "user");
+    await ui.frame.locator("#draw-fill").click();
+    await ui.frame.locator('[data-mode="d-circle"]').click();
+    await drag([0.7, 0.5], [0.8, 0.5]);
+    list = await until((l) => l.length === 2);
+    close(list[1].props.r, 0.1);
+    assert.ok(list[1].props.fill);
+    assert.equal(list[1].layer, list[0].layer);
+    await ui.frame.locator('[data-mode="d-polygon"]').click();
+    for (const q of [[0.45, 0.7], [0.55, 0.7], [0.5, 0.9]]) { const c = await at(...q); await ui.page.mouse.click(c.x, c.y); await ui.page.waitForTimeout(50); }
+    await ui.page.keyboard.press("Enter");
+    list = await until((l) => l.length === 3);
+    assert.equal(list[2].props.points.length, 3);
+
+    // Move the box by dragging its edge, then resize it from the square handle.
+    await ui.frame.locator('[data-mode="select"]').click();
+    await drag([0.2, 0.4], [0.3, 0.4]);
+    list = await until((l) => Math.abs(l[0].props.x - 0.3) < 0.015);
+    close(list[0].props.x2, 0.5);
+    // The canvas takes the next change once it has the answer to the last one.
+    const idle = () => ui.frame.locator("#shape-copy:enabled").waitFor();
+    const grip = async (name) => {
+      await idle();
+      await ui.frame.locator("#surface").scrollIntoViewIfNeeded();
+      const box = await ui.frame.locator('#shape-selection [data-grip="' + name + '"]').boundingBox();
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    };
+    let g = await grip("scale"), centre = await at(0.4, 0.4);
+    await ui.page.mouse.move(g.x, g.y); await ui.page.mouse.down();
+    await ui.page.mouse.move(centre.x + (g.x - centre.x) * 1.5, centre.y + (g.y - centre.y) * 1.5, { steps: 6 }); await ui.page.mouse.up();
+    list = await until((l) => l[0].props.x2 - l[0].props.x > 0.25);
+    close(list[0].props.x2 - list[0].props.x, 0.3, 0.03);
+    // Turned, a box becomes a polygon with the same corners.
+    g = await grip("rotate"); centre = await at(0.4, 0.4);
+    await ui.page.mouse.move(g.x, g.y); await ui.page.mouse.down();
+    await ui.page.mouse.move(centre.x + (centre.y - g.y), centre.y, { steps: 6 }); await ui.page.mouse.up();
+    list = await until((l) => l[0].props.kind === "polygon");
+    assert.equal(list[0].props.points.length, 4);
+
+    await idle();
+    await ui.frame.locator("#shape-copy").click();
+    list = await until((l) => l.length === 4);
+    await idle();
+    await ui.frame.locator("#shape-delete").click();
+    await until((l) => l.length === 3);
+    // The assistant is told, and cannot redraw what the user drew.
+    const next = await s.call("present_visual", { imageId, shapes: [{ id: "o2", color: "red" }] });
+    assert.equal(next.isError, true);
+  } finally { await s.close(); }
+});

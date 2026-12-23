@@ -57,6 +57,14 @@ export function drawingLayer(entry, name, scratch = false) {
   return layer;
 }
 
+// The layer the user's own figures go in: the one that already holds some,
+// if it is not locked or hidden, else a new one.
+export function userDrawingLayer(entry) {
+  const holds = new Set([...(entry.objects?.values() ?? [])].filter((o) => o.type === "shape").map((o) => o.layer));
+  return layersOf(entry).findLast((l) => l.author === "user" && !l.locked && !l.scratch && l.visible !== false && holds.has(l.id)) ??
+    newLayer(entry, "user");
+}
+
 // Objects a module adds go into a layer of their own, named after the
 // module (or what the caller asked for); the same name re-uses the layer.
 export function moduleLayer(entry, name, module) {
