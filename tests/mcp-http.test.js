@@ -50,7 +50,7 @@ test("MCP discovers tools, calls show_number_line, and reads its inline UI", { t
     assert.equal(version.visualGroundingMode,"coordinates-only-no-object-anchors");
     assert.equal(version.visualCanvasPresentation,"single-shared-ui");
     assert.equal(version.visualEvidencePresentation,"explicit-render-tool");
-    assert.equal(version.visualEvidenceResourceUri,"ui://estampes/visual-evidence-"+TAG+".html");
+    assert.match(version.visualEvidenceResourceUri,new RegExp("^ui://estampes/visual-evidence-"+TAG+"-[0-9a-f]{12}\\.html$"));
     assert.equal(version.visualEvidencePresentation,"explicit-render-tool");
     assert.equal(version.visualInputTool,"inspect_visual");
     assert.equal(version.visualInputFormat,"mcp-image-content-png");
@@ -59,14 +59,14 @@ test("MCP discovers tools, calls show_number_line, and reads its inline UI", { t
     assert.match(version.visualResourceUri,new RegExp("^ui://estampes/visual-surface-"+TAG+"-[0-9a-f]{12}\\.html$"));
     assert.equal(version.visualTool,"present_visual");
     assert.equal(version.visualValidationTool,"validate_visual_annotations");
-    assert.equal(version.uiResourceUri,"ui://estampes/number-line-v031.html");
+    assert.equal(version.uiResourceUri,"ui://estampes/number-line-v032.html");
     assert.equal(version.selectionTool,"record_number_line_selection");
     await client.connect(new StreamableHTTPClientTransport(new URL(base+"/mcp")));
     assert.equal(client.getProtocolEra(),"modern");
     const tools=await client.listTools();
     const number=tools.tools.find(t=>t.name==="show_number_line");
     assert.ok(number,"number-line tool missing");
-    assert.equal(number._meta?.ui?.resourceUri,"ui://estampes/number-line-v031.html");
+    assert.equal(number._meta?.ui?.resourceUri,"ui://estampes/number-line-v032.html");
     const result=await client.callTool({name:"show_number_line",arguments:{target:2}});
     assert.equal(result.structuredContent?.target,2);
     assert.equal(result.structuredContent?.x,0.75);
@@ -216,7 +216,7 @@ test("MCP discovers tools, calls show_number_line, and reads its inline UI", { t
     const renderTool=tools.tools.find(t=>t.name==="present_visual_evidence");
     assert.ok(renderTool,"legacy presenter must be in tool discovery");
     assert.match(renderTool.description,/LEGACY standalone/);
-    assert.equal(renderTool._meta?.ui?.resourceUri,"ui://estampes/visual-evidence-"+TAG+".html");
+    assert.match(renderTool._meta?.ui?.resourceUri,new RegExp("^ui://estampes/visual-evidence-"+TAG+"-[0-9a-f]{12}\\.html$"));
     const evidenceUi=await client.readResource({uri:"ui://estampes/visual-evidence-"+TAG+".html"});
     const evidenceHtml=evidenceUi.contents.find(c=>c.uri==="ui://estampes/visual-evidence-"+TAG+".html");
     assert.ok(evidenceHtml?.text?.includes("Estampes · Visual Evidence"));
@@ -264,8 +264,8 @@ test("MCP discovers tools, calls show_number_line, and reads its inline UI", { t
     }
     assert.match(visualHtml.text,/id="focus-choice"/);
     assert.match(visualHtml.text,/id="context-details"/);
-    const resource=await client.readResource({uri:"ui://estampes/number-line-v031.html"});
-    const html=resource.contents.find(c=>c.uri==="ui://estampes/number-line-v031.html");
+    const resource=await client.readResource({uri:"ui://estampes/number-line-v032.html"});
+    const html=resource.contents.find(c=>c.uri==="ui://estampes/number-line-v032.html");
     assert.ok(html?.text?.includes("Estampes · M0 Number Line"));
     assert.equal(html.mimeType,"text/html;profile=mcp-app");
     assert.ok(html.text.includes("v0.3.1"),"UI resource is stale");

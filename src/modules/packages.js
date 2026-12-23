@@ -23,7 +23,8 @@ import { createHash, createPublicKey, createPrivateKey, sign as edSign, verify a
 import { chmod, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
-import { validateManifest, runtimeManifest, abiChange, ManifestError, MODULE_ID } from "./manifest.js";
+import { uiFilesOf } from "./sandboxed-view.js";
+import { validateManifest, runtimeManifest, abiChange, ManifestError, MODULE_ID, localized } from "./manifest.js";
 import { riskOf, permissionDiff } from "./permissions.js";
 import { LifecycleError } from "./lifecycle.js";
 import { applySceneOps } from "../scene/scene-ops.js";
@@ -91,6 +92,8 @@ export function verifyBundle(bytes, { trusted = new Map(), allowUnsigned = false
   if (manifest.runtime.kind === "wasm") {
     try { checkWasmPackage(manifest, bundle.files); } catch (error) { throw new ManifestError("WebAssembly module: " + error.message); }
   }
+  let ui = {};
+  try { ui = uiFilesOf(manifest, bundle.files); } catch (error) { throw new ManifestError(error.message); }
   const digest = digestOf(bundle), warnings = [];
   let signer = null;
   if (bundle.signature) {
@@ -108,7 +111,7 @@ export function verifyBundle(bytes, { trusted = new Map(), allowUnsigned = false
   } else {
     throw new ManifestError("the package is not signed, and this server only installs packages signed by a trusted key");
   }
-  return { bundle, manifest: runtimeManifest(manifest), digest, signer, warnings };
+  return { bundle, manifest: runtimeManifest(manifest), digest, signer, warnings, ui };
 }
 
 async function atomicWrite(path, data, mode) {
@@ -207,9 +210,9 @@ export function createPackages({ dir, registry, audit, runtimes, coreVersion, tr
         scopes: (Array.isArray(k.scopes) && k.scopes.length ? k.scopes : []).map(String).slice(0, 8) });
     }
   };
-  // ESTAMPES_MODULE_V2=on allows estampes.module/2 packages (UVA Phase 5A). It is read each time a
-  // package is checked, so it applies to a running host; `moduleV2` overrides it (tests).
-  const verifyOptions = () => ({ trusted, allowUnsigned, coreVersion, reserved, v2: moduleV2 ?? String(process.env.ESTAMPES_MODULE_V2 ?? "").toLowerCase() === "on" });
+  // estampes.module/2 packages are allowed unless ESTAMPES_MODULE_V2 is off, 0 or false (UVA Phase 5A; on by default since U2). It is read
+  // each time a package is checked, so it applies to a running host; `moduleV2` overrides it (tests).
+  const verifyOptions = () => ({ trusted, allowUnsigned, coreVersion, reserved, v2: moduleV2 ?? !["off", "0", "false", "no"].includes(String(process.env.ESTAMPES_MODULE_V2 ?? "").trim().toLowerCase()) });
   const lock = { async read() { return readJson(lockFile, { schema: "estampes.module-lock/1", modules: {} }); },
     async write(data) { await mkdir(dir, { recursive: true }); await atomicWrite(lockFile, JSON.stringify(data, null, 2)); } };
   const versionDir = (id, version) => join(store, id, version);
@@ -227,7 +230,7 @@ export function createPackages({ dir, registry, audit, runtimes, coreVersion, tr
         const bytes = await readFile(join(inbox, name));
         const v = verifyBundle(bytes, verifyOptions());
         const installed = registry.record(v.manifest.id);
-        out.push({ id: v.manifest.id, name: v.manifest.name, version: v.manifest.version, file: name, origin: "inbox", signed: !!v.signer,
+        out.push({ id: v.manifest.id, name: localized(v.manifest, "name"), version: v.manifest.version, file: name, origin: "inbox", signed: !!v.signer,
           signer: v.signer?.publisher, digest: v.digest, installed: registry.has(v.manifest.id) && registry.get(v.manifest.id).source === "package" ? installed.version : null });
       } catch (error) { out.push({ id: name, name, version: "", file: name, origin: "inbox", error: String(error?.message || error) }); }
     }
@@ -268,7 +271,7 @@ export function createPackages({ dir, registry, audit, runtimes, coreVersion, tr
     if (expectedDigest && v.digest !== expectedDigest) throw new LifecycleError("stored package " + id + " " + version + " no longer matches its lock entry", "integrity");
     return v;
   }
-  const runtimeFor = (v) => (v.manifest.runtime.kind === "wasm" ? { kind: "wasm", wasm: wasmFileOf(v.manifest, v.bundle.files) } : { kind: v.manifest.runtime.kind });
+  const runtimeFor = (v) => ({ ...(v.manifest.runtime.kind === "wasm" ? { kind: "wasm", wasm: wasmFileOf(v.manifest, v.bundle.files) } : { kind: v.manifest.runtime.kind }), ...(Object.keys(v.ui ?? {}).length ? { ui: v.ui } : {}) });
   const infoOf = (v, extra = {}) => ({ sha256: v.digest, keyId: v.signer?.keyId ?? null, signer: v.signer?.publisher ?? null, ...extra });
 
   // At startup: bring installed packages back, re-verifying each.
@@ -336,7 +339,7 @@ export function createPackages({ dir, registry, audit, runtimes, coreVersion, tr
         const v = await findInInbox(id, options.version);
         const requested = v.manifest.permissions;
         const risk = !v.signer ? "high" : riskOf(requested);
-        return { name: v.manifest.name, toVersion: v.manifest.version, requested, diff: permissionDiff([], requested), risk, requiresAdmin: true, abi: abiChange(undefined, v.manifest.v2?.abi),
+        return { name: localized(v.manifest, "name"), toVersion: v.manifest.version, requested, diff: permissionDiff([], requested), risk, requiresAdmin: true, abi: abiChange(undefined, v.manifest.v2?.abi),
           notes: ["Package digest " + v.digest.slice(0, 16) + "…", ...(v.signer ? ["Signed by " + v.signer.publisher + " (" + v.signer.keyId + ")"] : []), ...v.warnings],
           dataFlow: v.manifest.network ? "Requests go to " + v.manifest.network.allow.join(", ") + ". " + v.manifest.network.dataFlow : null,
           options: { id, version: v.manifest.version, digest: v.digest } };
@@ -367,7 +370,7 @@ export function createPackages({ dir, registry, audit, runtimes, coreVersion, tr
         const fromKey = mod.package?.keyId ?? null, toKey = v.signer?.keyId ?? null;
         const signer = { from: fromKey, to: toKey, changed: fromKey !== toKey };
         const risk = !v.signer || signer.changed ? "high" : riskOf(diff.added.length ? diff.added : []);
-        return { name: v.manifest.name, toVersion: v.manifest.version, requested, diff, risk, requiresAdmin: true, abi: abiChange(mod.manifest.v2?.abi, v.manifest.v2?.abi), signer,
+        return { name: localized(v.manifest, "name"), toVersion: v.manifest.version, requested, diff, risk, requiresAdmin: true, abi: abiChange(mod.manifest.v2?.abi, v.manifest.v2?.abi), signer,
           notes: [...(signer.changed ? ["The signing key changed (" + (fromKey ?? "unsigned") + " → " + (toKey ?? "unsigned") + "): confirm you trust the new signer before approving."] : []), ...(diff.added.length ? ["The new version asks for more permissions; approving this grants them."] : []), "Previous version " + mod.record.version + " stays available for rollback.",
             "Package digest " + v.digest.slice(0, 16) + "…", ...v.warnings],
           dataFlow: v.manifest.network ? "Requests go to " + v.manifest.network.allow.join(", ") + ". " + v.manifest.network.dataFlow : null,
@@ -397,7 +400,7 @@ export function createPackages({ dir, registry, audit, runtimes, coreVersion, tr
         const prev = (mod.record.previous ?? []).at(-1);
         if (mod.source !== "package" || !prev) throw new LifecycleError(mod.manifest.id + " has no earlier version to go back to", "noop");
         const v = await loadVersion(mod.manifest.id, prev.version, prev.sha256);
-        return { name: v.manifest.name, toVersion: prev.version, requested: v.manifest.permissions, diff: permissionDiff(mod.record.granted ?? [], v.manifest.permissions),
+        return { name: localized(v.manifest, "name"), toVersion: prev.version, requested: v.manifest.permissions, diff: permissionDiff(mod.record.granted ?? [], v.manifest.permissions),
           risk: "low", requiresAdmin: false, notes: ["Restores the exact bytes of " + prev.version + " that were verified earlier."], options: { id: mod.manifest.id, version: prev.version, digest: prev.sha256, from: mod.record.version } };
       },
       async commit(mod, plan) {
@@ -415,7 +418,7 @@ export function createPackages({ dir, registry, audit, runtimes, coreVersion, tr
     uninstall: {
       async prepare(mod) {
         if (mod.source !== "package") throw new LifecycleError(mod.manifest.id + " is built in; disable it instead", "noop");
-        return { name: mod.manifest.name, toVersion: null, requested: [], diff: permissionDiff(mod.record.granted ?? [], []), risk: "low", requiresAdmin: false,
+        return { name: localized(mod.manifest, "name"), toVersion: null, requested: [], diff: permissionDiff(mod.record.granted ?? [], []), risk: "low", requiresAdmin: false,
           notes: ["Objects this module already put on canvases stay; they are not deleted.", "Downloaded versions stay on disk so it can be installed again."] };
       },
       async commit(mod) {

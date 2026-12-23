@@ -5,40 +5,53 @@ This guide assumes your server is running and ChatGPT or Claude is connected to 
 ## Open a canvas
 
 - **Attach or photograph an image** in a ChatGPT conversation and ask the AI to show it, point something out, or help you mark it ("circle the part that looks damaged", "trace this line", "where is the signature?").
-- **Or use the canvas's own button.** Ask the AI to open an upload canvas and press **選擇圖片／拍照** to pick a file or take a photo. This is the way to bring a picture in from Claude, which does not pass chat attachments to tools; it works in ChatGPT too.
+- **Or use the canvas's own button.** Ask the AI to open an upload canvas and press **Choose image / take photo** (選擇圖片／拍照) to pick a file or take a photo. This is the way to bring a picture in from Claude, which does not pass chat attachments to tools; it works in ChatGPT too.
 - **Or ask the AI to find a picture** by public URL. Estampes fetches only public https addresses (max 20 MB, 50 megapixels).
 
 The canvas opens inside the chat on the **original** image. The AI's marks are gold, yours are blue by default.
 
 ## Mark things yourself
 
+The canvas shows English or Traditional Chinese, following the chat app; the **Language** menu in the header changes it. Button names below are given as English (中文).
+
 Pick a tool, draw on the image, optionally write a short note, and press send. Your marks reach the AI together with their position, so you can say "what is this?" without describing where. The AI may answer by drawing back on the same canvas.
 
 | Tool | What it draws |
 | --- | --- |
-| 點選 | A point |
-| 框選 | An axis-aligned box |
-| 箭頭 | An arrow (see below for what it means) |
-| 四邊形 | A quadrilateral: drag a box, then in 選取 move each corner on its own (for something seen in perspective) or turn the whole shape with its round handle (for something tilted) |
-| 手繪 | A freehand line; mouse, touch, graphics tablet or stylus |
-| 文字 | A standalone text label (up to 80 characters) with its own size and colour, which you can drag and edit later |
-| 橡皮擦 | Not a mark: touch a mark, or drag across several, and each whole mark is deleted, the AI's as well as yours. A mark in a locked layer stays, with a notice. A delete you already sent can be undone with 上一步 |
+| Point (點選) | A point |
+| Box (框選) | An axis-aligned box |
+| Arrow (箭頭) | An arrow (see below for what it means) |
+| Quad (四邊形) | A quadrilateral: drag a box, then in Select (選取) move each corner on its own (for something seen in perspective) or turn the whole shape with its round handle (for something tilted) |
+| Draw (手繪) | A freehand line; mouse, touch, graphics tablet or stylus |
+| Text (文字) | A standalone text label (up to 80 characters) with its own size and colour, which you can drag and edit later |
+| Eraser (橡皮擦) | Not a mark: touch a mark, or drag across several, and each whole mark is deleted, the AI's as well as yours. A mark in a locked layer stays, with a notice. A delete you already sent can be undone with 上一步. It also removes a whole drawn shape; bring shapes back with 復原刪除 in the object list |
+| Line / Box / Circle / Ellipse / Polygon (直線／方框／圓／橢圓／多邊形) | Draw a figure (not a mark: no label, nothing to review). 填色 fills it translucently, 虛線 dashes the line; colour and width follow the pickers above. A polygon is clicked corner by corner and closed on the first corner, with a double click or Enter. In 選取 mode drag a figure to move it, drag the square handle to resize and the round one to turn it; 複製 and 刪除 act on the selected one. 實心 makes the fill solid. Shift-click (or 多選) chooses several: 群組 keeps them together, 移到最上層／最下層 reorders them within their layer, and the pickers restyle what is chosen. Bold text is a checkbox in the text editor. A figure placed on axes keeps its data coordinates and cannot be moved |
+| Snap (吸附) | On by default: drawing and moving take a corner, end or centre of a nearby figure, or a grid line of the axes, and a turn takes a multiple of 15° that is close. Hold Alt to place freely |
+| Download PNG / Download SVG (下載 PNG／下載 SVG) | The canvas as you see it (picture, figures, marks), when the server has a public URL. Not for a paired or workspace view |
 
 Below the tools you choose a colour, a line width (極細 is for fine lines when zoomed in) and 筆 or 螢光筆 (translucent, does not hide what is underneath).
 
 - **An arrow means what you say it means.** By default the AI reads it from your note: "the water flows this way" is a direction, "what is this pointing at?" is a pointer. Choose 「只是指出這裡」 under the purpose menu when the arrowhead should always mark the target.
-- **Several strokes, one gesture.** If you draw an arrow as a shaft and then a head, Estampes notices that the strokes meet and tells the AI they may be one gesture, as an unconfirmed guess. The candidate appears below the canvas: press 「是同一個手勢」 or 「不是」. To group strokes yourself, select one, press 「和另一筆組成手勢」 and tap the other; 「拆開手勢」 undoes it. Your strokes are never merged or changed.
+- **Several strokes, one gesture.** If you draw an arrow as a shaft and then a head, Estampes notices that the strokes meet and tells the AI they may be one gesture, as an unconfirmed guess. The candidate appears below the canvas: press **Same gesture** (是同一個手勢) or **No** (不是). To group strokes yourself, select one, press **Group with another stroke as one gesture** (和另一筆組成手勢) and tap the other; **Split the gesture** (拆開手勢) undoes it. Your strokes are never merged or changed.
 - Your marks stay on the canvas across turns; the AI will not redraw them, it attaches notes to them instead.
 
 ## Select and edit marks
 
-**選取** works on any mark in an unlocked layer, including marks from earlier turns and marks the AI drew:
+**Select** (選取) works on any mark in an unlocked layer, including marks from earlier turns and marks the AI drew:
 
 - **Drag** a mark to move it. Box corners and sides **resize** it; arrow ends, polyline vertices and quadrilateral corners **reshape** it; the round handle **rotates** a box or any closed shape (a turned box becomes a quadrilateral with the same id, label, note and style). Arrow keys nudge, Delete removes.
 - **Edit the text** of any mark, the AI's included: its label and a note of several lines. Tapping the drawn label selects its mark too. A changed note drops the old evidence and review of that note. A tap to select never moves the mark; a drag only starts once the pointer travels a few pixels (more for a finger).
 - **The AI's marks keep their author and style.** You can move, resize, reshape and relabel them; the mark keeps its author, id, layer and style, and a moved mark is flagged as edited by you. The AI is told exactly what changed, for example that you resized its box and from where to where, or that you rewrote its label from "A" to "甲".
-- **上一步 / 下一步** (Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y) undo and redo your drawing before you send, and also edits you already sent (move, resize, reshape, restyle, relabel, delete). A step is refused, with the reason, if the mark has changed since or its layer is now locked. The AI hears about it on its next call. Layer edits are not part of this history, which is kept in memory for up to 50 steps per image.
-- **清除我的標註** clears what you have drawn but not sent yet.
+- **Undo / Redo** (上一步 / 下一步) (Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y) undo and redo your drawing before you send, and also edits you already sent (move, resize, reshape, restyle, relabel, delete). A step is refused, with the reason, if the mark has changed since or its layer is now locked. The AI hears about it on its next call. Layer edits are not part of this history, which is kept in memory for up to 50 steps per image.
+- **Clear my marks** (清除我的標註) clears what you have drawn but not sent yet.
+
+## Region sets, data frames and flows
+
+- **Region sets.** Ask the AI to outline the grains, cells or areas in a picture and save them. Under the image, **Region sets** (區域集) lets you tap a region to **Confirm** (確認) or **Reject** (否決) it, or **Edit outline** and drag its points. A rejected region is not saved again by a later detection.
+- **Data from a picture.** Ask the AI to calibrate a screen, chart or grid by giving it known points ("this corner is 0 s, −1 V"), then to read a trace as data with a fit, or to put Graph axes on the picture ([Data frames](IMAGE-PIPELINE.md#data-frames)).
+- **Flows and module panels.** An enabled module can add a panel next to the canvas. The Flow panel shows connected steps, runs them and lets you change a step's inputs ([Flow](FLOW.md)).
+
+Region sets need durable storage. Apart from a Flow run through the tools in Claude, these have not been recorded in a live chat client ([Compatibility](COMPATIBILITY.md)).
 
 ## Anchors on a Graph
 

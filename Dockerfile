@@ -11,11 +11,16 @@ FROM ${BASE_IMAGE} AS deps
 WORKDIR /app
 # Optional PDF page rendering (adds roughly 60 MB): docker build --build-arg ESTAMPES_WITH_PDF=1
 ARG ESTAMPES_WITH_PDF=0
+# Optional OCR engine (tesseract.js): docker build --build-arg ESTAMPES_WITH_OCR=1
+ARG ESTAMPES_WITH_OCR=0
 COPY package.json package-lock.json ./
 RUN --mount=type=secret,id=proxy_ca \
     if [ -f /run/secrets/proxy_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/proxy_ca; fi; \
     npm ci --omit=dev --no-audit --no-fund \
- && if [ "$ESTAMPES_WITH_PDF" = "1" ]; then npm install --no-save --omit=dev --no-audit --no-fund pdfjs-dist@4.10.38 @napi-rs/canvas; fi \
+ && extra="" \
+ && if [ "$ESTAMPES_WITH_PDF" = "1" ]; then extra="pdfjs-dist@4.10.38 @napi-rs/canvas"; fi \
+ && if [ "$ESTAMPES_WITH_OCR" = "1" ]; then extra="$extra tesseract.js@7.0.0"; fi \
+ && if [ -n "$extra" ]; then npm install --no-save --omit=dev --no-audit --no-fund $extra; fi \
  && node -e "const sharp = require('sharp'); console.log('sharp', sharp.versions.sharp, process.arch)"
 
 FROM ${BASE_IMAGE}
@@ -62,6 +67,8 @@ RUN node scripts/check-fonts.mjs --require cjk,cjk-tc
 # here so a new named volume starts owned by that user.
 RUN chmod -R u=rwX,go=rX /app \
  && mkdir -p /data /run/estampes-cas /uva-beta && chown node:node /data /run/estampes-cas /uva-beta && chmod 700 /uva-beta
+# Ownership proof for the official MCP Registry (server.json "name" must match).
+LABEL io.modelcontextprotocol.server.name="io.github.Curium-3391/estampes"
 USER node
 VOLUME ["/data"]
 EXPOSE 8787

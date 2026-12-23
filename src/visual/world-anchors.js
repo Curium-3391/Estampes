@@ -39,7 +39,7 @@ const GEO = ["x", "y", "x2", "y2"];
 const round = (v) => Math.round(v * 1e9) / 1e9;
 const canvasGeometry = (m) => Array.isArray(m.points) ? { points: m.points.map((p) => ({ x: p.x, y: p.y })) } : Object.fromEntries(GEO.filter((k) => m[k] !== undefined).map((k) => [k, m[k]]));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-const basisOf = (axes) => JSON.stringify([axes.props.xRange, axes.props.yRange, axes.props.region ?? null]);
+const basisOf = (axes) => JSON.stringify([axes.props.xRange, axes.props.yRange, axes.props.region ?? null, ...(axes.props.quad ? [axes.props.quad] : [])]);
 
 export const isWorldAnchored = (m) => m?.anchor?.space === "world";
 export const isFunctionAnchored = (m) => m?.anchor?.space === "function-x";

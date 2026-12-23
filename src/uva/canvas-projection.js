@@ -47,7 +47,7 @@ export function projectCanvas(document, { canvasKey, unlayeredLayerId, images = 
     id: l.id, ...(l.author === "unknown" ? {} : { author: l.author }), ...(l.name === undefined ? {} : { name: l.name }), ...(l.nameKey === undefined ? {} : { nameKey: l.nameKey, ...(l.nameParams === undefined ? {} : { nameParams: l.nameParams }) }),
     ...(l.module === undefined ? {} : { module: l.module }),
     // The canvas code only writes these once they are changed.
-    ...(l.opacity === 1 ? {} : { opacity: l.opacity }), ...(l.visible ? {} : { visible: false }), ...(l.locked ? { locked: true } : {}),
+    ...(l.opacity === 1 ? {} : { opacity: l.opacity }), ...(l.visible ? {} : { visible: false }), ...(l.locked ? { locked: true } : {}), ...(l.scratch ? { scratch: true } : {}),
   }));
   const marks = scene.annotations.map((a) => {
     const p = a.provenance, m = { id: a.id };

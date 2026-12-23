@@ -66,3 +66,26 @@ test("a calculator plot is recorded as derived, goes stale when its cell changes
     assert.equal((await list()).bindings[0].state, "fresh");
   } finally { await s.close(); }
 });
+
+test("a curve keeps the label it was given, follows the formula without one, and a redraw does not write over a chosen name", { skip: noPython, timeout: 120000 }, async () => {
+  const s = await startStack();
+  try {
+    await s.enable(["org.estampes.graph", CAS]);
+    const calc = async (params) => (await s.call("execute_module", { module: CAS, capability: "calculate", params })).structuredContent.data;
+    const first = await calc({ operation: "differentiate", text: "sin(x^2)*exp(x)*cos(3*x)", variable: "x" });
+    const notebook = first.notebookId, cell = first.cell.cellId;
+    const plot = async (extra, canvas) => (await s.call("execute_module", { module: CAS, capability: "plot_result", params: { notebook, cell, ...extra }, ...(canvas ? { canvas } : { newCanvas: { kind: "image" } }) })).structuredContent;
+    const props = async (imageId) => (await s.call("get_visual_state", { imageId })).structuredContent.objects.filter((o) => o.type === "function-plot").map((o) => o.props);
+
+    const made = await plot({ label: "f'(x)", color: "red" });
+    const imageId = (JSON.stringify(made).match(/img:[0-9a-f]{16}/) ?? [])[0];
+    await plot({}, imageId);
+    let [named, plain] = await props(imageId);
+    assert.deepEqual([named.label, named.labelMode], ["f'(x)", "custom"]);
+    assert.deepEqual([plain.label, plain.labelMode], [undefined, "auto"], "a long formula is left to Graph, which shortens it");
+
+    const id = (await s.call("get_visual_state", { imageId })).structuredContent.objects.find((o) => o.type === "function-plot").id;
+    await plot({ object: id }, imageId);
+    assert.equal((await props(imageId))[0].label, "f'(x)", "a redraw keeps the name");
+  } finally { await s.close(); }
+});

@@ -4,10 +4,10 @@ import sharp from "sharp";
 import { createHash } from "node:crypto";
 import { entrySharp } from "../image-store.js";
 import { regionToPixels, pixelsToRegion } from "../image-ops.js";
-import { canvasMarks, canvasLayers } from "../canvas-state.js";
+import { canvasMarks, canvasLayers, isScratchLayer } from "../canvas-state.js";
 import { buildRenderPlan } from "../visual/render-plan.js";
 import { planSvg } from "../visual/render-svg.js";
-import { renderedObjects } from "./scene-ops.js";
+import { placedObjects } from "./scene-ops.js";
 import { primitivesSvg } from "./objects.js";
 
 const canonical = (v) => Array.isArray(v) ? v.map(canonical) : v && typeof v === "object"
@@ -32,7 +32,7 @@ export function canvasReadRequest(entry, hiddenLayers = []) {
 
 export async function renderCanvas(entry, { region, maxSide = 1600, format = "png", hiddenLayers = [], labels = "none", expectedRevision, scratch = false } = {}) {
   if (!Number.isInteger(maxSide) || maxSide < 64 || maxSide > 4096) throw new Error("maxSide must be 64..4096");
-  if (!["png", "webp"].includes(format) || !["none", "all"].includes(labels)) throw new Error("Invalid format or labels");
+  if (!["png", "webp", "svg"].includes(format) || !["none", "all"].includes(labels)) throw new Error("Invalid format or labels");
   if (region && ![region.x, region.y, region.x2, region.y2].every((v) => Number.isFinite(v) && v >= 0 && v <= 1)) throw new Error("Invalid region");
   const revision = canvasRevision(entry, hiddenLayers);
   if (expectedRevision !== undefined && revision !== expectedRevision) {
@@ -41,10 +41,10 @@ export async function renderCanvas(entry, { region, maxSide = 1600, format = "pn
   }
   // Snapshot all drawing inputs before the first await: concurrent edits cannot
   // mix a new annotation state into an older revision's pixels.
-  const layers = canvasLayers(entry), hidden = new Set([...hiddenLayers, ...layers.filter(l => l.visible === false).map(l => l.id)]);
-  const objects = renderedObjects(entry).filter((r) => (scratch || r.object.visibility === "public") && !hidden.has(r.object.layer));
+  const layers = canvasLayers(entry), hidden = new Set([...hiddenLayers, ...layers.filter(l => l.visible === false || (l.scratch && !scratch)).map(l => l.id)]);
+  const objects = placedObjects(entry, (r) => (scratch || r.object.visibility === "public") && !hidden.has(r.object.layer));
   // A world-anchored mark whose place is outside the axes range is kept but not drawn.
-  const marks = canvasMarks(entry).filter((m) => !hidden.has(m.layer) && m.anchorStatus !== "outside");
+  const marks = canvasMarks(entry).filter((m) => !hidden.has(m.layer) && m.anchorStatus !== "outside" && (scratch || !isScratchLayer(entry, m.layer)));
   const px = regionToPixels(region, entry.width, entry.height);
   const scale = maxSide / Math.max(px.width, px.height);
   const width = Math.max(1, Math.round(px.width * scale)), height = Math.max(1, Math.round(px.height * scale));
@@ -62,6 +62,12 @@ export async function renderCanvas(entry, { region, maxSide = 1600, format = "pn
   const solid = canvasBackground(entry);
   const sourceKind = solid.kind === "solid" ? "solid" : entry.source === "blank" ? "blank" : entry.page ? "pdf-page" : "image";
   // A promoted base (baseAsObject) is never drawn, solid or not, as in the widget.
+  if (format === "svg") {
+    // One self-contained file: the picture inside it, then the same vectors the PNG is made from.
+    const under = entry.baseAsObject ? "" : solid.kind === "solid" ? `<rect width="${entry.width}" height="${entry.height}" fill="${solid.color}"/>`
+      : `<image width="${entry.width}" height="${entry.height}" href="data:image/jpeg;base64,${(await entrySharp(entry).jpeg({ quality: 92 }).toBuffer()).toString("base64")}"/>`;
+    return { data: Buffer.from(svg.slice(0, svg.indexOf(">") + 1) + under + svg.slice(svg.indexOf(">") + 1)), mimeType: "image/svg+xml", width, height };
+  }
   const base = entry.baseAsObject ? sharp({create:{width:entry.width,height:entry.height,channels:4,background:{r:0,g:0,b:0,alpha:0}}})
     : solid.kind === "solid" ? sharp({ create: { width: entry.width, height: entry.height, channels: 3, background: solid.color } }) : entrySharp(entry);
   const pipeline = base.extract(px).resize(width, height).composite([{ input: Buffer.from(svg) }]);

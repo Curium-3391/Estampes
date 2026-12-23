@@ -13,6 +13,7 @@
 // Memory stays the working copy; disk is what lets an image come back after
 // the cache evicts it or the container restarts. Without a storage dir every
 // function here is a no-op and Estampes behaves as before.
+import { correctionIsReadable } from "./visual/frames.js";
 import { canvasBackground, isSolid } from "./visual/background.js";
 import { syncWorldAnchors } from "./visual/world-anchors.js";
 import { isGraphId, newGraphId, graphSpec, graphEntry, rememberGraph, cachedGraph, GRAPH_COLOR } from "./visual/graph-docs.js";
@@ -20,7 +21,7 @@ import { mkdir, readFile, writeFile, rename, appendFile, readdir, stat, rm } fro
 import { join, dirname } from "node:path";
 import { config, log } from "./config.js";
 import { registerImage, getImage, hasImage, imageIdOf } from "./image-store.js";
-import { canvasMarks, canvasLayers, setKeyOf } from "./canvas-state.js";
+import { canvasMarks, canvasLayers, publicMarks, publicLayers, setKeyOf } from "./canvas-state.js";
 import { exportMarksSvg } from "./marks-file.js";
 import { serializeObjects, restoreObjects } from "./scene/scene-ops.js";
 
@@ -59,8 +60,14 @@ const metaOf = (entry) => ({
   original: entry.original, sourceInfo: entry.sourceInfo, ...(entry.page ? { page: entry.page } : {}),
   working: { width: entry.width, height: entry.height }, storedAt: new Date().toISOString(),
 });
-const derivedOf = (entry) => ((entry.derivedViews?.size || entry.calibrations?.size)
-  ? { version: 1, imageId: entry.imageId, views: [...(entry.derivedViews?.values() ?? [])], calibrations: Object.fromEntries(entry.calibrations ?? []) } : null);
+const hasDerived = (entry) => Boolean(entry.derivedViews?.size || entry.calibrations?.size || entry.frames?.size);
+// `frames` (calibrate_frame) is written only when there are some, so records
+// without them stay as before. Frames with a curve correction go under their own
+// key: a build that cannot apply it must report no frame, not uncorrected numbers.
+const framesWith = (entry, curved) => Object.fromEntries([...(entry.frames ?? [])].filter(([, f]) => Boolean(f.correction) === curved));
+const derivedOf = (entry) => (hasDerived(entry)
+  ? { version: 1, imageId: entry.imageId, views: [...(entry.derivedViews?.values() ?? [])], calibrations: Object.fromEntries(entry.calibrations ?? []),
+    ...Object.fromEntries([["frames", framesWith(entry, false)], ["curvedFrames", framesWith(entry, true)]].filter(([, v]) => Object.keys(v).length)) } : null);
 // One load of an image at a time: callers that arrive meanwhile share it.
 const loading = new Map();
 function once(imageId, job) {
@@ -401,7 +408,7 @@ export function saveCanvas(entry, { tool, author = "assistant", changed = [], re
   if (!root) return Promise.resolve();
   const path = canvasPath(entry), dir = dirname(path), base = entry.setId ? entry.setId + "." : "";
   const canvas = serializeCanvas(entry);
-  const svg = exportMarksSvg(entry, canvas.marks, canvasLayers(entry));
+  const svg = exportMarksSvg(entry, publicMarks(entry), publicLayers(entry));
   const line = JSON.stringify({ at: canvas.savedAt, tool, author, changed, ...(removed.length ? { removed } : {}),
     ...(note ? { note } : {}), marks: canvas.marks.length }) + "\n";
   return queued(setKeyOf(entry), async () => {
@@ -509,6 +516,10 @@ function restoreDerived(entry, data) {
   if (data?.calibrations && typeof data.calibrations === "object") {
     entry.calibrations = new Map(Object.entries(data.calibrations).filter(([, c]) => c && Number.isFinite(c.unitsPerPixel)));
   }
+  const usable = (f) => Array.isArray(f?.imageToData) && f.imageToData.length === 9 && Array.isArray(f.dataToImage) && Array.isArray(f.hulls?.image);
+  const bent = (f) => correctionIsReadable(f?.correction);
+  const frames = [...Object.entries(data?.frames ?? {}).filter(([, f]) => usable(f) && !f.correction), ...Object.entries(data?.curvedFrames ?? {}).filter(([, f]) => usable(f) && bent(f))];
+  if (frames.length) entry.frames = new Map(frames);
   if (!Array.isArray(data?.views)) return;
   entry.derivedViews = new Map(data.views.filter((v) => /^dv:[0-9a-f]{16}$/.test(v?.derivedViewId) && v.imageId === entry.imageId)
     .map((v) => [v.derivedViewId, v]));
@@ -517,14 +528,13 @@ function restoreDerived(entry, data) {
 // Processed-view recipes, rewritten whole (they are small and bounded).
 export function saveDerived(entry) {
   if (canvases) {
-    if (!(entry.derivedViews?.size || entry.calibrations?.size)) return Promise.resolve();
+    if (!hasDerived(entry)) return Promise.resolve();
     return canvases.write(entry.imageId, { derived: derivedOf(entry) }).then(() => undefined)
       .catch((error) => log("error", "[storage] derived save failed", { imageId: entry.imageId, error: String(error?.message || error) }));
   }
-  if (!root || !(entry.derivedViews?.size || entry.calibrations?.size)) return Promise.resolve();
+  if (!root || !hasDerived(entry)) return Promise.resolve();
   const dir = folder(entry.imageId);
-  const body = JSON.stringify({ version: 1, imageId: entry.imageId, views: [...(entry.derivedViews?.values() ?? [])],
-    calibrations: Object.fromEntries(entry.calibrations ?? []) });
+  const body = JSON.stringify(derivedOf(entry));
   return queued(entry.imageId, async () => {
     await mkdir(dir, { recursive: true });
     await atomicWrite(join(dir, "derived.json"), body);

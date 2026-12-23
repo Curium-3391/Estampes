@@ -364,7 +364,7 @@ function heldOutErrors(pts, model, method) {
 // image. A fit that passed its checks ("ok") is not yet that: four
 // landmarks always fit a homography exactly, and points in one corner say
 // nothing about the opposite one.
-function alignmentConfidence({ method, model, inliers, rejected, worstRejectedPx, coverage, held, thr }) {
+function alignmentConfidence({ method, model, inliers, rejected, worstRejectedPx, coverage, held, thr, perspective }) {
   const order = ["high", "medium", "low", "unverified"], why = [];
   let level = 0;
   const lower = (to, text) => { level = Math.max(level, order.indexOf(to)); why.push(text); };
@@ -378,6 +378,7 @@ function alignmentConfidence({ method, model, inliers, rejected, worstRejectedPx
     if (med > thr) lower("low", "held-out points miss by a median of " + med.toFixed(1) + " px");
     else if (p95 > 2 * thr) lower("medium", "some held-out points miss by " + p95.toFixed(1) + " px");
   }
+  if (perspective) lower("low", "the views differ in perspective, which a " + model + " cannot follow (a homography's supporting points miss this fit by up to " + perspective.toFixed(0) + " px); use model homography, or trust it only near the supporting points");
   if (coverage < 0.1) lower("low", "the supporting points span only " + Math.round(coverage * 100) + "% of image A; elsewhere the alignment is extrapolated, not measured");
   else if (coverage < 0.25) lower("medium", "the supporting points span " + Math.round(coverage * 100) + "% of image A; elsewhere the alignment is extrapolated");
   return { level: order[level], why };
@@ -390,7 +391,7 @@ export async function registerPair(a, b, { method = "auto", landmarks = [], mode
   const Wa = a.width, Ha = a.height, Wb = b.width, Hb = b.height;
   // Work in working pixels of each image; B optionally mirrored first.
   const pre = mirror ? flipX(Wb) : [1, 0, 0, 0, 1, 0, 0, 0, 1];
-  let pairs, matchScaleA = 1, featureCounts = null, auto = null;
+  let pairs, matchScaleA = 1, featureCounts = null, auto = null, matching = null, bScale = 1;
   if (method === "landmarks") {
     pairs = landmarks.map((l) => ({ a: { x: l.a.x * Wa, y: l.a.y * Ha }, b: apply(pre, l.b.x * Wb, l.b.y * Hb) }));
     if (pairs.length < MIN_POINTS[model]) reasons.push(model + " needs at least " + MIN_POINTS[model] + " landmark pairs, got " + pairs.length);
@@ -400,6 +401,7 @@ export async function registerPair(a, b, { method = "auto", landmarks = [], mode
     const fa = await features(ga), fb = await features(gb);
     featureCounts = { a: fa.length, b: fb.length };
     matchScaleA = ga.k;
+    matching = [fa, fb, ga, gb]; bScale = gb0.k;
     auto = autoMatch(fa, fb, ga, gb, model, threshold ? threshold * ga.k : 3);
     // Back to working pixels (B: still mirrored, matching `pre`).
     pairs = auto.pairs.map((p) => ({ a: { x: p.a.x / ga.k, y: p.a.y / ga.k }, b: { x: p.b.x / gb0.k, y: p.b.y / gb0.k }, distance: p.distance }));
@@ -411,6 +413,24 @@ export async function registerPair(a, b, { method = "auto", landmarks = [], mode
   // Auto: the guided search already chose the transform and its supporters.
   const fit = reasons.length ? null : auto ? (auto.H ? { H: auto.H, inliers: pairs.map((_, i) => i) } : null) : ransac(pairs, model, { threshold: thr });
   if (!fit && !reasons.length) reasons.push("no consistent " + model + " found");
+  // An affine or similarity fit keeps only the points that agree with it, so its own residuals and hold-outs cannot show that the views
+  // differ in perspective. A homography on the same pictures can: how far this fit misses the points that one is supported by.
+  const perspectiveGap = (AtoBm) => {
+    if (model === "homography") return 0;
+    if (method === "landmarks") {
+      if (pairs.length < 6) return 0;
+      const H = fitTransform(pairs.map((p) => p.a), pairs.map((p) => p.b), "homography");
+      if (!H) return 0;
+      const mine = reprojectionErrors(AtoBm, pairs.map((p) => p.a), pairs.map((p) => p.b)), theirs = reprojectionErrors(H, pairs.map((p) => p.a), pairs.map((p) => p.b));
+      return percentile(mine, 50) > Math.max(3 * percentile(theirs, 50), thr / 2) ? Math.max(...mine) : 0;
+    }
+    const other = autoMatch(...matching, "homography", threshold ? threshold * matchScaleA : 3);
+    if (!other.H || other.pairs.length < 12) return 0;
+    const H = chain(scale(matching[2].k), other.H, scale(1 / bScale));
+    const from = other.pairs.map((p) => ({ x: p.a.x / matching[2].k, y: p.a.y / matching[2].k })), to = other.pairs.map((p) => ({ x: p.b.x / bScale, y: p.b.y / bScale }));
+    const mine = reprojectionErrors(AtoBm, from, to), miss = percentile(mine, 95);
+    return miss > Math.max(3 * thr, 2 * percentile(reprojectionErrors(H, from, to), 95)) ? miss : 0;
+  };
   let result = { status: "failed" };
   if (fit) {
     const AtoBm = fit.H;                          // A px -> mirrored B px
@@ -436,7 +456,7 @@ export async function registerPair(a, b, { method = "auto", landmarks = [], mode
     const held = heldOutErrors(inl.map((i) => pairs[i]), model, method);
     const allErrs = reprojectionErrors(AtoBm, pairs.map((p) => p.a), pairs.map((p) => p.b));
     const rejectedErrs = allErrs.filter((_, i) => !inl.includes(i));
-    const confidence = alignmentConfidence({ method, model, inliers: inl.length, rejected: method === "landmarks" ? rejectedErrs.length : 0, worstRejectedPx: Math.max(0, ...rejectedErrs), coverage, held, thr });
+    const confidence = alignmentConfidence({ method, model, inliers: inl.length, rejected: method === "landmarks" ? rejectedErrs.length : 0, worstRejectedPx: Math.max(0, ...rejectedErrs), coverage, held, thr, perspective: reasons.length ? 0 : perspectiveGap(AtoBm) });
     const toNorm = (W, H) => scale(1 / W, 1 / H), fromNorm = (W, H) => scale(W, H);
     const nA2B = chain(fromNorm(Wa, Ha), AtoB, toNorm(Wb, Hb));
     const nB2A = invert(nA2B);

@@ -17,6 +17,7 @@ export const workbenchSource = () => [
   readFileSync(join(ROOT, "public", "calculator.js"), "utf8"),
   readFileSync(join(ROOT, "public", "module-view.js"), "utf8"),
   readFileSync(join(ROOT, "public", "flow-view.js"), "utf8"),
+  readFileSync(join(ROOT, "public", "sandboxed-view.js"), "utf8"),
 ].join("\n");
 
 // The shared document store (poll/reconcile rules) is page-level, outside every viewer: a plain
@@ -31,6 +32,12 @@ export const userVoiceSource = () =>
   "const { reviewParts, editParts, fallbackParts, joinUserVoice } = (() => {\n" +
     readFileSync(join(ROOT, "src", "surface", "user-voice.js"), "utf8").replace(/^export\s+/gm, "") +
     "\nreturn { reviewParts, editParts, fallbackParts, joinUserVoice };\n})();";
+
+// For the widgets other than the Visual Surface, which reports its own size.
+export const withSizeReport = (html) => {
+  const script = "<script>\n" + readFileSync(join(ROOT, "public", "size-report.js"), "utf8") + "</script>\n";
+  return html.replace("</head>", () => script + "</head>");
+};
 
 // Localize the static markup first, then inline the scripts: localizeHtml
 // never touches <script> content, and the inlined sources stay as they are.

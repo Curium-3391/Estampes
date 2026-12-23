@@ -61,7 +61,7 @@ Repeat the pull and up commands to update. For a reproducible test, set `ESTAMPE
 
 `docker compose up -d` starts a second container, `cas`, which runs the SymPy calculator ([CAS](CAS.md)) with no network and a read-only filesystem; only Estampes can reach it, through a Unix socket on the `cas-run` volume. Stop it and only calculations stop working. `/healthz` reports whether it is available. Calculator limits are set on that container (see `.env.example`).
 
-PDF page rendering is optional: build with `docker compose build --build-arg ESTAMPES_WITH_PDF=1` (adds about 60 MB). See [PDF pages](IMAGE-PIPELINE.md#pdf-pages).
+PDF page rendering and OCR are optional. To include them, put `ESTAMPES_WITH_PDF=1` (adds about 60 MB, see [PDF pages](IMAGE-PIPELINE.md#pdf-pages)) or `ESTAMPES_WITH_OCR=1` (the `ocr` engine of `detect_features`, tesseract.js) in `.env` and run `docker compose up -d --build`. OCR downloads its English language data over the network when it runs; to keep it offline, mount a folder of uncompressed `.traineddata` files and point `ESTAMPES_OCR_LANG_PATH` at it.
 
 ### Fonts for other languages
 
@@ -195,7 +195,7 @@ All optional. Docker reads them from `.env` (see `.env.example`); Heroku and Ren
 | `ESTAMPES_DEFAULT_LOCALE` | `en` | Interface language when the person has not picked one and the chat app does not report one: `en` or `zh-TW` (`zh-Hant`, `zh-HK` and `zh-MO` also mean zh-TW). Also the language of default names the server gives new layers, copies and workspaces. An unsupported value falls back to `en` with a warning in the log. **A deployment that used to show Chinese should set `zh-TW`; otherwise a chat app that reports no language gets English.** |
 | `ESTAMPES_LOCALE_FROM_HOST` | `1` | `0` ignores the language the chat app reports, so every view starts in `ESTAMPES_DEFAULT_LOCALE`. A language the person picks in the widget still applies. |
 | `ESTAMPES_MODULE_ALLOW_UNSIGNED` | `0` | `1` allows installing module packages without a signature (always shown as high risk). |
-| `ESTAMPES_MODULE_V2` | `off` | `on` allows installing and running `estampes.module/2` packages (UVA Phase 5A). Off: such a package is refused with a reason, and an installed one is marked failed at startup and not run. |
+| `ESTAMPES_MODULE_V2` | `on` | `off` (or `0`, `false`) refuses `estampes.module/2` packages: a new one is refused with a reason, and an installed one is marked failed at startup and not run. On by default; installing a package still needs a trusted signature, your consent and the administrator's approval. |
 | `ESTAMPES_MAX_RESULT_CHARS` | `145000` | Largest tool result in characters; model-facing images shrink to fit (Claude drops results above about 150,000). `0` turns it off. |
 | `ESTAMPES_LOG_FORMAT` | `text` | `json` for one JSON object per log line. |
 
@@ -210,7 +210,7 @@ Invalid values fall back to the default and are reported in the log at startup.
 
 ## Releasing a new version
 
-`package.json` `version` is the single source of truth. `/version`, the MCP server version, the version shown in the widgets and the versioned `ui://estampes/visual-surface-vXYZ.html` / `visual-evidence-vXYZ.html` URIs are all derived from it. To release, bump `version` (and run `npm install` to update the lockfile), then add the previous tag to `LEGACY_VISUAL_URIS` / `LEGACY_EVIDENCE_URIS` in `server.js` so saved conversations keep resolving. Pushing a `vX.Y.Z` tag publishes the matching multi-arch image. The full order, the pre-release check (`npm run release:check`), failure handling and rollback are in [Releasing](RELEASE.md).
+`package.json` `version` is the single source of truth. `/version`, the MCP server version, the version shown in the widgets and the versioned `ui://estampes/visual-surface-vXYZ.html` / `visual-evidence-vXYZ.html` URIs are all derived from it. Tool results point at these URIs (and the module store's) with a hash of the served HTML appended, so hosts that cache templates pick up a widget fix without a version bump; the plain versioned URIs stay registered. To release, bump `version` (and run `npm install` to update the lockfile), then add the previous tag to `LEGACY_VISUAL_URIS` / `LEGACY_EVIDENCE_URIS` in `server.js` so saved conversations keep resolving. Pushing a `vX.Y.Z` tag publishes the matching multi-arch image. The full order, the pre-release check (`npm run release:check`), failure handling and rollback are in [Releasing](RELEASE.md).
 
 ## Caveats
 

@@ -32,7 +32,8 @@ def plain(e):
 def latex(e):
     if isinstance(e, (list, tuple)):
         return "\\left[" + ", ".join(latex(x) for x in e) + "\\right]"
-    return sp.latex(e)
+    # The natural log is written \ln: \log, read back here or by the graph, is base 10.
+    return sp.latex(e, ln_notation=True)
 
 
 def to_ast(e, _count=None):

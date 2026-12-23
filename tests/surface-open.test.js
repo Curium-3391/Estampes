@@ -52,7 +52,7 @@ test("browser: the widget opened by manage_surface_panels shows the calculator w
   } finally { await s.close(); }
 });
 
-test("browser: with the calculator alone, the launcher offers the Graph canvas and brings it back", { skip: noPython || noBrowser, timeout: 120000 }, async () => {
+test("browser: with the calculator alone, the launcher brings the canvas back", { skip: noPython || noBrowser, timeout: 120000 }, async () => {
   const s = await startStack();
   try {
     await s.enable(["org.estampes.graph", "org.estampes.cas"]);
@@ -62,14 +62,14 @@ test("browser: with the calculator alone, the launcher offers the Graph canvas a
     assert.equal(twice.structuredContent.surface.panels.filter((p) => p.kind === "calculator").length, 1, "asking again does not open another window");
     const ui = await s.open({ imageId, result: () => s.call("manage_surface_panels", { imageId, action: "open", module: "org.estampes.cas", panel: "calculator" }) });
     await ui.frame.locator(".calc").waitFor({ timeout: 30000 });
-    const button = ui.frame.locator(".wb-open", { hasText: "函數圖／畫布" });
+    const button = ui.frame.locator(".wb-open", { hasText: "＋ 畫布" });
     await button.waitFor({ timeout: 10000 });
     await button.click();
     await ui.frame.locator("#panel-canvas svg#surface").waitFor({ state: "visible", timeout: 10000 });
     assert.equal(await ui.frame.locator(".calc").isVisible(), true, "both are on screen");
     // The launcher re-renders after the canvas panel is shown, so wait for it.
-    await ui.frame.locator(".wb-open", { hasText: "函數圖／畫布" }).waitFor({ state: "detached", timeout: 10000 }).catch(() => {});
-    assert.equal(await ui.frame.locator(".wb-open", { hasText: "函數圖／畫布" }).count(), 0, "the button goes away once the canvas is back");
+    await ui.frame.locator(".wb-open", { hasText: "＋ 畫布" }).waitFor({ state: "detached", timeout: 10000 }).catch(() => {});
+    assert.equal(await ui.frame.locator(".wb-open", { hasText: "＋ 畫布" }).count(), 0, "the button goes away once the canvas is back");
     assert.deepEqual(ui.errors, []);
   } finally { await s.close(); }
 });

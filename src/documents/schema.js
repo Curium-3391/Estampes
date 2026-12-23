@@ -96,7 +96,7 @@ const NameParamsSchema = z.record(NameParamKeySchema, z.union([NameScalarSchema,
   z.object({ name: z.string().max(120), nameKey: NameKeySchema.optional(), nameParams: z.record(NameParamKeySchema, NameScalarSchema).optional() }).strict()]));
 export const LayerSchema = z.object({ id: LayerIdSchema, author: z.enum(["user","assistant","module","unknown"]), name: z.string().min(1).max(40).refine(s => s === s.trim(), "Layer name must be trimmed"),
   nameKey: NameKeySchema.optional(), nameParams: NameParamsSchema.optional(),
-  module: z.string().min(1).max(160).optional(), opacity: n.min(0).max(1), visible: z.boolean(), locked: z.boolean(),
+  module: z.string().min(1).max(160).optional(), opacity: n.min(0).max(1), visible: z.boolean(), locked: z.boolean(), scratch: z.boolean().optional(),
   content: z.array(z.discriminatedUnion("kind", [z.object({ kind: z.literal("object"), id: ObjectIdSchema }).strict(), z.object({ kind: z.literal("annotation"), id: AnnotationIdSchema }).strict()])),
 }).strict();
 export const RelationBindingSchema = z.object({ id: BindingIdSchema, kind: z.literal("relation"), from: RefSchema, to: RefSchema,

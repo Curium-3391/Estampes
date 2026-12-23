@@ -59,8 +59,20 @@ export function createSurfaceService({ store, registry, notebooks, models = () =
     };
   }
 
+  // The panel a caller means by a module id, a panel id, or only one of them: the single offered panel that fits. Anything else is
+  // refused with the choices, so the caller does not have to look them up first.
+  function resolvePanel(module, panel) {
+    const all = offered();
+    const fits = all.filter((o) => (!module || o.module === module) && (!panel || o.panel.id === panel));
+    if ((module || panel) && fits.length === 1) return { module: fits[0].module, panel: fits[0].panel.id };
+    const names = (fits.length ? fits : all).slice(0, 30)
+      .map((o) => "module " + o.module + " panel " + o.panel.id + (o.moduleState === "enabled" ? "" : " (" + o.moduleState + ")"));
+    const why = !module && !panel ? "open needs module and panel" : (fits.length ? "more than one panel fits " : "no panel fits ") + [module, panel].filter(Boolean).join("/");
+    throw new SurfaceError(why + "; " + (names.length ? "available: " + names.join("; ") : "no module offers a panel"));
+  }
+
   return {
-    view,
+    view, resolvePanel,
     async state(canvasKey) { return view(await store.forCanvas(canvasKey)); },
     async apply(canvasKey, { ops, expectedRevision, idempotencyKey }) {
       const parsed = ApplySchema.safeParse({ ops });
@@ -79,7 +91,10 @@ export function createSurfaceService({ store, registry, notebooks, models = () =
             if (existing.length >= desc.maxInstances) throw new SurfaceError(desc.title + " can be open at most " + desc.maxInstances + " time(s)", "limit");
             if (mod.record.state !== "enabled") throw new SurfaceError(mod.manifest.name + " is " + mod.record.state + "; the user enables it in the Store first", "disabled");
             if (doc.panels.length >= MAX_PANELS) throw new SurfaceError("at most " + MAX_PANELS + " panels");
-            const n = existing.length + 1;
+            // Instance ids are keys of the whole surface (layout, moduleViews), so they must be unique across modules: two modules may declare the
+            // same view/panel id, and a long id is truncated. Take the first free number rather than counting this module's own instances.
+            let n = existing.length + 1;
+            while (doc.panels.some((x) => x.panelId === "p:" + desc.id.slice(0, 20) + n)) n++;
             const inst = { panelId: "p:" + desc.id.slice(0, 20) + n, module: op.module, panel: desc.id, kind: desc.kind, title: desc.title, open: true };
             if (desc.kind === "module-view") {
               inst.view = desc.view;

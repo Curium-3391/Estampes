@@ -4,7 +4,7 @@ import { z } from "zod";
 import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import { applySceneOps, widgetObjects, MAX_OBJECTS } from "../scene/scene-ops.js";
 import { validateProps } from "../scene/objects.js";
-import { canvasLayers } from "../canvas-state.js";
+import { publicLayers } from "../canvas-state.js";
 import { canvasRevision } from "../scene/canvas-render.js";
 import { defaultName } from "../i18n/names.js";
 
@@ -20,7 +20,7 @@ const signature = object => {
 const fail = (code, message) => { throw Object.assign(new Error(message), { code }); };
 export const isCanvasText = o => o?.type === "shape" && o.props.kind === "text" && (o.props.space ?? "canvas") === "canvas" && o.visibility === "public";
 export const textState = entry => ({ kind: "estampes.canvas_text", imageId: entry.imageId, ...(entry.setId ? { setId: entry.setId } : {}),
-  revision: canvasRevision(entry), objects: widgetObjects(entry), layers: canvasLayers(entry),
+  revision: canvasRevision(entry), objects: widgetObjects(entry), layers: publicLayers(entry),
   history: { canUndo: !!entry.textHistory?.past.length, canRedo: !!entry.textHistory?.future.length } });
 
 export function editText(entry, { action, expectedRevision, id, props }) {
@@ -75,6 +75,7 @@ export function editText(entry, { action, expectedRevision, id, props }) {
 export function registerTextTools(server, { ensureSet, saveCanvas }) {
   const n = z.number().finite().min(0).max(1);
   registerAppTool(server, "edit_canvas_text", {
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
     title: "Edit canvas text", description: "User canvas text: read, create, update, delete or undo/redo. Uses existing vector shape/text records. Read first; edits require that revision. Locked layers and stale edits are refused. Workspace copies use setId.",
     inputSchema: z.object({ imageId: z.string().regex(/^(img|gph):[0-9a-f]{16}$/), setId: z.string().regex(/^c[0-9a-f]{12}$/).optional(),
       action: z.enum(["read", "create", "update", "delete", "undo", "redo"]).default("read"),
@@ -88,7 +89,7 @@ export function registerTextTools(server, { ensureSet, saveCanvas }) {
       if (v.action === "create") need(!v.id && v.props?.text?.trim() && v.props.x !== undefined && v.props.y !== undefined, "Create needs text, x and y, and no id");
       if (v.action === "update") need(v.props && Object.keys(v.props).length, "Update needs props");
       if (v.action === "delete") need(!v.props, "Delete takes no props");
-    }), annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }, _meta: { ui: { visibility: ["app"] } },
+    }), _meta: { ui: { visibility: ["app"] } },
   }, async args => {
     let entry, restore;
     try {

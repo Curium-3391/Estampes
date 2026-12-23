@@ -98,17 +98,17 @@ test("pixel tools refuse a Graph and point to render_canvas; two Graphs stay apa
 // a Graph (gph:) or not. A new tool, or a changed pattern, fails this test until
 // it is classified: a tool that reads pixels must not quietly take a Graph, and
 // a canvas tool must not quietly refuse one.
-const TAKES_GRAPH = ["get_derived_bindings.canvas", "update_derived.canvas", "commands_get_status.documentId", "create_workspace.canvases", "edit_workspace.canvases", "documents_get_changes.documents", "edit_canvas_text.imageId", "edit_scene_object.imageId",
-  "edit_visual_canvas.imageId", "edit_visual_layers.imageId", "execute_module.canvas", "get_visual_layers.imageId", "get_visual_state.imageId",
+const TAKES_GRAPH = ["get_derived_bindings.canvas", "update_derived.canvas", "commands_get_status.documentId", "create_workspace.canvases", "edit_workspace.canvases", "documents_get_changes.documents", "draw_on_canvas.imageId", "edit_canvas_text.imageId", "edit_scene_object.imageId", "manage_scratch_objects.canvas",
+  "edit_visual_canvas.imageId", "edit_visual_layers.imageId", "compute_module.canvas", "execute_module.canvas", "get_visual_layers.imageId", "get_visual_state.imageId",
   "get_surface_state.imageId", "manage_surface_panels.imageId", "surface_apply.imageId", "surface_cas.imageId", "surface_get_state.imageId",
   "load_visual_canvas.imageId", "present_visual.imageId", "render_canvas.imageId", "review_gesture_group.imageId", "review_visual_finding.imageId",
   "review_visual_link.imageId", "validate_visual_annotations.imageId"];
 // Pixel tools and paired views (the right side is an image).
-const IMAGE_ONLY = ["add_image_layer.imageId", "add_image_layer.sourceImageId", "assess_image.imageId", "calibrate_scale.imageId", 
+const IMAGE_ONLY = ["add_image_layer.imageId", "add_image_layer.sourceImageId", "assess_image.imageId", "calibrate_frame.imageId", "create_region_set.imageId", "get_region_set.imageId", "get_region_view.imageId", "calibrate_scale.imageId", 
   "detect_features.imageId", "edit_visual_canvas.pairImageId", "get_derived_view.imageId",
   "get_visual_state.pairImageId", "inspect_image.imageId", "load_visual_canvas.pairImageId", "load_visual_pixels.imageId", "load_visual_region.imageId",
-  "measure_image.imageId", "overlay_grid.imageId", "present_visual.pairImageId", "process_image.imageId",
-  "register_images.imageId", "register_images.otherImageId", "review_visual_link.pairImageId",
+  "map_frame_points.imageId", "measure_image.imageId", "overlay_grid.imageId", "present_visual.pairImageId", "process_image.imageId",
+  "register_images.imageId", "register_images.otherImageId", "review_visual_link.pairImageId", "trace_to_data.imageId",
   "validate_visual_annotations.pairImageId"];
 
 test("every tool argument naming a canvas or image is classified as taking a Graph or not", { timeout: 120000 }, async (t) => {
@@ -128,7 +128,7 @@ test("every tool argument naming a canvas or image is classified as taking a Gra
   await s.stop();
 });
 
-test("with a public URL, an image gets download links and a Graph gets none that would not resolve", { timeout: 120000 }, async (t) => {
+test("with a public URL, an image gets download links, and a Graph those of its drawing only", { timeout: 120000 }, async (t) => {
   const { storage, beta } = await folders(t);
   const s = await startCanvasStoreServer(storage, beta, { env: { PUBLIC_BASE_URL: "https://estampes.example.test" } });
   t.after(() => s.kill());
@@ -137,7 +137,7 @@ test("with a public URL, an image gets download links and a Graph gets none that
   assert.ok((await s.call("present_visual", { imageId: image })).structuredContent.exports?.image, "an image keeps its links");
   const { id } = await newGraph(s);
   const shown = await s.call("present_visual", { imageId: id });
-  assert.equal(shown.structuredContent.exports, undefined);
+  assert.deepEqual(Object.keys(shown.structuredContent.exports).sort(), ["png", "svg"]);
   assert.doesNotMatch(JSON.stringify(shown), /\/export\/[0-9a-f]{16}\//, "no image or marks link for a Graph");
   await s.stop();
 });

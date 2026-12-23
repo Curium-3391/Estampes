@@ -6,14 +6,15 @@
 // returns data; the Core decides what lands on the canvas.
 import { z } from "zod";
 import { validateValue } from "./json-schema.js";
+import { OBJECT_TYPES } from "../scene/objects.js";
 import { capabilityPermissions, missingPermissions } from "./permissions.js";
-import { applySceneOps, renderedObjects, sceneRevision, SceneOpsError, VISIBILITY } from "../scene/scene-ops.js";
+import { applySceneOps, renderedObjects, sceneRevision, SceneOpsError, MAX_OPS, VISIBILITY } from "../scene/scene-ops.js";
 import { localized } from "./manifest.js";
 import { plotContext } from "./plot-context.js";
 import { register, sourceChanged, markStale, bindingsOf, MAX_DERIVED_PER_CANVAS } from "../documents/derived-coordinator.js";
 import { deliverBroadcast } from "../documents/derived-broadcast.js";
 import { ModelError } from "../models/store.js";
-import { allCapabilities, runHostCapability } from "./model-capabilities.js";
+import { allCapabilities, runHostCapability, runUiCapability } from "./model-capabilities.js";
 import { randomBytes } from "node:crypto";
 
 // A string in a v2 module's input that names a document (an image, a Graph
@@ -25,6 +26,32 @@ function otherDocument(value, own, depth = 0) {
   if (Array.isArray(value)) { for (const v of value) { const found = otherDocument(v, own, depth + 1); if (found) return found; } return null; }
   if (value && typeof value === "object") { for (const v of Object.values(value)) { const found = otherDocument(v, own, depth + 1); if (found) return found; } }
   return null;
+}
+
+// `replaces` (the core's own, never from a tool; a Flow running a step again): the objects the earlier run of the same step made, removed in the
+// same change that draws the new ones. Only objects this module made and nobody else touched go: one the user edited or locked, one the new
+// operations use (the axes a new plot sits on) and one another object depends on all stay. Nothing is removed unless something new is created.
+function withReplaced(entry, moduleId, operations, replaces) {
+  if (!replaces?.length || !operations.some((op) => op?.op === "object.create")) return operations;
+  const all = renderedObjects(entry);
+  const locked = new Set((entry.layers ?? []).filter((l) => l.locked).map((l) => l.id));
+  const used = new Set(operations.flatMap((op) => [op?.id, op?.props?.frame]));
+  const gone = new Map(all.filter((r) => replaces.includes(r.object.id) && r.object.provenance?.module === moduleId && !r.object.provenance?.editedByUser &&
+    !locked.has(r.object.layer) && !used.has(r.object.id)).map((r) => [r.object.id, r]));
+  const dependsOn = (r) => OBJECT_TYPES[r.object.type].dependsOn?.(r.object.props) ?? [];
+  // What an object that stays depends on stays too, and what that depends on in turn.
+  for (let more = true; more;) {
+    more = false;
+    for (const r of all) if (!gone.has(r.object.id)) for (const id of dependsOn(r)) if (gone.delete(id)) more = true;
+  }
+  // Dependents go before what they depend on (a plot before its axes).
+  const order = [];
+  while (gone.size) {
+    const needed = new Set([...gone.values()].flatMap(dependsOn));
+    const free = [...gone.keys()].filter((id) => !needed.has(id));
+    for (const id of free.length ? free : [...gone.keys()]) { order.push(id); gone.delete(id); }
+  }
+  return [...order.map((id) => ({ op: "object.delete", id })), ...operations];
 }
 
 export class ModuleError extends Error {
@@ -78,11 +105,27 @@ function canvasContext(entry, moduleId, granted, v2 = false) {
 // built-in modules (never to other runtimes) when their grant allows.
 export function createRouter({ registry, audit, canvases, runtimes, jobs = null, egress = null, readSource = null, derivedIndex = null, models = null }) {
   const DEFAULT_JOB_MS = 10 * 60 * 1000;
+  // Background jobs this process is working on: what they were asked, and how to stop them. Not kept over a restart (they are interrupted then).
+  const live = new Map();
   const modelStore = () => { const store = models?.(); if (!store) throw new ModuleError("model storage is not available on this server", "unavailable"); return store; };
   return {
     jobs,
+    // Stops a running job: its runtime is told to stop and nothing it answers is applied. Too late once the result is being written.
+    cancelJob(id) {
+      const job = jobs?.get(id);
+      if (!job) throw new ModuleError("no job " + id + " (jobs are kept for the last 100 runs)", "not-found");
+      const run = live.get(id);
+      if (job.status !== "running" || !run) return { job, cancelled: false };
+      if (run.stop.applying) return { job, cancelled: false, applying: true };
+      run.stop.cancelled = true;
+      run.stop.abort.abort();
+      jobs.finish(id, { status: "cancelled", error: "cancelled before it finished; nothing was applied" });
+      live.delete(id);
+      audit.record({ kind: "run.cancelled", module: job.module, capability: job.capability, canvas: job.canvas, job: id });
+      return { job: jobs.get(id), cancelled: true };
+    },
     // `internal` is for the core's own refresh of a derived object: { refreshObject, dryRun? } (a dry run reports what would be written and applies nothing). It is never reachable from a tool.
-    async execute({ module: moduleId, capability: capId, params = {}, canvas: imageId, newCanvas, expectedRevision, visibility = "public", layer, internal }) {
+    async execute({ module: moduleId, capability: capId, params = {}, canvas: imageId, newCanvas, expectedRevision, visibility = "public", layer, internal, replaces }) {
       const started = Date.now();
       const mod = registry.get(moduleId);
       if (!mod) {
@@ -107,6 +150,14 @@ export function createRouter({ registry, audit, canvases, runtimes, jobs = null,
         if (imageId || newCanvas) throw new ModuleError(capId + " does not work on a canvas; leave canvas and newCanvas out");
         let out;
         try { out = await runHostCapability({ store: modelStore(), manifest, capability: capId, input }); } catch (error) { throw asModuleError(error); }
+        audit.record({ kind: "run.host", module: manifest.id, capability: capId, ms: Date.now() - started });
+        return { module: manifest, capability: cap, entry: null, createdCanvas: false, scene: { created: [], updated: [], deleted: [], published: [], refs: {}, notes: [], revision: null }, summary: out.summary, data: out.data, ms: Date.now() - started };
+      }
+      // ui.get (a sandboxed-web view's files): answered by the host from the verified package, after the same checks.
+      if (cap.host === "ui") {
+        if (imageId || newCanvas) throw new ModuleError(capId + " does not work on a canvas; leave canvas and newCanvas out");
+        let out;
+        try { out = runUiCapability({ files: mod.runtime?.ui, input }); } catch (error) { throw error instanceof ModuleError ? error : new ModuleError(error.message, error.code ?? "input"); }
         audit.record({ kind: "run.host", module: manifest.id, capability: capId, ms: Date.now() - started });
         return { module: manifest, capability: cap, entry: null, createdCanvas: false, scene: { created: [], updated: [], deleted: [], published: [], refs: {}, notes: [], revision: null }, summary: out.summary, data: out.data, ms: Date.now() - started };
       }
@@ -140,6 +191,12 @@ export function createRouter({ registry, audit, canvases, runtimes, jobs = null,
       const effective = manifest.v2 ? granted.filter((p) => capabilityPermissions(manifest, cap).includes(p)) : granted;
       const runtime = runtimes[mod.runtime.kind];
       if (!runtime) throw new ModuleError("runtime " + mod.runtime.kind + " is not available on this server", "runtime");
+      // A background job asked for again with the same request while it is still working is that job: a retry must not publish twice.
+      const requestKey = cap.async && !createdCanvas ? JSON.stringify([manifest.id, record.version, capId, input, entry?.imageId ?? null, visibility, layer ?? null, replaces ?? null]) : null;
+      for (const [id, run] of requestKey ? live : []) {
+        const same = run.key === requestKey ? jobs?.get(id) : null;
+        if (same?.status === "running") return { module: manifest, capability: cap, entry, createdCanvas, scene: { created: [], updated: [], deleted: [], published: [], refs: {}, notes: [], revision: seen }, job: same, repeated: true, ms: Date.now() - started };
+      }
       const ctx = {
         module: { id: manifest.id, version: manifest.version },
         capability: capId, permissions: effective, limits: manifest.limits ?? {},
@@ -204,7 +261,7 @@ export function createRouter({ registry, audit, canvases, runtimes, jobs = null,
       // Runs the capability and lands its result on the canvas. A background
       // job calls it without a revision check: it was started on purpose and
       // may finish long after the canvas moved on.
-      const stop = { cancelled: false };
+      const stop = { cancelled: false, applying: false, abort: new AbortController() };
       // What must still be true when the module answers (5C-1, "late effects 0"): the module is still the same enabled module with the same grants,
       // and, for a refresh of one object, that object is as it was when the call began. Compared by value; a module that was disabled, updated or
       // given other permissions, or an object the person edited meanwhile, makes the answer stale: nothing is applied.
@@ -218,14 +275,15 @@ export function createRouter({ registry, audit, canvases, runtimes, jobs = null,
       const work = async (checkRevision, jobId) => {
         let output;
         try {
-          const raw = await runtime.run(mod, capId, input, jobId ? { ...ctx, progress: (note) => jobs.progress(jobId, note), cancelled: () => stop.cancelled } : ctx);
+          const raw = await runtime.run(mod, capId, input, jobId ? { ...ctx, progress: (note) => jobs.progress(jobId, note), cancelled: () => stop.cancelled, signal: stop.abort.signal } : ctx);
           const parsed = OutputSchema.safeParse(raw ?? {});
           if (!parsed.success) throw new ModuleError("module output is not valid: " + parsed.error.issues[0].message + " at " + parsed.error.issues[0].path.join("."), "output");
           output = parsed.data;
           // #86 F1: a declared outputSchema is a promise about `data`; a result that breaks it is refused before anything is applied.
           const promised = manifest.v2?.outputs?.[capId];
-          if (promised && !jobId) {
-            try { validateValue(promised, output.data ?? {}, "data"); }
+          if (promised) {
+            // Checked as it is stored and handed on: as JSON, where a key with no value is not there.
+            try { validateValue(promised, JSON.parse(JSON.stringify(output.data ?? {})), "data"); }
             catch (error) { throw new ModuleError(capId + " returned data that does not fit its outputSchema: " + error.message, "output"); }
           }
         } catch (error) {
@@ -249,6 +307,7 @@ export function createRouter({ registry, audit, canvases, runtimes, jobs = null,
           audit.record({ kind: "run.late", module: manifest.id, capability: capId, canvas: entry?.imageId, why: "target changed", ms: Date.now() - started });
           throw new ModuleError("the object changed while it was being updated; its result was not applied", "conflict");
         }
+        stop.applying = true;
         // Model changes (#85 V1-3): module/2, declared (`writes`), never mixed with scene operations (the two stores cannot commit together), and
         // checked before anything is applied or written.
         const wantsModels = output.models?.length > 0;
@@ -336,10 +395,12 @@ export function createRouter({ registry, audit, canvases, runtimes, jobs = null,
         if (output.operations.length) {
           if (!entry) throw new ModuleError(capId + " returned scene operations but has no canvas", "output");
           try {
-            scene = applySceneOps(entry, output.operations, {
+            const operations = withReplaced(entry, manifest.id, output.operations, replaces);
+            // The limit on a batch is for what a module asks; the deletions the core adds come on top.
+            scene = applySceneOps(entry, operations, {
               author: "module", module: manifest.id, moduleVersion: manifest.version, capability: capId, method: output.method,
               layerName: localized(manifest, "name"),
-            }, { expectedRevision: checkRevision ? seen : undefined, visibility, layer });
+            }, { expectedRevision: checkRevision ? seen : undefined, visibility, layer, maxOps: MAX_OPS + operations.length - output.operations.length });
           } catch (error) {
             audit.record({ kind: "run.rejected", module: manifest.id, capability: capId, canvas: entry.imageId, error: String(error?.message || error).slice(0, 300) });
             if (error instanceof SceneOpsError) throw new ModuleError("the module's result was refused: " + error.message, error.code === "conflict" ? "conflict" : "output");
@@ -402,13 +463,14 @@ export function createRouter({ registry, audit, canvases, runtimes, jobs = null,
       const job = jobs.create({ module: manifest.id, capability: capId, canvas: entry?.imageId });
       const limitMs = manifest.limits?.jobMs ?? DEFAULT_JOB_MS;
       let timer;
-      const timeout = new Promise((_, reject) => { timer = setTimeout(() => { stop.cancelled = true; reject(new ModuleError("it took longer than " + Math.round(limitMs / 1000) + " s and was stopped", "timeout")); }, limitMs); });
+      const timeout = new Promise((_, reject) => { timer = setTimeout(() => { if (stop.applying) return; stop.cancelled = true; stop.abort.abort(); reject(new ModuleError("it took longer than " + Math.round(limitMs / 1000) + " s and was stopped", "timeout")); }, limitMs); });
+      live.set(job.id, { key: requestKey, stop });
       Promise.race([work(false, job.id), timeout]).then((r) => {
         jobs.finish(job.id, { status: "done", ...(r.summary ? { summary: r.summary } : {}), ...(r.data !== undefined ? { data: r.data } : {}),
-          created: r.scene.created, updated: r.scene.updated, revision: r.scene.revision });
+          created: r.scene.created, updated: r.scene.updated, deleted: r.scene.deleted, revision: r.scene.revision });
       }, (error) => {
         jobs.finish(job.id, { status: "failed", error: String(error?.message || error).slice(0, 300) });
-      }).finally(() => clearTimeout(timer));
+      }).finally(() => { clearTimeout(timer); live.delete(job.id); });
       return { module: manifest, capability: cap, entry, createdCanvas, scene: { created: [], updated: [], deleted: [], published: [], refs: {}, notes: [], revision: seen },
         job, ms: Date.now() - started };
     },

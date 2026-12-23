@@ -4,6 +4,7 @@
 // never enables the module or grants anything). The surface keeps only which view a panel shows and, optionally, which stored instance of each
 // model it is bound to; what the view reads and does comes from the manifest and the instances, so nothing here is a second copy of it.
 import { localized } from "../modules/manifest.js";
+import { uiChunkBytes, uiFileInfo } from "../modules/model-capabilities.js";
 
 export const MODULE_VIEW_KIND = "module-view";
 const panelIdOf = (viewId) => "view-" + viewId;
@@ -35,7 +36,13 @@ export async function moduleViewsOf({ view, registry, models }) {
       instances[name] = rows.slice(0, 20).map((r) => ({ id: r.id, revision: r.revision, dataVersion: r.dataVersion }));
       bound[name] = p.models?.[name] && rows.some((r) => r.id === p.models[name]) ? p.models[name] : rows[0]?.id ?? null;
     }
-    out[p.panelId] = { module: p.module, view: def.id, title: localized(def, "title"), reads: def.reads, actions: def.actions, renderer: def.renderer, bound, instances,
+    // A sandboxed-web view: which files the widget must fetch (through the module's host capability ui.get) and the digest each must have.
+    let frame;
+    if (def.renderer?.type === "sandboxed-web") {
+      const ui = mod.runtime?.ui ?? {}, pl = def.renderer.payload;
+      frame = { capability: "ui.get", entry: pl.entry, chunk: uiChunkBytes(), files: [pl.entry, ...(pl.assets ?? [])].filter((f) => ui[f]).map((f) => uiFileInfo(f, ui[f])) };
+    }
+    out[p.panelId] = { module: p.module, view: def.id, title: localized(def, "title"), reads: def.reads, actions: def.actions, renderer: def.renderer, ...(frame ? { frame } : {}), bound, instances,
       models: Object.fromEntries((mod.manifest.models ?? []).filter((t) => def.reads.includes(t.id)).map((t) => [t.id, { dataVersion: t.dataVersion }])) };
   }
   return out;

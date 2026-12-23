@@ -19,6 +19,7 @@ export { claimOf, LAYER_NAME_MAX };
 
 const marksOf = (entry) => (entry.marks ??= new Map());
 
+// Every mark, scratch ones included: what is stored, exported as data and compared. What the user sees is publicMarks.
 export function canvasMarks(entry) {
   return [...marksOf(entry).values()];
 }
@@ -33,9 +34,35 @@ function newLayer(entry, author, name) {
   return layer;
 }
 
-function layerFor(entry, author, name) {
+// A scratch layer (#242) holds the assistant's working marks: not shown to the user, not exported, drawn only
+// in the assistant's own preview. A named call finds a layer of the same kind only, so a public layer is never
+// reused for scratch marks or the other way round.
+function layerFor(entry, author, name, scratch = false) {
   const text = asNamed(name).name;
-  return (text && layersOf(entry).find((l) => l.author === author && l.name === text)) || newLayer(entry, author, name);
+  const found = text && layersOf(entry).find((l) => l.author === author && l.name === text && !!l.scratch === scratch);
+  if (found) return found;
+  const layer = newLayer(entry, author, name);
+  if (scratch) layer.scratch = true;
+  return layer;
+}
+export const isScratchLayer = (entry, id) => !!id && findLayerIn(layersOf(entry), id)?.scratch === true;
+export const publicMarks = (entry) => canvasMarks(entry).filter((m) => !isScratchLayer(entry, m.layer));
+export const scratchMarks = (entry) => canvasMarks(entry).filter((m) => isScratchLayer(entry, m.layer));
+
+// The layer one drawing call puts its shapes in (present_visual `shapes`):
+// the named one, shared with that call's marks, or a new one.
+export function drawingLayer(entry, name, scratch = false) {
+  const layer = layerFor(entry, "assistant", name, scratch);
+  if (layer.locked) throw new Error("layer " + layer.id + " is locked by the user; draw into another layer");
+  return layer;
+}
+
+// The layer the user's own figures go in: the one that already holds some,
+// if it is not locked or hidden, else a new one.
+export function userDrawingLayer(entry) {
+  const holds = new Set([...(entry.objects?.values() ?? [])].filter((o) => o.type === "shape").map((o) => o.layer));
+  return layersOf(entry).findLast((l) => l.author === "user" && !l.locked && !l.scratch && l.visible !== false && holds.has(l.id)) ??
+    newLayer(entry, "user");
 }
 
 // Objects a module adds go into a layer of their own, named after the
@@ -66,6 +93,33 @@ export function canvasLayers(entry) {
   // Scene objects (scene/scene-ops.js) live in layers too.
   for (const o of entry.objects?.values() ?? []) if (o.layer) counts.set(o.layer, (counts.get(o.layer) ?? 0) + 1);
   return layersOf(entry).filter((l) => counts.has(l.id)).map((l) => ({ ...l, count: counts.get(l.id) }));
+}
+// The layers the user can see (a scratch layer is the assistant's own).
+export const publicLayers = (entry) => canvasLayers(entry).filter((l) => !l.scratch);
+
+// Publish (move into a normal layer, same ids, geometry, provenance and notes) or discard scratch marks by id.
+// Returns what changed; throws on a mark that is missing, public or locked, leaving the canvas as it was.
+export function settleScratchMarks(entry, ids, action, { layerName } = {}) {
+  const state = marksOf(entry), restore = snapshotCanvas(entry), done = [];
+  try {
+    let target = null;
+    for (const id of ids) {
+      const mark = state.get(id);
+      if (!mark) throw new Error("no mark " + id + " on this canvas");
+      if (!isScratchLayer(entry, mark.layer)) throw new Error("mark " + id + " is public; this tool only works on scratch marks");
+      if (markLocked(entry, mark)) throw new Error("mark " + id + " " + lockedText(entry, mark));
+      if (action === "publish") {
+        const from = findLayer(entry, mark.layer);
+        target ??= layerFor(entry, "assistant", layerName ?? from.name, false);
+        state.set(id, { ...mark, layer: target.id });
+      } else state.delete(id);
+      done.push(id);
+    }
+    // A scratch layer left empty goes away with its last mark.
+    const used = new Set([...state.values()].map((m) => m.layer).concat([...(entry.objects?.values() ?? [])].map((o) => o.layer)));
+    entry.layers = layersOf(entry).filter((l) => !l.scratch || used.has(l.id));
+    return done;
+  } catch (error) { restore(); throw error; }
 }
 
 // Coordinates read off a process_image/overlay_grid output → full image.
@@ -221,7 +275,7 @@ export function applyCanvasChanges(entry, changes) {
   try { return applyChanges(entry, changes); } catch (error) { restore(); throw error; }
 }
 
-function applyChanges(entry, { annotations = [], findings = [], remove = [], reset = false, priorUser = [], layer: layerName, frame, resolve, images, refused }) {
+function applyChanges(entry, { annotations = [], findings = [], remove = [], reset = false, priorUser = [], layer: layerName, scratch = false, frame, resolve, images, refused }) {
   const state = marksOf(entry);
   // Reset keeps what the user locked, and the layers of module objects
   // (marks are cleared; objects are changed through scene operations).
@@ -260,7 +314,11 @@ function applyChanges(entry, { annotations = [], findings = [], remove = [], res
     } catch (error) { throw stageError("annotations", i, raw.id, error); }
     // Re-using an id edits that mark; its old note survives unless replaced.
     const old = state.get(mark.id);
-    const into = old?.layer && !layerName ? old.layer : (layer ??= layerFor(entry, "assistant", layerName)).id;
+    // Scratch marks (#242): a public mark is never turned into one by a call, and a scratch mark stays scratch unless
+    // it is published with manage_scratch_objects.
+    if (old?.layer && scratch && !isScratchLayer(entry, old.layer)) throw stageError("annotations", i, raw.id, "mark " + mark.id + " is public; scratch only applies to new marks and to marks that are already scratch");
+    if (old?.layer && !scratch && layerName && isScratchLayer(entry, old.layer)) throw stageError("annotations", i, raw.id, "mark " + mark.id + " is scratch; publish it with manage_scratch_objects instead of moving it into a layer");
+    const into = old?.layer && !layerName ? old.layer : (layer ??= layerFor(entry, "assistant", layerName, scratch)).id;
     let next;
     try {
       // Omitted fields keep their stored value (label "" clears the label); only what the call states changes.

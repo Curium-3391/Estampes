@@ -82,7 +82,7 @@ for (const n of [1, 2, 5]) {
 
       // A change reaches every viewer; the time is reported, not asserted.
       const t1 = Date.now();
-      await s.call("present_visual", { imageId: id, annotations: [{ id: "b1", type: "rect", x: 0.2, y: 0.2, x2: 0.3, y2: 0.4, label: "b1" }], findings: [{ id: "b1", note: "n b1" }] });
+      await s.quietPresent({ imageId: id, annotations: [{ id: "b1", type: "rect", x: 0.2, y: 0.2, x2: 0.3, y2: 0.4, label: "b1" }], findings: [{ id: "b1", note: "n b1" }] });
       for (let i = 0; i < 40; i++) {
         await inner.evaluate(() => window.estampesSurface.pollNow());
         if (await inner.evaluate(() => window.estampesSurface.viewers().every((v) => v.scope.querySelectorAll(".finding-row").length === 1))) break;

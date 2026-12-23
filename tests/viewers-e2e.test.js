@@ -20,7 +20,8 @@ async function setup(s, kind = "image") {
   await ui.frame.locator("#surface").first().waitFor({ timeout: 20000 });
   const inner = ui.page.frames().find((f) => f !== ui.page.mainFrame());
   const second = async (imageId) => {
-    const res = asResult(await s.call("present_visual", { imageId }));
+    // Fed by hand, as the widget's own call would be: a model call would be a newer card and fold this one.
+    const res = asResult(await s.client.callTool({ name: "present_visual", arguments: { imageId }, _meta: { "estampes/widget": true } }));
     await inner.evaluate((r) => { window.__extra = window.estampesSurface.mountViewer(document.querySelector("#wb-area")); window.__extra.feed(r); }, res);
   };
   const vb = (which) => inner.evaluate((w) => (w === "primary" ? document : window.__extra.scope).querySelector("#surface").getAttribute("viewBox"), which);

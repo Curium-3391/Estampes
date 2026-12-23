@@ -25,8 +25,9 @@ body.fullscreen #surface{max-height:calc(100vh - 280px)}
 #surface.panning{cursor:grab}
 #surface,#check-view img{transition:max-height .18s ease-out}
 @media(prefers-reduced-motion:reduce){#surface,#check-view img{transition:none}}
-#context-details{margin:12px 0;border:1px solid #8885;border-radius:10px;padding:0 12px}
-#context-details>summary{cursor:pointer;padding:10px 0;font-size:.86rem}
+#context-details,#regions{margin:12px 0;border:1px solid #8885;border-radius:10px;padding:0 12px}
+#context-details>summary,#regions>summary{cursor:pointer;padding:10px 0;font-size:.86rem}
+#regions[open]{padding-bottom:10px}
 #context-details .context-panel{padding:0;margin:0 0 10px;border:0}
 .context-panel{margin:12px 0;padding:12px;border:1px solid #8885;border-radius:10px;display:grid;gap:8px}
 .context-panel label{font-size:.85rem;font-weight:600}
@@ -41,7 +42,7 @@ body.fullscreen #surface{max-height:calc(100vh - 280px)}
 #diag pre{white-space:pre-wrap;word-break:break-all;margin:.2rem 0;user-select:text}
 #status{font-size:.83rem;min-height:1.3rem;overflow-wrap:anywhere}
 #caption{font-size:.82rem;color:GrayText}
-#check-view{margin:0}#check-view img{display:block;max-width:100%;max-height:max(640px,calc(100vh - var(--chrome,280px)));margin:auto;border:1px solid #8886;border-radius:10px}
+#check-view{margin:0}#check-view img[hidden]{display:none}#check-view img{display:block;max-width:100%;max-height:max(640px,calc(100vh - var(--chrome,280px)));margin:auto;border:1px solid #8886;border-radius:10px}
 #check-view figcaption{font-size:.85rem;margin-top:6px}
 #findings{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:6px}
 #findings:empty{display:none}
@@ -50,7 +51,7 @@ body.fullscreen #surface{max-height:calc(100vh - 280px)}
 #findings summary{cursor:pointer;padding:8px 10px;font-weight:600;overflow-wrap:anywhere}
 #findings .finding-list{list-style:none;margin:0;padding:0 6px 6px}
 #findings .finding-item{border-top:1px solid #8883}
-#findings .finding-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px;width:100%;border:0;border-radius:5px;background:transparent;color:inherit;text-align:left;min-height:34px}
+#findings .finding-row{display:grid;grid-template-columns:minmax(0,1fr);grid-auto-flow:column;grid-auto-columns:auto;align-items:center;gap:8px;width:100%;border:0;border-radius:5px;background:transparent;color:inherit;text-align:left;min-height:34px}
 #findings .finding-row .who{overflow:hidden;text-overflow:ellipsis;min-width:0}
 #findings .finding-row[aria-current=true]{background:#356BD61A;box-shadow:inset 3px 0 #356BD6}
 #findings .finding-row:focus-visible,#findings summary:focus-visible{outline:2px solid #356BD6;outline-offset:-2px}
@@ -64,7 +65,7 @@ body.fullscreen #surface{max-height:calc(100vh - 280px)}
 #findings .badge{font-size:.72rem;padding:1px 6px;border-radius:6px;border:1px solid #8887;white-space:nowrap;color:GrayText}
 #findings .note{overflow-wrap:anywhere}
 #layers{display:grid;gap:4px;margin:8px 0 0;font-size:.84rem}
-#objects{display:grid;gap:6px;margin:8px 0 0;font-size:.84rem}#objects[hidden]{display:none}
+#objects{display:grid;gap:6px;margin:8px 0 0;font-size:.84rem}#objects[hidden]{display:none}#regions[hidden]{display:none}#regions-body{display:grid;gap:6px}#regions-body img{max-width:100%;cursor:crosshair;display:block}#regions-body .shape{position:relative;justify-self:start;max-width:100%}#regions-body .shape svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}#regions-body .shape polygon{fill:none;stroke:#1558d6;stroke-width:2;vector-effect:non-scaling-stroke}#regions-body .shape button{position:absolute;width:14px;height:14px;min-height:0;padding:0;margin:-7px 0 0 -7px;border-radius:50%;border:2px solid #1558d6;background:#fff;touch-action:none;cursor:grab}#regions-body .shape button.mid{width:10px;height:10px;margin:-5px 0 0 -5px;opacity:.7}#regions-body .row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 #objects .obj{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:6px 8px;border:1px solid #8885;border-radius:9px}
 #objects .obj input{font:inherit;padding:4px 6px;border-radius:6px;border:1px solid #8887;background:Canvas;color:CanvasText;min-width:0}
 #objects .obj input.expr{flex:1 1 10em}#objects .obj input.num{width:5.5em}#objects .kind{color:GrayText;font-size:.78rem}
@@ -149,6 +150,7 @@ body:not(.fullscreen) #wb:not(.windows) #surface{height:var(--wb-h,auto);max-hei
 /* ---- module views (declarative renderer) ---- */
 .mv{display:grid;gap:8px;padding:10px;font-size:.88rem}
 .mv-bar{display:flex;justify-content:flex-end}
+.sv{display:flex;flex-direction:column;height:100%;min-height:240px;gap:4px}.sv-bar{display:flex;justify-content:flex-end;gap:4px}.sv-frame{flex:1;width:100%;min-height:240px;border:1px solid #8886;border-radius:6px;background:#fff}.sv-load{display:flex;align-items:center;gap:6px;font-size:12px}.sv-load[hidden]{display:none}.sv-meter{flex:1;height:6px;min-width:60px}.sv-count{font-variant-numeric:tabular-nums;opacity:.8}
 .mv-stack{display:grid;gap:8px}.mv-stack[data-dir="row"]{grid-auto-flow:column;grid-auto-columns:max-content;align-items:center;gap:14px}
 .mv-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .mv-label{min-width:5em}
@@ -162,6 +164,10 @@ body:not(.fullscreen) #wb:not(.windows) #surface{height:var(--wb-h,auto);max-hei
 @media (pointer:coarse){.mv input[type=checkbox]{width:28px;height:28px}.mv input[type=number],.mv select,.mv-btn,.mv .wb-mini{min-height:44px;min-width:44px}.mv-row{min-height:44px}}
 @media (max-width:520px){.mv-stack[data-dir="row"]{grid-auto-flow:row;grid-auto-columns:auto}}
 .mv-note[data-kind="error"]{color:#C0392B}
+.wb-fail{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;font-size:.84rem;color:#C0392B}
+.wb-fail .wb-retry{color:CanvasText}
+.wb-fail details{flex-basis:100%;color:GrayText}
+.wb-fail pre{margin:4px 0 0;max-height:8em;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.75rem}
 /* Flow view (#86 F2) */
 .fv-bar{justify-content:flex-start;flex-wrap:wrap;gap:6px}
 .fv-cols{display:flex;gap:14px;align-items:flex-start;overflow-x:auto;padding:4px 0}
@@ -173,7 +179,7 @@ body:not(.fullscreen) #wb:not(.windows) #surface{height:var(--wb-h,auto);max-hei
 .fv-node[data-status="fresh"] .fv-badge{border-color:#2E7D32;color:#2E7D32}.fv-node[data-status="stale"] .fv-badge{border-color:#B26A00;color:#B26A00}
 .fv-node[data-status="blocked"] .fv-badge,.fv-node[data-status="error"] .fv-badge{border-color:#C0392B;color:#C0392B}
 .fv-edges,.fv-errors{margin:0;padding-left:1.2em;font-size:.9em}.fv-detail{display:grid;gap:6px;border-top:1px solid #8886;padding-top:6px}.fv-detail h4{margin:0}
-.fv-result{margin:0;max-height:10em;overflow:auto;font-size:.8em;white-space:pre-wrap}.fv-state[data-valid="false"]{color:#C0392B}
+.fv-input{display:grid;gap:4px}.fv-add{display:flex;gap:6px;flex-wrap:wrap}.fv-result{margin:0;max-height:10em;overflow:auto;font-size:.8em;white-space:pre-wrap}.fv-state[data-valid="false"]{color:#C0392B}
 @media (pointer:coarse){.fv-node,.fv .mv-btn,.fv select{min-height:44px}}
 @media (max-width:520px){.fv-cols{flex-direction:column}.fv-col{min-width:0;width:100%}}
 
@@ -208,10 +214,14 @@ math{font-family:"STIX Two Math","Cambria Math","Latin Modern Math",serif}
 @media(max-width:599px){body{padding:6px}main{padding:10px}#wb.mobile #wb-area{min-height:60vh}}
 @media(prefers-reduced-motion:no-preference){.wb-panel{transition:box-shadow .15s}}
 #upload-empty{display:none}
-.background-run>*:not(.background-note){display:none!important}.background-note{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px 12px;border:1px dashed #8aa4c8;border-radius:10px;font-size:.88rem;color:GrayText}
-body.estampes-background #wb-bar,body.estampes-background #wb-help{display:none!important}
+.background-run>*:not(.background-note){display:none!important}.background-note{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:2px 8px;font-size:.82rem;color:GrayText}.background-note button{padding:2px 10px}
+body.estampes-background #wb-bar,body.estampes-background #wb-help,.data-only #wb-bar,.data-only #wb-help{display:none!important}
+/* A card with nothing to show is one line: the host still draws its own title row, so keep ours as small as it can be. */
+body.estampes-background,body.data-only{padding:4px}body.estampes-background main,.data-only main{border:0;padding:0}
 .awaiting-upload #upload-empty{display:flex;flex-direction:column;align-items:center;gap:10px;padding:48px 16px;border:2px dashed #8aa4c8;border-radius:12px;text-align:center}
-.awaiting-upload #upload,.awaiting-upload #surface,.awaiting-upload #caption,.awaiting-upload #edit-tools,.awaiting-upload #style-tools,.awaiting-upload #zoom-tools,.awaiting-upload .view-tabs,.awaiting-upload #context-details,.awaiting-upload .actions:not(#extra-actions){display:none}
+#data-only{display:none}
+.data-only main>*:not(#data-only){display:none!important}.data-only #data-only{display:block;padding:2px 8px;font-size:.82rem;color:GrayText}
+.awaiting-upload #upload,.awaiting-upload #surface,.awaiting-upload #caption,.awaiting-upload #edit-tools,.awaiting-upload #style-tools,.awaiting-upload #draw-tools,.awaiting-upload #zoom-tools,.awaiting-upload .view-tabs,.awaiting-upload #context-details,.awaiting-upload .actions:not(#extra-actions){display:none}
 </style></head><body><div id="wb" class="solo"><div id="wb-bar"></div><p id="wb-help" hidden data-i18n="vs.wb-help.text"></p><div id="wb-area"><template id="viewer-tpl"><main id="panel-canvas">
 <header><h2>Estampes · Visual Surface</h2><small>v__ESTAMPES_VERSION__</small></header>
 <p class="help" data-i18n-html="vs.help.html"></p>
@@ -257,6 +267,7 @@ body.estampes-background #wb-bar,body.estampes-background #wb-help{display:none!
 <button data-mode="pan" aria-pressed="false" data-i18n-title="vs.mode.pan.title" data-i18n="vs.mode.pan.text"></button>
 <span class="hint" data-i18n="vs.zoom.hint"></span>
 </div>
+<div id="data-only" role="status" data-i18n="vs.dataOnly.text"></div>
 <div id="upload-empty"><p data-i18n="vs.uploadEmpty.text"></p><button id="upload-big" class="primary" data-i18n="vs.upload-big.text"></button></div>
 <svg id="surface" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" role="img" data-i18n-aria-label="vs.surface.aria-label">
 
@@ -265,11 +276,30 @@ body.estampes-background #wb-bar,body.estampes-background #wb-help{display:none!
 </svg>
 <figure id="check-view" hidden><img id="check-img" data-i18n-alt="vs.check-img.alt"><figcaption id="check-caption"></figcaption></figure>
 <p id="caption" data-i18n="vs.caption.text"></p>
+<div class="toolbar" id="draw-tools" role="group" data-i18n-aria-label="vs.draw-tools.aria-label">
+<button data-mode="d-line" aria-pressed="false" data-i18n="vs.shape.line"></button>
+<button data-mode="d-rect" aria-pressed="false" data-i18n="vs.shape.rect"></button>
+<button data-mode="d-circle" aria-pressed="false" data-i18n="vs.shape.circle"></button>
+<button data-mode="d-ellipse" aria-pressed="false" data-i18n="vs.shape.ellipse"></button>
+<button data-mode="d-polygon" aria-pressed="false" data-i18n-title="vs.shape.polygon.title" data-i18n="vs.shape.polygon"></button>
+<button id="draw-fill" aria-pressed="false" data-i18n="vs.shape.fill"></button>
+<button id="draw-solid" aria-pressed="false" data-i18n="vs.shape.solid"></button>
+<button id="draw-dash" aria-pressed="false" data-i18n="vs.shape.dash"></button>
+<button id="draw-snap" aria-pressed="true" data-i18n-title="vs.shape.snap.title" data-i18n="vs.shape.snap"></button>
+<button id="shape-multi" aria-pressed="false" hidden data-i18n="vs.shape.multi"></button>
+<button id="shape-copy" hidden data-i18n="vs.shape.copy"></button>
+<button id="shape-front" hidden data-i18n="vs.shape.front"></button>
+<button id="shape-back" hidden data-i18n="vs.shape.back"></button>
+<button id="shape-group" hidden data-i18n="vs.shape.group"></button>
+<button id="shape-ungroup" hidden data-i18n="vs.shape.ungroup"></button>
+<button id="shape-delete" hidden data-i18n="vs.objects.delete"></button>
+</div>
 <section id="text-editor" hidden data-i18n-aria-label="vs.text-editor.aria-label">
 <strong id="text-subject" data-i18n="vs.text-subject.text"></strong>
 <label data-i18n="vs.textEditor.contentLabel"><textarea id="text-content" maxlength="80" rows="3" data-i18n-aria-label="vs.text-content.aria-label"></textarea></label>
 <label data-i18n="vs.textEditor.sizeLabel"><input id="text-size" type="number" min="6" max="64" value="20" data-i18n-aria-label="vs.text-size.aria-label"></label>
 <label data-i18n="vs.textEditor.colorLabel"><input id="text-color" type="color" value="#579df6" data-i18n-aria-label="vs.text-color.aria-label"></label>
+<label id="text-bold-label"><input id="text-bold" type="checkbox"><span data-i18n="vs.shape.bold"></span></label>
 <button id="text-save" data-i18n="vs.text-save.text"></button><button id="text-delete" data-i18n="vs.text-delete.text"></button>
 <button id="text-undo" data-i18n="vs.text-undo.text"></button><button id="text-redo" data-i18n="vs.text-redo.text"></button><button id="text-refresh" data-i18n="vs.text-refresh.text"></button><button id="text-close" data-i18n="vs.text-close.text"></button>
 <p data-i18n="vs.textEditor.hint"></p>
@@ -277,6 +307,7 @@ body.estampes-background #wb-bar,body.estampes-background #wb-help{display:none!
 <div id="selection" hidden role="group" data-i18n-aria-label="vs.selection.aria-label"></div><div id="anchor-notice" hidden role="status"></div>
 <div id="layers" hidden role="group" data-i18n-aria-label="vs.layers.aria-label"></div>
 <div id="objects" hidden role="group" data-i18n-aria-label="vs.objects.aria-label"></div>
+<details id="regions" hidden><summary></summary><div id="regions-body"></div></details>
 <ol id="links" data-i18n-aria-label="vs.links.aria-label"></ol>
 <ol id="findings" data-i18n-aria-label="vs.findings.aria-label"></ol>
 <ol id="gestures" data-i18n-aria-label="vs.gestures.aria-label"></ol>
@@ -304,6 +335,8 @@ body.estampes-background #wb-bar,body.estampes-background #wb-help{display:none!
 <input type="file" id="upload-file" accept="image/*" hidden>
 <button id="fullscreen" data-i18n="vs.fullscreen.text"></button>
 <button id="export-image" hidden data-i18n-title="vs.export-image.title" data-i18n="vs.export-image.text"></button>
+<button id="export-png" hidden data-i18n-title="vs.export-png.title" data-i18n="vs.export-png.text"></button>
+<button id="export-svg" hidden data-i18n-title="vs.export-png.title" data-i18n="vs.export-svg.text"></button>
 <button id="export-marks" hidden data-i18n-title="vs.export-marks.title" data-i18n="vs.export-marks.text"></button>
 </div>
 <p id="status" role="status" aria-live="polite" data-i18n="vs.status.text"></p>
@@ -315,31 +348,56 @@ __ESTAMPES_I18N__
 __ESTAMPES_USERVOICE__
 // Server errors with a known code are shown as a sentence in the person's
 // language (RFC docs/rfc/i18n Phase 3); any other error keeps the server's text.
-const ERR_CODES=["GRAPH_READ_ONLY","OUTSIDE_AXES","OFF_CURVE","NO_CURVE","LAYER_LOCKED","HISTORY_CONFLICT","STALE_CANVAS","SAVE_FAILED","RECOVERY_REQUIRED","STORAGE_UNAVAILABLE"];
+const ERR_CODES=["GRAPH_READ_ONLY","OUTSIDE_AXES","OFF_CURVE","NO_CURVE","LAYER_LOCKED","HISTORY_CONFLICT","STALE_CANVAS","SAVE_FAILED","RECOVERY_REQUIRED","STORAGE_UNAVAILABLE","RESULT_TOO_LARGE"];
 function toolError(result,fallback){const e=Error(result?.content?.[0]?.text||fallback);const c=result?.structuredContent?.code;if(typeof c==="string")e.code=c;return e;}
-function errText(err){const m=String(err?.message||err);const c=typeof err?.code==="string"?err.code:/\[([A-Z_]+)\]/.exec(m)?.[1];return ERR_CODES.includes(c)?i18nT("vs.err.code."+c):m;}
+function errText(err){const m=String(err?.message||err);const c=typeof err?.code==="string"?err.code:/host result limit/.test(m)?"RESULT_TOO_LARGE":/\[([A-Z_]+)\]/.exec(m)?.[1];return ERR_CODES.includes(c)?i18nT("vs.err.code."+c):m;}
+// A failure on the way to the server (a gateway's 5xx page, the host's own timeout, a dropped connection), not an answer from it.
+const wbTransient=text=>/Error POSTing to endpoint[\s\S]*?(\b(408|429|50[0234]|52\d)\b|"retryable"\s*:\s*true)|"cloudflare_error"\s*:\s*true[\s\S]*?"retryable"\s*:\s*true|bad gateway|service unavailable|gateway time-?out|^Host timeout|failed to fetch|fetch failed|network ?error|ECONNRESET|socket hang up/i.test(text);
 // ===== HostBridge: the one conversation with the host (MCP Apps / window.openai) =====
 // The widget talks to its host once, however many viewers it shows. Viewers
 // subscribe to events (tool-input, tool-result, globals) and send requests
 // through it; nothing in a viewer touches window.parent directly.
 function createHost(){
- const subs={"tool-input":new Set(),"tool-result":new Set(),globals:new Set(),failed:new Set(),settled:new Set()};
+ const subs={"tool-input":new Set(),"tool-result":new Set(),globals:new Set(),failed:new Set(),settled:new Set(),card:new Set()};
  const pending=new Map(),waiters=[];let rpcId=0,ready=false,hostName="";
  const on=(type,fn)=>{subs[type].add(fn);return()=>subs[type].delete(fn)};
  const emit=(type,arg)=>{for(const fn of [...subs[type]]){try{fn(arg)}catch(err){console.error(err)}}};
  const whenReady=()=>ready?Promise.resolve():new Promise(resolve=>waiters.push(resolve));
  const notify=(method,params)=>window.parent.postMessage({jsonrpc:"2.0",method,params},"*");
- // A finished tool call (a save, an edit) is the moment to ask the server what changed; the poll itself is excluded.
- const rawRequest=(method,params)=>new Promise((resolve,reject)=>{const id=++rpcId;pending.set(id,{resolve,reject,settles:method==="tools/call"&&params?.name!=="documents_get_changes"});
+ // A finished tool call (a save, an edit) is the moment to ask the server what changed. The poll itself is excluded, and so is ui.get: it only reads a file of a view, in many parts.
+ const rawRequest=(method,params)=>new Promise((resolve,reject)=>{const id=++rpcId;pending.set(id,{resolve,reject,settles:method==="tools/call"&&params?.name!=="documents_get_changes"&&!(params?.name==="execute_module"&&params.arguments?.capability==="ui.get")});
+  if(method==="tools/call")params={...params,_meta:{...params?._meta,"estampes/widget":true}};
   window.parent.postMessage({jsonrpc:"2.0",id,method,params},"*");
   setTimeout(()=>{if(pending.has(id)){pending.delete(id);reject(Error("Host timeout: "+method))}},12000);
  });
  // Hosts such as ChatGPT can hand the widget its tool result (window.openai)
  // before the MCP Apps handshake. Nothing but ui/initialize may reach the host
  // until it has answered, or the host can drop the view as timed out.
- const request=async(method,params)=>{if(method!=="ui/initialize")await whenReady();return rawRequest(method,params)};
+ // A canvas with hundreds of marks does not fit one result: the server says
+// which load_visual_canvas arguments fetch them, and they are read in parts.
+const pagedMarks=async args=>{
+ for(let attempt=0;attempt<3;attempt++){
+  const all=[];let offset=0,revision=null;
+  for(;;){
+   const r=(await rawRequest("tools/call",{name:"load_visual_canvas",arguments:{...args,part:"marks",offset}}))?.structuredContent;
+   if(!Array.isArray(r?.annotations))throw Error("Unexpected response");
+   if(revision!==null&&r.revision!==revision)break;
+   revision=r.revision;all.push(...r.annotations);
+   if(r.next===undefined)return all;
+   offset=r.next;
+  }
+ }
+ throw Error("Unexpected response");
+};
+const request=async(method,params)=>{
+ if(method!=="ui/initialize")await whenReady();
+ const result=await rawRequest(method,params),body=result?.structuredContent;
+ for(const part of [body,...(Array.isArray(body?.documents)?body.documents.map(d=>d?.snapshot):[])])
+  if(part?.marksPaged){part.annotations=await pagedMarks(part.marksPaged);delete part.marksPaged;}
+ return result;
+};
  window.addEventListener("message",event=>{if(event.source!==window.parent)return;const msg=event.data;if(msg?.jsonrpc!=="2.0")return;
-  if(typeof msg.id==="number"){const p=pending.get(msg.id);if(!p)return;pending.delete(msg.id);msg.error?p.reject(Error(msg.error.message||JSON.stringify(msg.error))):p.resolve(msg.result);if(p.settles)emit("settled");return;}
+  if(typeof msg.id==="number"){const p=pending.get(msg.id);if(!p)return;pending.delete(msg.id);msg.error?p.reject(Error(msg.error.message||JSON.stringify(msg.error))):p.resolve(msg.result);if(p.settles)emit("settled");if(msg.result?._meta?.["estampes/card"])emit("card",msg.result._meta["estampes/card"]);return;}
   if(msg.method==="ui/notifications/tool-input")emit("tool-input",msg.params);
   if(msg.method==="ui/notifications/tool-result")emit("tool-result",msg.params);
   if(msg.method==="ui/notifications/host-context-changed")i18nHost(msg.params?.locale);
@@ -427,7 +485,7 @@ let tabs=[...scope.querySelectorAll("[data-view]")];const focusChoice=scope.quer
 let viewMode="annotated",selectedFocusId=null;
 const checkView=scope.querySelector("#check-view"),checkImg=scope.querySelector("#check-img"),checkCaption=scope.querySelector("#check-caption");
 const checkTab=scope.querySelector('[data-view="check"]'),undoBtn=scope.querySelector("#undo"),redoBtn=scope.querySelector("#redo");
-const exportImageBtn=scope.querySelector("#export-image"),exportMarksBtn=scope.querySelector("#export-marks");
+const exportImageBtn=scope.querySelector("#export-image"),exportMarksBtn=scope.querySelector("#export-marks"),exportPngBtn=scope.querySelector("#export-png"),exportSvgBtn=scope.querySelector("#export-svg");
 let exportLinks=null;
 const zoomTools=scope.querySelector("#zoom-tools"),zoomLevel=scope.querySelector("#zoom-level");
 const SCENES={
@@ -527,9 +585,15 @@ const sideKey=side=>ws?(ws.items.some(it=>it.id===side)?side:firstSide()):side==
 const fromServer=m=>frames?toView(viewLayer({...m,side:sideKey(m.side)})):m;
 // In a workspace two images may both have a mark "g1"; such ids get the
 // item in front on screen, and rawId is what the server knows.
+// The mark limit counts each author by itself: a long AI drawing must not push
+// the person's marks off the canvas.
+function capByAuthor(list){
+ let ai=0,mine=0;
+ return list.filter(m=>(m.author==="user"?++mine:++ai)<=MARK_CAP);
+}
 function fromServerList(list){
- const marks=(Array.isArray(list)?list:[]).filter(valid).slice(0,240);
- if(!ws)return marks.slice(0,120).map(fromServer);
+ const marks=capByAuthor((Array.isArray(list)?list:[]).filter(valid));
+ if(!ws)return marks.map(fromServer);
  const count=new Map();for(const m of marks)count.set(m.id,(count.get(m.id)??0)+1);
  return marks.map(m=>{const v=fromServer(m);return count.get(m.id)>1?{...v,id:v.side+":"+m.id,rawId:m.id}:v;});
 }
@@ -561,8 +625,9 @@ const VERIFICATION=["unverified","user-confirmed","stale-confirmation","user-rej
 const cleanEvidence=list=>(Array.isArray(list)?list:[]).filter(e=>e&&typeof e.says==="string").map(e=>({
   id:String(e.id??"").slice(0,8),observer:["model","tool","user"].includes(e.observer)?e.observer:"model",image:String(e.image??""),
   says:e.says.slice(0,160),region:Array.isArray(e.region)&&e.region.length===4&&e.region.every(v=>Number.isFinite(v)&&v>=0&&v<=1)?e.region:null})).slice(0,6);
-const stateOf=c=>c.verification??(c.review==="confirmed"?"user-confirmed":c.review==="rejected"?"user-rejected":
+const stateOf=c=>c.verification??(c.review==="confirmed"?(c.stale?"stale-confirmation":"user-confirmed"):c.review==="rejected"?"user-rejected":
   cleanEvidence(c.evidence).some(e=>e.observer==="tool")?"independently-verified":"unverified");
+const waitsForReview=c=>["unverified","stale-confirmation"].includes(stateOf(c));
 const STATE_ZH=i18nMap({"user-confirmed":"vs.claimState.user-confirmed","stale-confirmation":"vs.claimState.stale-confirmation","user-rejected":"vs.claimState.user-rejected","independently-verified":"vs.claimState.independently-verified"});
 const SIDE_ZH=i18nMap({left:"vs.side.left",right:"vs.side.right"});
 function claimChip(c,cls){
@@ -624,10 +689,12 @@ let layers=[],hiddenLayers=new Set(),renamingLayer=null;
 // A mark fixed to the axes whose place is outside the axes range is kept but not drawn (listed in #anchor-notice).
 const outside=m=>m?.anchorStatus==="outside";
 const shown=m=>m?.anchorStatus!=="outside"&&(!m.layer||(!hiddenLayers.has(m.layer)&&layerOf(m.layer)?.visible!==false));
+// The mark limit of each author; every mark may sit on its own layer.
+const MARK_CAP=400;
 const LAYER_ID=/^(R|W\d{1,2}_)?L\d{1,6}$/;
 const cleanLayers=list=>(Array.isArray(list)?list:[]).filter(l=>LAYER_ID.test(l?.id)&&(l.author==="user"||l.author==="assistant"))
  .map(l=>({id:l.id,author:l.author,name:String(l.name??l.id).slice(0,40),...(typeof l.nameKey==="string"&&l.nameParams&&typeof l.nameParams==="object"?{nameKey:l.nameKey,nameParams:l.nameParams}:{}),...(l.visible===false?{visible:false}:{}),...(l.locked===true?{locked:true}:{}),
-   ...(typeof l.opacity==="number"&&l.opacity>=0&&l.opacity<1?{opacity:l.opacity}:{})})).slice(0,60);
+   ...(typeof l.opacity==="number"&&l.opacity>=0&&l.opacity<1?{opacity:l.opacity}:{})})).slice(0,2*MARK_CAP);
 const layerOf=id=>layers.find(l=>l.id===id);
 const isLocked=m=>!!m?.layer&&layerOf(m.layer)?.locked===true;
 // Paired view: on screen the right image's layers are "R"+id; workspace
@@ -775,10 +842,9 @@ function applyServerCanvas(annotations,layerList,linkList){
  if(Array.isArray(layerList)){layers=[];setLayers(layerList);}
  const marks=fromServerList(annotations);
  const byId=new Map(marks.map(m=>[m.id,m])),mine=new Set(userMarks.map(m=>m.id));
- const cap=ws?200:60;
- assistantMarks=marks.filter(a=>a.author!=="user").slice(0,cap);
+ assistantMarks=marks.filter(a=>a.author!=="user");
  userMarks=userMarks.filter(m=>!sentIds.has(m.id)||byId.has(m.id)).map(m=>sentIds.has(m.id)?{...byId.get(m.id)}:m);
- priorUserMarks=marks.filter(a=>a.author==="user"&&!mine.has(a.id)).slice(0,cap);
+ priorUserMarks=marks.filter(a=>a.author==="user"&&!mine.has(a.id));
  if(frames&&Array.isArray(linkList))links=viewLinks(linkList);
  if(selected&&!allMarks().some(m=>m.id===selected))selected=null;
  return byId;
@@ -926,6 +992,7 @@ function renderMarks(layer,items,color,author,{keep=false}={}){
    const uncertain=author==="AI" && a.grounding!=="scene-anchor" && a.status!=="inspected";
    const label=String((a.status==="inspected"?"✓ ":uncertain?"? ":"")+(a.label||author)).slice(0,64);
    const lx=a.type==="polyline"?px(a.points[0].x):x,ly=a.type==="polyline"?py(a.points[0].y):y;
+   if(author==="AI"&&tagless(a))continue;
    const labelNode=node("text",{x:clamp(lx+9*lk,5*lk,VW-100*lk),y:clamp(ly-12*lk,14*lk,VH-14*lk),fill:color,"font-size":15*lk,"font-weight":700,stroke:"#17212A","stroke-width":.8*lk,"paint-order":"stroke"},layer);
    labelNode.textContent=label;
  }
@@ -1048,7 +1115,7 @@ function renderFindings(){
  }
  const order=new Map(layers.map((l,i)=>[l.id,i]));
  const manager=el("details",{id:"layer-manager",open:layersExpanded});
- manager.append(el("summary",{title:t("vs.layers.summaryTitle"),textContent:t("vs.layers.summary",{layers:layerRows.size,pending:[...groups.values()].flat().filter(({mark})=>mark.note&&stateOf(mark)==="unverified").length})}));
+ manager.append(el("summary",{title:t("vs.layers.summaryTitle"),textContent:t("vs.layers.summary",{layers:layerRows.size,pending:[...groups.values()].flat().filter(({mark})=>mark.note&&waitsForReview(mark)).length})}));
  manager.addEventListener("toggle",()=>{if(manager.isConnected)layersExpanded=manager.open;});
  if(hiddenLayers.size||layers.some(l=>l.visible===false))manager.append(el("button",{id:"show-all-layers",textContent:t("vs.layers.showAll")}));
  for(const [key,items] of [...groups].sort((a,b)=>(order.get(b[0])??-1)-(order.get(a[0])??-1))){
@@ -1056,7 +1123,7 @@ function renderFindings(){
    // without timestamps retain reverse insertion order as a stable fallback.
    const newest=[...items].reverse().sort((a,b)=>(b.mark.findingUpdatedAt??0)-(a.mark.findingUpdatedAt??0));
    const group=el("li",{className:"finding-group"});
-   const pending=items.filter(({mark:m})=>m.note&&stateOf(m)==="unverified").length;
+   const pending=items.filter(({mark:m})=>m.note&&waitsForReview(m)).length;
    const header=layerRows.get(key)||el("button",{type:"button",textContent:t("vs.layers.ungrouped"),onclick:()=>{findingGroupsOpen.has(key)?findingGroupsOpen.delete(key):findingGroupsOpen.add(key);render();}});
    header.append(el("span",{className:"badge",textContent:t("vs.layers.groupBadge",{items:items.length,pending})}));
    group.append(header);
@@ -1070,7 +1137,9 @@ function renderFindings(){
        title:t("vs.finding.title")});
      row.append(el("span",{className:"who",style:"color:"+(item.author==="AI"?"#C98A2E":"#3C7FE0"),textContent:m.label||m.id||(item.author==="AI"?"AI":"YOU")}),
        el("span",{className:"badge",textContent:CONFIDENCE_TEXT[m.confidence]||t("vs.confidence.none")}),
-       el("span",{className:"badge"+(m.note&&stateOf(m)==="unverified"?" ask":""),textContent:m.note?(STATE_ZH[stateOf(m)]||t("vs.claimState.pending")):t("vs.finding.noNote")}));
+       el("span",{className:"badge"+(m.note&&waitsForReview(m)?" ask":""),textContent:m.note?(STATE_ZH[stateOf(m)]||t("vs.claimState.pending")):t("vs.finding.noNote")}));
+     // #239: a claim waiting for review says that its buttons are behind the row.
+     if(!expanded&&m.note&&m.id&&waitsForReview(m))row.append(el("span",{className:"badge ask open-hint",textContent:t("vs.finding.openToReview")}));
      li.append(row);
      if(expanded){
        const detail=el("div",{className:"finding-detail"});
@@ -1120,9 +1189,9 @@ findingsEl.addEventListener("click",async e=>{
    const result=await request("tools/call",{name:"review_visual_finding",arguments:{imageId:onImage,...where,markId:rawOf(m),review:verdict,...(reason?{reason}:{})}});
    if(result?.isError)throw toolError(result,"tool error");
    const back=result?.structuredContent?.mark;if(!back||back.id!==rawOf(m))throw Error("Unexpected response");
-   delete m.review;delete m.reviewReason;delete m.verification;
+   delete m.review;delete m.reviewReason;delete m.verification;delete m.stale;
    findingReasons.delete(m.id);
-   if(back.review)m.review=back.review;if(back.reviewReason)m.reviewReason=back.reviewReason;
+   if(back.review)m.review=back.review;if(back.reviewReason)m.reviewReason=back.reviewReason;if(back.stale)m.stale=true;
    unsentReviews=[...unsentReviews.filter(r=>r.key!=="mark:"+m.id),{key:"mark:"+m.id,kind:"note",id:rawOf(m),label:m.label,note:m.note,side:m.side,verdict,reason}];
    status.textContent=t("vs.review.recorded");
  }catch(err){status.textContent=t("vs.review.recordFailed",{message:errText(err)})}
@@ -1250,7 +1319,7 @@ function renderView(){
  outlineEl.style.display=hideMarks?"none":"";
  previewEl.style.display=hideMarks?"none":"";
  hit.style.pointerEvents=hideMarks?"none":"auto";
- editTools.hidden=hideMarks;styleTools.hidden=hideMarks;
+ editTools.hidden=hideMarks;styleTools.hidden=hideMarks;drawTools.hidden=hideMarks||!imageId||!!frames;
  svg.style.cursor=hideMarks||mode==="select"?"default":"crosshair";
  const marks=markOptions();
  focusChoice.hidden=viewMode!=="zoom"||marks.length<2;
@@ -1262,7 +1331,7 @@ function renderView(){
  svg.classList.toggle("panning",mode==="pan"&&zoomable());
  const title=processed?t("vs.caption.processed",{label:processed.label}):
    {annotated:t("vs.caption.annotated"),original:t("vs.caption.original"),zoom:t("vs.caption.zoom"),check:t("vs.caption.check")}[viewMode];
- scope.querySelector("#caption").textContent=t("vs.caption.line",{subject:ws?t("vs.caption.workspace",{name:i18nName(ws),count:ws.items.length}):pair?t("vs.caption.pair",{left:imageId,right:pair.imageId}):imageId?t(imageId.startsWith("gph:")?"vs.caption.graph":"vs.caption.photo",{id:imageId}):SCENE_NAMES[selectedScene],title});
+ scope.querySelector("#caption").textContent=t("vs.caption.line",{subject:ws?t("vs.caption.workspace",{name:i18nName(ws),count:ws.items.length}):pair?t("vs.caption.pair",{left:imageId,right:pair.imageId}):imageId?t(!imageId.startsWith("gph:")?"vs.caption.photo":objects.some(o=>o.type==="axes-2d")?"vs.caption.graph":"vs.caption.canvas",{id:imageId}):SCENE_NAMES[selectedScene],title});
 }
 // ---- Scene objects (function plots, axes, shapes from modules) -----------
 // The server's trusted renderer sends drawing primitives in 0..1 canvas
@@ -1274,7 +1343,7 @@ let objects=[],editingObject=null,canRestoreObjects=false,baseAsObject=false;
 const HEX=/^#[0-9a-fA-F]{6}$/,num=v=>typeof v==="number"&&Number.isFinite(v);
 const cleanObjects=list=>(Array.isArray(list)?list:[]).filter(o=>o&&/^o\d{1,6}$/.test(o.id)&&Array.isArray(o.primitives)).slice(0,200)
  .map(o=>({id:o.id,type:String(o.type??"").slice(0,24),layer:typeof o.layer==="string"?o.layer:null,label:String(o.label??"").slice(0,64),
-   module:typeof o.module==="string"?o.module.slice(0,100):null,locked:o.locked===true,editable:o.editable&&typeof o.editable==="object"?o.editable:null,
+   module:typeof o.module==="string"?o.module.slice(0,100):null,locked:o.locked===true,group:typeof o.group==="string"?o.group.slice(0,40):"",editable:o.editable&&typeof o.editable==="object"?o.editable:null,
    card:o.card&&typeof o.card==="object"&&Array.isArray(o.card.rows)?{title:String(o.card.title??"").slice(0,80),shown:o.card.shown!==false,
      rows:o.card.rows.slice(0,24).filter(r=>r&&typeof r==="object").map(r=>({label:String(r.label??"").slice(0,40),value:String(r.value??"").slice(0,240),
        href:/^https:\/\//.test(String(r.href??""))?String(r.href).slice(0,300):""}))}:null,
@@ -1302,6 +1371,123 @@ async function loadDerived(){
  finally{derivedLoading=false;if(id===imageId&&derivedKey(derivedList)!==before&&!objectsEdited)renderObjectsPanel();}
 }
 {const tick=setInterval(()=>{if(!disposed&&(derivedList.length||derivedRetry)&&!derivedBusy&&!document.hidden&&ready&&imageId&&derivedFor===imageId)loadDerived();},5000);disposers.push(()=>clearInterval(tick));}
+// ===== Region sets (#116 A2c) =====
+// Sets live on the server and are not canvas marks. They are read only while this section is open, and a verdict given here is the
+// person's: the server offers that tool to the widget alone.
+const regionsBox=scope.querySelector("#regions"),regionsBody=scope.querySelector("#regions-body");
+let regionView=null,regionSets=[],regionPicture="",regionFor=null,regionBusy=false,regionNote="",regionSeq=0,regionDraft=null;
+function renderRegions(){
+ const usable=!!(ready&&imageId&&!pair&&!ws&&/^img:/.test(imageId));
+ regionsBox.hidden=!usable;
+ if(regionFor!==imageId){regionFor=imageId;regionView=null;regionSets=[];regionDraft=null;regionPicture="";regionNote="";regionSeq++;regionBusy=false;regionsBox.open=false;regionsBody.replaceChildren();if(usable)countRegions();}
+ nameRegions();
+}
+function nameRegions(){
+ const open=regionSets.reduce((sum,s)=>sum+(s.verification?.unverified??0),0);
+ regionsBox.querySelector("summary").textContent=regionSets.length?t("vs.regions.summaryCount",{sets:regionSets.length,unverified:open}):t("vs.regions.summary");
+}
+// The header says how many wait for a verdict before the section is opened. No picture is drawn for it.
+async function countRegions(){
+ const id=imageId,seq=regionSeq;
+ try{
+   const r=(await request("tools/call",{name:"get_region_view",arguments:{imageId:id,summaryOnly:true}}))?.structuredContent;
+   if(seq===regionSeq&&r?.kind==="estampes.region-view"){regionSets=r.sets??[];nameRegions();}
+ }catch{}
+}
+async function showRegions(args={}){
+ if(!ready||!imageId||regionBusy)return;
+ const id=imageId,seq=++regionSeq;regionBusy=true;regionDraft=null;drawRegions();
+ try{
+   const result=await request("tools/call",{name:"get_region_view",arguments:{imageId:id,...args}});
+   const r=result?.structuredContent;
+   if(result?.isError||r?.kind!=="estampes.region-view")throw Error(result?.content?.[0]?.text||t("vs.err.failed"));
+   if(seq!==regionSeq)return;
+   const image=result.content?.find(c=>c?.type==="image"&&/^image\/(png|jpeg)$/.test(c.mimeType)&&/^[A-Za-z0-9+/=]+$/.test(c.data));
+   regionView=r;regionSets=r.sets??[];nameRegions();regionPicture=image?`data:${image.mimeType};base64,${image.data}`:"";
+ }catch(error){if(seq===regionSeq)regionNote=errText(error);}
+ finally{if(seq===regionSeq){regionBusy=false;drawRegions();}}
+}
+async function judgeRegion(verdict){
+ const view=regionView,picked=view?.selected;if(!picked||regionBusy)return;
+ regionBusy=true;regionNote="";drawRegions();
+ try{
+   const result=await request("tools/call",{name:"review_region_set",arguments:{regionSetId:view.regionSetId,expectedRevision:view.revision,commandId:newCommandId(),verdicts:[{id:picked.id,verdict}]}});
+   if(result?.isError)throw Error(result?.content?.[0]?.text||t("vs.err.failed"));
+ }catch(error){regionNote=t("wb.err.notApplied",{message:errText(error)});}
+ regionBusy=false;
+ // Read back either way: after a refusal the set has usually moved on.
+ await showRegions({regionSetId:view.regionSetId,regionId:picked.id});
+}
+async function saveShape(){
+ const view=regionView,picked=view?.selected,draft=regionDraft;if(!picked||!draft||regionBusy)return;
+ regionBusy=true;regionNote="";drawRegions();
+ try{
+   const result=await request("tools/call",{name:"reshape_region",arguments:{regionSetId:view.regionSetId,expectedRevision:view.revision,commandId:newCommandId(),regionId:picked.id,outline:draft.map(([x,y])=>({x,y}))}});
+   if(result?.isError)throw Error(result?.content?.[0]?.text||t("vs.err.failed"));
+ }catch(error){
+   // The dragged outline stays on screen, so it can be fixed (an outline may not cross itself).
+   regionNote=t("wb.err.notApplied",{message:errText(error)});regionBusy=false;drawRegions();return;
+ }
+ regionBusy=false;regionDraft=null;
+ await showRegions({regionSetId:view.regionSetId,regionId:picked.id});
+}
+// The picture with the dragged outline over it: a dot per vertex, a small one mid-edge that adds a vertex when dragged.
+function shapeEditor(img){
+ const box=el("div",{className:"shape"},img),NS="http://www.w3.org/2000/svg";
+ const svg=document.createElementNS(NS,"svg"),line=document.createElementNS(NS,"polygon");
+ svg.setAttribute("viewBox","0 0 1 1");svg.setAttribute("preserveAspectRatio","none");svg.append(line);box.append(svg);
+ const draft=regionDraft,dots=[],mids=[];
+ const place=(dot,[x,y])=>{dot.style.left=x*100+"%";dot.style.top=y*100+"%";};
+ const paint=()=>{line.setAttribute("points",draft.map(p=>p.join(",")).join(" "));draft.forEach((p,i)=>{place(dots[i],p);const q=draft[(i+1)%draft.length];if(mids[i])place(mids[i],[(p[0]+q[0])/2,(p[1]+q[1])/2]);});};
+ const at=e=>{const r=img.getBoundingClientRect(),clamp=v=>Math.round(Math.min(1,Math.max(0,v))*1e6)/1e6;return [clamp((e.clientX-r.left)/r.width),clamp((e.clientY-r.top)/r.height)];};
+ const drag=(dot,index)=>{
+   dot.addEventListener("pointerdown",e=>{if(regionBusy)return;e.preventDefault();dot.setPointerCapture(e.pointerId);});
+   dot.addEventListener("pointermove",e=>{if(dot.hasPointerCapture(e.pointerId)){draft[index]=at(e);paint();}});
+   // Arrow keys move a vertex for people who do not drag.
+   dot.addEventListener("keydown",e=>{const d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];if(!d||regionBusy)return;e.preventDefault();const p=draft[index];draft[index]=[0,1].map(k=>Math.min(1,Math.max(0,p[k]+d[k]*.005)));paint();});
+   dot.addEventListener("pointerup",()=>paint());
+ };
+ draft.forEach((_,i)=>{const dot=el("button",{type:"button","aria-label":t("vs.regions.vertex",{n:i+1})});dots.push(dot);drag(dot,i);box.append(dot);});
+ if(draft.length<200)draft.forEach((_,i)=>{const mid=el("button",{type:"button",className:"mid","aria-label":t("vs.regions.midpoint",{n:i+1})});mids.push(mid);box.append(mid);
+   mid.addEventListener("pointerdown",e=>{if(regionBusy)return;e.preventDefault();const q=draft[(i+1)%draft.length],p=draft[i];draft.splice(i+1,0,[(p[0]+q[0])/2,(p[1]+q[1])/2]);
+     // The new vertex takes over the drag: redraw, then capture the pointer on its dot.
+     drawRegions();const next=regionsBody.querySelectorAll(".shape button:not(.mid)")[i+1];next?.setPointerCapture(e.pointerId);});});
+ paint();
+ return box;
+}
+function drawRegions(){
+ const view=regionView,rows=[];
+ const button=(text,act,off)=>{const b=el("button",{textContent:text,disabled:regionBusy||!!off});b.addEventListener("click",act);return b;};
+ const again=()=>{regionNote="";showRegions(view?.regionSetId?{regionSetId:view.regionSetId,...(view.selected?{regionId:view.selected.id}:{})}:{});};
+ if(view&&!view.sets?.length)rows.push(el("div",{textContent:t("vs.regions.none")}));
+ if(view?.regionSetId){
+   const count=k=>view.verification?.[k]??0;
+   const pick=el("select",{"aria-label":t("vs.regions.set"),disabled:regionBusy});
+   view.sets.forEach((s,i)=>pick.append(el("option",{value:s.id,textContent:t("vs.regions.setName",{n:i+1,count:s.regions}),selected:s.id===view.regionSetId})));
+   pick.addEventListener("change",()=>showRegions({regionSetId:pick.value}));
+   rows.push(el("div",{className:"row"},pick,el("span",{textContent:t("vs.regions.counts",{confirmed:count("confirmed"),rejected:count("rejected"),unverified:count("unverified")})})));
+   if(regionPicture){
+     const img=el("img",{src:regionPicture,alt:t("vs.regions.picture")});
+     img.addEventListener("click",e=>{if(regionDraft)return;const box=img.getBoundingClientRect(),clamp=v=>Math.min(1,Math.max(0,v));
+       showRegions({regionSetId:view.regionSetId,at:{x:clamp((e.clientX-box.left)/box.width),y:clamp((e.clientY-box.top)/box.height)}});});
+     rows.push(regionDraft?shapeEditor(img):img);
+   }
+   const picked=view.selected;
+   rows.push(el("div",{textContent:picked?t("vs.regions.selected",{id:picked.id.slice(1),state:t("vs.regions.state."+picked.verification)})+(picked.class?" · "+picked.class:""):t("vs.regions.tapToSelect")}));
+   if(regionDraft)rows.push(el("div",{textContent:t("vs.regions.dragHint")}),el("div",{className:"row"},
+     button(t("vs.regions.save"),saveShape),button(t("vs.regions.cancel"),()=>{regionDraft=null;regionNote="";drawRegions();})));
+   else rows.push(el("div",{className:"row"},
+     button(t("vs.regions.edit"),()=>{regionDraft=picked.outline.map(p=>[...p]);regionNote="";drawRegions();},!picked?.outline||!regionPicture),
+     button(t("vs.regions.confirm"),()=>judgeRegion("confirmed"),!picked||picked.verification==="confirmed"),
+     button(t("vs.regions.reject"),()=>judgeRegion("rejected"),!picked||picked.verification==="rejected"),
+     button(t("vs.regions.clear"),()=>judgeRegion("unverified"),!picked||picked.verification==="unverified"),
+     button(t("vs.regions.next"),()=>showRegions({regionSetId:view.regionSetId,next:true,...(picked?{regionId:picked.id}:{})}),!count("unverified"))));
+ }
+ rows.push(el("div",{className:"row"},button(t("vs.regions.refresh"),again)));
+ if(regionNote)rows.push(el("div",{textContent:regionNote,role:"status"}));
+ regionsBody.replaceChildren(...rows);
+}
+regionsBox.addEventListener("toggle",()=>{if(regionsBox.open&&!regionView)showRegions();});
 async function derivedAct(b,action,extra){
  if(!ready||!imageId||derivedBusy)return;
  derivedBusy=b.id;derivedNote[b.id]="";renderObjectsPanel();
@@ -1379,10 +1565,10 @@ function renderObjects(){
      }else if(p?.k==="path"&&Array.isArray(p.pts)&&p.pts.length>=2&&p.pts.length<=5000){
        const pts=p.pts.filter(q=>Array.isArray(q)&&num(q[0])&&num(q[1]));if(pts.length<2)continue;
        const d="M"+pts.map(q=>X(q[0]).toFixed(1)+" "+Y(q[1]).toFixed(1)).join("L")+(p.closed?"Z":"");
-       node("path",{d,fill:HEX.test(p.fill)?p.fill:"none","fill-opacity":HEX.test(p.fill)?.25:1,stroke:HEX.test(p.stroke)?p.stroke:"#888","stroke-width":(num(p.width)?Math.min(p.width,40):2)*u,
+       node("path",{d,fill:HEX.test(p.fill)?p.fill:"none","fill-opacity":HEX.test(p.fill)?(num(p.fillOpacity)?p.fillOpacity:.25):1,stroke:HEX.test(p.stroke)?p.stroke:"#888","stroke-width":(num(p.width)?Math.min(p.width,40):2)*u,
          "stroke-linejoin":"round","stroke-linecap":"round",...(Array.isArray(p.dash)&&p.dash.every(num)?{"stroke-dasharray":p.dash.map(v=>v*u).join(" ")}:{}),...(num(p.opacity)?{opacity:p.opacity}:{})},g);
      }else if(p?.k==="circle"&&num(p.x)&&num(p.y)&&num(p.r)){
-       node("circle",{cx:X(p.x),cy:Y(p.y),r:Math.min(p.r,2000)*u,fill:HEX.test(p.fill)?p.fill:"none",...(HEX.test(p.stroke)?{stroke:p.stroke,"stroke-width":(num(p.width)?p.width:1.5)*u}:{})},g);
+       node("circle",{cx:X(p.x),cy:Y(p.y),r:Math.min(p.r,2000)*u,fill:HEX.test(p.fill)?p.fill:"none",...(num(p.fillOpacity)?{"fill-opacity":p.fillOpacity}:{}),...(HEX.test(p.stroke)?{stroke:p.stroke,"stroke-width":(num(p.width)?p.width:1.5)*u}:{})},g);
      }else if(p?.k==="text"&&num(p.x)&&num(p.y)&&typeof p.text==="string"){
        const t=node("text",{x:X(p.x),y:Y(p.y),"font-size":(num(p.size)?Math.min(p.size,64):14)*u,fill:HEX.test(p.fill)?p.fill:"#222",
          "text-anchor":["start","middle","end"].includes(p.anchor)?p.anchor:"start","dominant-baseline":{hanging:"hanging",middle:"central"}[p.baseline]??"auto",
@@ -1406,7 +1592,7 @@ function restackLayers(){
  }
 }
 
-const OBJECT_KIND=i18nMap({"info-card":"vs.objectKind.info-card",image:"vs.objectKind.image","function-plot":"vs.objectKind.function-plot","axes-2d":"vs.objectKind.axes-2d",shape:"vs.objectKind.shape"});
+const OBJECT_KIND=i18nMap({"info-card":"vs.objectKind.info-card",image:"vs.objectKind.image","function-plot":"vs.objectKind.function-plot","parametric-plot":"vs.objectKind.parametric-plot","implicit-plot":"vs.objectKind.implicit-plot","plot-3d":"vs.objectKind.plot-3d","axes-2d":"vs.objectKind.axes-2d",shape:"vs.objectKind.shape"});
 const pair2=v=>Array.isArray(v)&&v.length===2&&v.every(num)?v:null;
 // Fact sheets (info-card objects) are grouped by module. Each card folds open
 // and closed, starts folded, and can be hidden; hidden cards are listed at the
@@ -1463,6 +1649,33 @@ function renderCards(){
    objectsPanel.append(box);
  }
 }
+async function addImageLayer(sourceImageId,target=imageId){
+ const result=await request("tools/call",{name:"add_image_layer",arguments:{imageId:target,...(sourceImageId?{sourceImageId}:{})}});
+ if(result?.isError)throw toolError(result,t("vs.err.failed"));const r=result.structuredContent;
+ if(target!==imageId)return;
+ baseAsObject=!!r.baseAsObject;setObjects(r.objects);if(typeof r.baseAsObject==="boolean")baseAsObject=r.baseAsObject;setLayers(r.layers);applyServerCanvas(r.annotations,r.layers);render();
+}
+// Its own picker: the main one opens the picture as a new canvas.
+const layerFile=el("input",{type:"file",accept:"image/*",hidden:true,id:"layer-upload-file"});
+rootEl.append(layerFile);
+async function addLayerFromDevice(file){
+ if(uploading)return;
+ if(!ready){status.textContent=t("vs.upload.notReady");return}
+ if(!/^image\//.test(file.type||"image/")){status.textContent=t("vs.upload.notImage");return}
+ const target=imageId;uploading=true;uploadBtn.disabled=true;render();
+ let sent=false;
+ try{
+   const {result}=await sendImage(file);
+   const id=result?.structuredContent?.imageId;
+   if(!id)throw Error(t("vs.upload.noCanvas"));
+   sent=true;
+   await addImageLayer(id,target);
+   status.textContent=t("vs.upload.layerDone");
+ // Adding the layer is not repeatable (a second call adds a second layer), so only a failed send offers a retry.
+ }catch(err){uploadFailed(err,sent?null:()=>{if(imageId===target)addLayerFromDevice(file)},sent?t("wb.net.unsure"):undefined)}
+ finally{uploading=false;uploadBtn.disabled=false;render()}
+}
+layerFile.addEventListener("change",()=>{const f=layerFile.files?.[0];layerFile.value="";if(f)addLayerFromDevice(f)});
 function renderObjectsPanel(){
  const editable=objects.filter(o=>o.editable&&o.type!=="shape");
  objectsPanel.hidden=!imageId||!!pair||!!ws;objectsPanel.replaceChildren();
@@ -1473,13 +1686,14 @@ function renderObjectsPanel(){
  const add=el("button",{textContent:t("vs.objects.addLayer"),disabled:!ready});
  add.addEventListener("click",async()=>{
    add.disabled=true;
-   try{const result=await request("tools/call",{name:"add_image_layer",arguments:{imageId,...(sourceInput.value.trim()?{sourceImageId:sourceInput.value.trim()}:{})}});
-     if(result?.isError)throw toolError(result,t("vs.err.failed"));const r=result.structuredContent;
-     baseAsObject=!!r.baseAsObject;setObjects(r.objects);if(typeof r.baseAsObject==="boolean")baseAsObject=r.baseAsObject;setLayers(r.layers);applyServerCanvas(r.annotations,r.layers);render();
-   }catch(error){status.textContent=errText(error);add.disabled=false;}
+   try{await addImageLayer(sourceInput.value.trim());}
+   catch(error){status.textContent=errText(error);add.disabled=false;}
  });
+ // #67: a new picture from this device as a layer, without typing an imageId.
+ const device=el("button",{textContent:t("vs.objects.addFromDevice"),disabled:!ready||uploading,dataset:{act:"layer-from-device"}});
+ device.addEventListener("click",()=>{if(isLibreChat()){status.textContent=t("vs.upload.libreChatHelp");return}layerFile.click();});
  // A Graph (gph:) has no image to turn into a layer, and add_image_layer refuses it.
- if(!imageId.startsWith("gph:"))objectsPanel.append(sourceInput,add);
+ if(!imageId.startsWith("gph:"))objectsPanel.append(device,sourceInput,add);
  if(canRestoreObjects){const undo=el("button",{textContent:t("vs.objects.restore"),disabled:!ready||!!editingObject});undo.addEventListener("click",()=>editObject(null,{restore:true}));objectsPanel.append(undo);}
  renderCards();
  if(derivedFor!==imageId){derivedList=[];derivedDirty=true;}
@@ -1489,14 +1703,36 @@ function renderObjectsPanel(){
    row.append(el("strong",{textContent:o.id}),el("span",{className:"kind",textContent:OBJECT_KIND[o.type]??o.type}));
    const numIn=(v,label)=>el("input",{className:"num",type:"number",step:"any",value:num(v)?String(+v.toFixed(6)):"","aria-label":label,disabled:o.locked||!ready});
    const fields={};
-   if(o.type==="function-plot"){
-     fields.expression=el("input",{className:"expr",value:String(o.editable.expression??""),maxLength:256,"aria-label":t("vs.objects.exprLabel"),disabled:o.locked||!ready});
-     const dom=pair2(o.editable.domain);fields.d0=numIn(dom?.[0],t("vs.objects.xStart"));fields.d1=numIn(dom?.[1],t("vs.objects.xEnd"));
+   // The label mode and custom label every kind of plot has.
+   const labelFields=()=>{
      fields.labelMode=el("select",{"aria-label":t("vs.objects.labelMode"),disabled:o.locked||!ready});
      for(const [value,text] of [["auto",t("vs.objects.labelAuto")],["custom",t("vs.objects.labelCustom")]])fields.labelMode.append(el("option",{value,textContent:text}));
      fields.labelMode.value=o.editable.labelMode??"auto";
      fields.label=el("input",{value:o.editable.label??"",maxLength:80,"aria-label":t("vs.objects.customLabel"),disabled:o.locked||!ready||fields.labelMode.value==="auto"});
      fields.labelMode.addEventListener("change",()=>{fields.label.disabled=o.locked||!ready||fields.labelMode.value==="auto";});
+   };
+   const formula=(key,label)=>fields[key]=el("input",{className:"expr",value:String(o.editable[key]??""),maxLength:256,"aria-label":label,disabled:o.locked||!ready});
+   if(o.type==="plot-3d"){
+     for(const k of ["x","y","z"])if(o.editable[k]!==undefined){formula(k,k);row.append(k+" =",fields[k]);}
+     fields.azimuth=numIn(o.editable.azimuth,t("vs.objects.azimuth"));fields.elevation=numIn(o.editable.elevation,t("vs.objects.elevation"));
+     row.append(t("vs.objects.azimuth"),fields.azimuth,t("vs.objects.elevation"),fields.elevation);
+     // Turn the view 15 degrees at a time; the server draws it again.
+     const turn=(text,label,key,step,lo,hi)=>{
+       const b=el("button",{textContent:text,title:label,"aria-label":label,disabled:o.locked||!ready||editingObject===o.id,dataset:{act:"turn-"+key+(step<0?"-down":"-up")}});
+       b.addEventListener("click",()=>{const next=Number(o.editable[key])+step;editObject(o.id,{props:{[key]:key==="azimuth"?((next+540)%360)-180:Math.min(hi,Math.max(lo,next))}});});
+       row.append(b);
+     };
+     turn("◀",t("vs.objects.turnLeft"),"azimuth",-15);turn("▶",t("vs.objects.turnRight"),"azimuth",15);
+     turn("▲",t("vs.objects.turnUp"),"elevation",15,-90,90);turn("▼",t("vs.objects.turnDown"),"elevation",-15,-90,90);
+   }else if(o.type==="parametric-plot"){
+     const range=pair2(o.editable.tRange);formula("x","x(t)");formula("y","y(t)");fields.t0=numIn(range?.[0],t("vs.objects.tStart"));fields.t1=numIn(range?.[1],t("vs.objects.tEnd"));labelFields();
+     row.append("x(t) =",fields.x,"y(t) =",fields.y,"t",fields.t0,t("vs.objects.rangeSep"),fields.t1,fields.labelMode,fields.label);
+   }else if(o.type==="implicit-plot"){
+     formula("equation",t("vs.objects.equationLabel"));labelFields();row.append(fields.equation,fields.labelMode,fields.label);
+   }else if(o.type==="function-plot"){
+     fields.expression=el("input",{className:"expr",value:String(o.editable.expression??""),maxLength:256,"aria-label":t("vs.objects.exprLabel"),disabled:o.locked||!ready});
+     const dom=pair2(o.editable.domain);fields.d0=numIn(dom?.[0],t("vs.objects.xStart"));fields.d1=numIn(dom?.[1],t("vs.objects.xEnd"));
+     labelFields();
      row.append("y =",fields.expression,t("vs.objects.axisSep"),fields.d0,t("vs.objects.rangeSep"),fields.d1,fields.labelMode,fields.label);
    }else if(o.type==="image"){
      const r=o.editable.region;for(const k of ["x","y","x2","y2"])fields[k]=numIn(r[k],k);row.append(t("vs.objects.range"),...Object.values(fields));
@@ -1511,7 +1747,14 @@ function renderObjectsPanel(){
    apply.addEventListener("click",()=>{
      const val=i=>i&&i.value.trim()!==""?Number(i.value):null;
      let props={};
-     if(o.type==="function-plot"){
+     if(o.type==="plot-3d"){
+       for(const k of ["x","y","z"])if(fields[k])props[k]=fields[k].value.trim();
+       for(const k of ["azimuth","elevation"]){const v=val(fields[k]);if(v!==null)props[k]=v;}
+     }else if(o.type==="parametric-plot"||o.type==="implicit-plot"){
+       props.labelMode=fields.labelMode.value;if(props.labelMode==="custom")props.label=fields.label.value;
+       if(o.type==="implicit-plot")props.equation=fields.equation.value.trim();
+       else{props.x=fields.x.value.trim();props.y=fields.y.value.trim();const a=val(fields.t0),b=val(fields.t1);if(a!==null&&b!==null)props.tRange=[a,b];}
+     }else if(o.type==="function-plot"){
        props.expression=fields.expression.value.trim();props.labelMode=fields.labelMode.value;if(props.labelMode==="custom")props.label=fields.label.value;
        const a=val(fields.d0),b=val(fields.d1);if(a!==null&&b!==null)props.domain=[a,b];
      }else if(o.type==="image"){props.region=Object.fromEntries(["x","y","x2","y2"].map(k=>[k,val(fields[k])]));
@@ -1536,7 +1779,9 @@ async function editObject(id,args){
    const r=result?.structuredContent;
    if(result?.isError||r?.kind!=="estampes.scene_objects")throw Error(r?.message||result?.content?.[0]?.text||t("vs.err.failed"));
    setObjects(r.objects);if(typeof r.baseAsObject==="boolean")baseAsObject=r.baseAsObject;canRestoreObjects=!!r.canRestoreObjects;if(Array.isArray(r.layers))setLayers(r.layers);
-   status.textContent=t("vs.objects.done",{what:args.restore?t("vs.objects.restored"):t(args.remove?"vs.objects.removed":"vs.objects.updated",{id}),notes:r.notes?.length?t("vs.paren",{text:r.notes.map(n=>n.note).join(t("vs.sep.semicolon"))}):""});
+   const shown=r.created??id??args.ids?.join(", ");
+   status.textContent=t("vs.objects.done",{what:args.restore?t("vs.objects.restored"):t(r.created?"vs.shape.drawn":args.remove?"vs.objects.removed":"vs.objects.updated",{id:shown}),notes:r.notes?.length?t("vs.paren",{text:r.notes.map(n=>n.note).join(t("vs.sep.semicolon"))}):""});
+   return r;
  }catch(err){status.textContent=t("wb.err.notApplied",{message:errText(err)});}
  finally{editingObject=null;render();}
 }
@@ -1578,9 +1823,10 @@ function render(){
  counter.textContent=t("vs.counter",{fresh,sent:userMarks.length-fresh+priorUserMarks.length});
  send.disabled=!ready||(fresh===0&&!unsentReviews.length&&!unsentEdits.length);
  undoBtn.disabled=!past.length&&!canServerStep("undo");redoBtn.disabled=!future.length&&!canServerStep("redo");
+ exportPngBtn.hidden=!!frames||!(imageId&&exportLinks?.png);exportSvgBtn.hidden=!!frames||!(imageId&&exportLinks?.svg);
  exportImageBtn.hidden=!!frames||!(imageId&&exportLinks?.image);exportMarksBtn.hidden=!!frames||!(imageId&&exportLinks?.marks);
- renderLayers();renderObjectsPanel();renderLinks();renderFindings();renderGestures();renderEvidenceBox();
- refreshFocus();renderView();if(textSession)textButtons();
+ renderLayers();renderObjectsPanel();renderRegions();renderLinks();renderFindings();renderGestures();renderEvidenceBox();
+ refreshFocus();renderView();drawShapeSelection();if(textSession)textButtons();
 }
 tabNav.addEventListener("click",e=>{const tab=e.target.closest("[data-view]");if(tab&&!tab.disabled){viewMode=tab.dataset.view;render()}});
 function renderViewTabs(){
@@ -1608,7 +1854,7 @@ function applyInput(args){
  appliedKey=key;
  if(wsArg){
    const items=cleanItems(wsArg.items),same=ws?.id===wsArg.id;
-   if(!same){photo=null;exportLinks=null;views=[];cam=null;detail=null;layers=[];hiddenLayers=new Set();links=[];selectedLink=null;selectedEvidence=null;unsentReviews=[];unsentEdits=[];selected=null;resetFindings();renderViewTabs();}
+   if(!same){photo=null;exportLinks=null;views=[];cam=null;detail=null;layers=[];hiddenLayers=new Set();links=[];selectedLink=null;selectedEvidence=null;unsentReviews=[];unsentEdits=[];selected=null;shapeSel=null;polygon=null;cancelFigure();resetFindings();renderViewTabs();}
    const old=new Map((ws?.items??[]).map(it=>[it.imageId,it.photo]));
    pair=null;ws={id:wsArg.id,name:String(wsArg.name??"").slice(0,60)||t("vs.workspace.defaultName"),...(typeof wsArg.nameKey==="string"&&String(wsArg.name??"")?{nameKey:wsArg.nameKey,nameParams:wsArg.nameParams&&typeof wsArg.nameParams==="object"?wsArg.nameParams:{}}:{}),revision:Number(wsArg.revision)||0,items:items.map(it=>({...it,photo:old.get(it.imageId)??null}))};
    imageId=items[0].imageId;layoutWorkspace(ws.items);
@@ -1616,7 +1862,7 @@ function applyInput(args){
    if(ws){ws=null;frames=null;photo=null;}
    const pid=typeof pairId==="string"&&IMAGE_ID.test(pairId)?pairId:null;
    const sameImage=args.imageId===imageId&&pid===(pair?.imageId??null);
-   if(!sameImage){photo=null;exportLinks=null;views=[];cam=null;detail=null;layers=[];hiddenLayers=new Set();links=[];selectedLink=null;selectedEvidence=null;unsentReviews=[];unsentEdits=[];selected=null;resetFindings();gestures=[];gestureDecisions=[];selectedGesture=null;groupingFrom=null;objects=[];baseAsObject=false;canRestoreObjects=false;renderViewTabs();}
+   if(!sameImage){photo=null;exportLinks=null;views=[];cam=null;detail=null;layers=[];hiddenLayers=new Set();links=[];selectedLink=null;selectedEvidence=null;unsentReviews=[];unsentEdits=[];selected=null;shapeSel=null;polygon=null;cancelFigure();resetFindings();gestures=[];gestureDecisions=[];selectedGesture=null;groupingFrom=null;objects=[];baseAsObject=false;canRestoreObjects=false;renderViewTabs();}
    imageId=args.imageId;
    const w=Number(args.width),h=Number(args.height);
    if(pid){
@@ -1632,8 +1878,8 @@ function applyInput(args){
  }else return;
  if(textSession&&textSession.context!==textContext()){textOpening++;textSession=null;textEditor.hidden=true;}
  const incoming=fromServerList(args.annotations);
- assistantMarks=incoming.filter(a=>a.author!=="user").slice(0,ws?200:60);
- priorUserMarks=incoming.filter(a=>a.author==="user").slice(0,ws?200:60);
+ assistantMarks=incoming.filter(a=>a.author!=="user");
+ priorUserMarks=incoming.filter(a=>a.author==="user");
  userMarks=[];past=[];future=[];serverHistory={};lastEditKey=null;selectedFocusId=null;viewMode="annotated";previewEl.replaceChildren();render();
  // The result normally brings the pixels; if it never does, fetch them.
  if(imageId)later(()=>{if(imageId&&!allPhotos())syncCanvas()},6000);
@@ -1651,11 +1897,11 @@ const drawBase=(href,attrs,parent)=>isSolidBase(href)?node("rect",{x:attrs.x,y:a
 // in slices from load_visual_pixels (app-only). Views can be deferred too.
 const readyWaiters=[];
 const whenReady=()=>ready?Promise.resolve():new Promise(resolve=>readyWaiters.push(resolve));
-async function fetchPixels(id,{setId=null,view=null,object=null}={}){
+async function fetchPixels(id,{setId=null,view=null,object=null,check=false}={}){
  await whenReady();
  let offset=0,mime="image/jpeg";const parts=[];
  for(let i=0;i<200;i++){
-   const result=await request("tools/call",{name:"load_visual_pixels",arguments:{imageId:id,...(setId?{setId}:{}),...(view!=null?{view}:{}),...(object?{object}:{}),offset}});
+   const result=await request("tools/call",{name:"load_visual_pixels",arguments:{imageId:id,...(setId?{setId}:{}),...(view!=null?{view}:{}),...(object?{object}:{}),...(check?{check}:{}),offset}});
    if(result?.isError)throw toolError(result,"tool error");
    const r=result?.structuredContent;
    if(r?.kind!=="estampes.visual_pixels"||r.imageId!==id||r.offset!==offset||typeof r.data!=="string")throw Error("Unexpected response");
@@ -1691,32 +1937,51 @@ async function completeViews(list){
 // changed host output/metadata still refreshes the canvas.
 let hostResultKey=null;
 function applyHostResult(result){
- const r=result?.structuredContent;if(r?.kind!=="estampes.visual_surface")return;
+ const r=result?.structuredContent;
+ // A module result with no canvas (models.get, a calculation) opens this widget too, because execute_module declares it
+ // statically. With nothing loaded there is nothing to show: say so, not the sample picture (#304).
+ if(r?.kind==="estampes.module_result"){if(!gotResult&&!imageId&&!pair&&!ws){rootEl.classList.add("data-only");}return;}
+ if(r?.kind!=="estampes.visual_surface")return;
  const meta=result?._meta??window.openai?.toolResponseMetadata??{};
  const key=JSON.stringify([r,meta]);
  if(key===hostResultKey)return;
+ if(meta["estampes/card"])card=meta["estampes/card"];
  // The AI working in the background (#81): a one-line note, not a reopened canvas.
  if(meta["estampes/presentation"]==="background"&&!gotResult&&!backgroundShown){showBackground(result,key);return;}
  diagNote({source:"host result ("+(result?._meta?"_meta":"no _meta")+")",sourceAt:Date.now()});
  applyResult(result);hostResultKey=key;
 }
 let backgroundResult=null,backgroundShown=false;
+// Which card this is for its canvas (see stampCard in server.js). When a newer one exists this one folds to a line; it is hidden, not
+// destroyed, so nothing typed or drawn is lost. A card holding something not yet sent, or in use, stays open.
+let card=null,keptOpen=false;
+// A host that dropped the widget marker lets the server number the widget's own call: take that number, so a card never folds itself.
+own(host.on("card",c=>{if(card&&c.documentId===card.documentId)card=c}));
+function supersede(newest){
+ if(!card||keptOpen||disposed||rootEl.classList.contains("background-run")||newest.documentId!==card.documentId||newest.epoch!==card.epoch||!(newest.n>card.n)||documentRef()!==card.documentId)return;
+ if(userMarks.some(m=>!sentIds.has(m.id))||unsentReviews.length||unsentEdits.length||interacting()||document.fullscreenElement||document.body.classList.contains("fullscreen")||scope.querySelector("#note")?.value)return;
+ rootEl.classList.add("background-run");document.body.classList.add("estampes-background");
+ const open=el("button",{textContent:t("vs.superseded.show"),dataset:{act:"show-superseded"}});
+ const note=el("div",{className:"background-note",role:"status"},el("span",{textContent:t("vs.superseded.note")}),open);
+ open.addEventListener("click",()=>{keptOpen=true;note.remove();rootEl.classList.remove("background-run");document.body.classList.remove("estampes-background");render();});
+ rootEl.prepend(note);
+}
 function showBackground(result,key){
  backgroundResult={result,key};hostResultKey=key;
  rootEl.classList.add("background-run");document.body.classList.add("estampes-background");
  let note=rootEl.querySelector(":scope > .background-note");
  if(!note){note=el("div",{className:"background-note",role:"status"});rootEl.prepend(note);}
- const r=result.structuredContent,open=el("button",{textContent:t("vs.background.show"),dataset:{act:"show-background"}});
+ const open=el("button",{textContent:t("vs.background.show"),dataset:{act:"show-background"}});
  open.addEventListener("click",()=>{
    const b=backgroundResult;backgroundResult=null;backgroundShown=true;note.remove();
    rootEl.classList.remove("background-run");document.body.classList.remove("estampes-background");
    if(b){applyResult(b.result);hostResultKey=b.key;if(ready&&imageId&&!photo)syncCanvas(false);}
  });
- note.replaceChildren(el("span",{textContent:t("vs.background.note",{id:r.imageId?t("vs.paren",{text:r.imageId}):""})}),open);
+ note.replaceChildren(el("span",{textContent:t("vs.background.note")}),open);
 }
 function applyResult(result){
  const r=result?.structuredContent;if(r?.kind!=="estampes.visual_surface")return;
- gotResult=true;
+ gotResult=true;rootEl.classList.remove("data-only");
  // An empty canvas waiting for the user's own picture.
  if(r.awaitingUpload&&!r.imageId){rootEl.classList.add("awaiting-upload");status.textContent=isLibreChat()?"":t("vs.upload.prompt");return;}
  rootEl.classList.remove("awaiting-upload");
@@ -1777,10 +2042,10 @@ async function syncCanvas(force=false){
    if(Array.isArray(r.layers))setLayers(r.layers);
    if(Array.isArray(r.gestureGroups))setGestures(r.gestureGroups);
    if(Array.isArray(r.objects))setObjects(r.objects);if(typeof r.baseAsObject==="boolean")baseAsObject=r.baseAsObject;
-   const marks=Array.isArray(r.annotations)?r.annotations.filter(valid).slice(0,120).map(fromServer):[];
+   const marks=Array.isArray(r.annotations)?capByAuthor(r.annotations.filter(valid)).map(fromServer):[];
    const mine=new Set(userMarks.map(m=>m.id));
-   assistantMarks=marks.filter(a=>a.author!=="user").slice(0,60);
-   priorUserMarks=marks.filter(a=>a.author==="user"&&!mine.has(a.id)).slice(0,60);
+   assistantMarks=marks.filter(a=>a.author!=="user");
+   priorUserMarks=marks.filter(a=>a.author==="user"&&!mine.has(a.id));
    views=(Array.isArray(r.views)?r.views:[]).map(v=>({label:String(v?.label??"").slice(0,24),href:dataUrl(v),region:v?.region}))
      .filter(v=>v.label&&v.href&&inRegion(v.region)).slice(0,3);
    renderViewTabs();setCheck(r.check??null);
@@ -1804,8 +2069,8 @@ async function syncWorkspace(force){
      if(items.length){const old=new Map(ws.items.map(it=>[it.imageId,it.photo]));ws.items=items.map(it=>({...it,photo:old.get(it.imageId)??null}));ws.revision=Number(r.workspace.revision)||ws.revision;layoutWorkspace(ws.items);}
      if(Array.isArray(r.layers)){layers=[];setLayers(r.layers);}
      const marks=fromServerList(r.annotations),mine=new Set(userMarks.map(m=>m.id));
-     assistantMarks=marks.filter(a=>a.author!=="user").slice(0,200);
-     priorUserMarks=marks.filter(a=>a.author==="user"&&!mine.has(a.id)).slice(0,200);
+     assistantMarks=marks.filter(a=>a.author!=="user");
+     priorUserMarks=marks.filter(a=>a.author==="user"&&!mine.has(a.id));
      links=viewLinks(r.links);
    }
    for(const it of ws.items.filter(i=>!i.photo||!Array.isArray(i.objects))){
@@ -1830,16 +2095,22 @@ let loadingCheck=false;
 async function loadCheck(){
  if(loadingCheck||!imageId||!ready)return;
  loadingCheck=true;
+ const id=imageId,wanted=check,current=()=>imageId===id&&check===wanted;
  try{
-   const result=await request("tools/call",{name:"load_visual_canvas",arguments:{imageId,part:"check"}});
+   const result=await request("tools/call",{name:"load_visual_canvas",arguments:{imageId:id,part:"check"}});
+   if(!current())return;
    if(result?.isError)throw toolError(result,"tool error");
-   checkImage=dataUrl(result?.structuredContent?.check?.image);
+   const image=result?.structuredContent?.check?.image;
+   checkImage=dataUrl(image);
    if(!checkImage)throw Error(t("vs.check.none"));
    render();
- }catch(err){checkCaption.textContent=t("vs.check.loadFailed",{message:errText(err)})}
- finally{loadingCheck=false}
+   // A large one came as a preview: fetch it whole, keeping the preview if that fails.
+   if(image.preview)fetchPixels(id,{check:true}).then(href=>{if(href&&current()){checkImage=href;render()}}).catch(()=>{});
+ }catch(err){if(current())checkCaption.textContent=t("vs.check.loadFailed",{message:errText(err)})}
+ finally{loadingCheck=false;if(!current()&&viewMode==="check")render()}
 }
 function renderCheck(){
+ checkImg.hidden=!check||!checkImage;
  if(!check){checkCaption.textContent=t("vs.check.noMarks");return}
  if(!checkImage){checkImg.removeAttribute("src");checkCaption.textContent=t("vs.check.loading");loadCheck();return}
  checkImg.src=checkImage;
@@ -1856,7 +2127,7 @@ function fromPointer(event){const point=svg.createSVGPoint();point.x=event.clien
 // marks continue the numbering and get ids that cannot collide with them.
 const ID_PREFIX="user-"+Math.random().toString(36).slice(2,6)+"-";
 let penStyle={color:"blue",size:"medium",pen:"pen"};
-const styleTools=scope.querySelector("#style-tools");
+const styleTools=scope.querySelector("#style-tools");const drawTools=scope.querySelector("#draw-tools");
 styleTools.addEventListener("click",e=>{
  const b=e.target.closest("button");if(!b)return;
  for(const key of ["color","size","pen"])if(b.dataset[key]){
@@ -1864,6 +2135,8 @@ styleTools.addEventListener("click",e=>{
    for(const other of styleTools.querySelectorAll("[data-"+key+"]"))other.setAttribute("aria-pressed",String(other===b));
  }
  restyleSelected();
+ if(b.dataset.color)restyleShapes({color:penStyle.color,...(fillOn()?{fill:penStyle.color}:{})});
+ else if(b.dataset.size)restyleShapes({width:figureWidth()});
 });
 // Only non-default style is stored on the mark.
 const styleFields=()=>({...(penStyle.color!=="blue"?{color:penStyle.color}:{}),...(penStyle.size!=="medium"?{size:penStyle.size}:{}),...(penStyle.pen!=="pen"?{pen:penStyle.pen}:{})});
@@ -1876,7 +2149,7 @@ function nextLabel(){
 function quadFrom(a,b){return polylineMark([{x:a.x,y:a.y},{x:b.x,y:a.y},{x:b.x,y:b.y},{x:a.x,y:b.y}],{closed:true});}
 function draft(a,b){if(mode==="quad")return {id:"preview",...quadFrom(a,b),label:nextLabel(),...styleFields()};
  return {id:"preview",type:mode,x:a.x,y:a.y,...(mode==="point"?{}:{x2:b.x,y2:b.y}),label:nextLabel(),...styleFields()};}
-function pickMode(next){mode=next;for(const b of scope.querySelectorAll("[data-mode]"))b.setAttribute("aria-pressed",String(b.dataset.mode===mode));
+function pickMode(next){mode=next;shapeSel=null;polygon=null;previewEl.replaceChildren();for(const b of scope.querySelectorAll("[data-mode]"))b.setAttribute("aria-pressed",String(b.dataset.mode===mode));
  if(mode!=="select"&&selected){selected=null;}
  if(mode!=="text"&&mode!=="select"){textOpening++;textSession=null;textEditor.hidden=true;cancelTextDrag();}
  render();}
@@ -1929,7 +2202,7 @@ svg.addEventListener("gesturechange",e=>{e.preventDefault();if(!zoomable())retur
 const pointers=new Map();
 let pinch=null,panning=null,gestureLock=false,spaceDown=false;
 const pinchState=()=>{const [a,b]=[...pointers.values()];return {d:Math.hypot(a.x-b.x,a.y-b.y)||1,m:{clientX:(a.x+b.x)/2,clientY:(a.y+b.y)/2}};};
-function cancelStroke(){cancelTextDrag();erasing=null;start=null;stroke=[];previewEl.replaceChildren();}
+function cancelStroke(){cancelTextDrag();cancelFigure();erasing=null;start=null;stroke=[];previewEl.replaceChildren();}
 svg.addEventListener("pointerdown",e=>{
  pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
  if(!zoomable())return;
@@ -2042,7 +2315,12 @@ function pickMark(p){
 // The drawn label (renderMarks) is part of a mark too: tapping the words
 // "A" or "SYNC TEST" selects their mark so its text can be edited (#82).
 // Inside the label counts as near, but ink right under the finger still wins.
+// A drawing, not a finding: an unnamed AI stroke (or any unnamed AI mark on a
+// Graph, which has no photo) with no note has nothing to read or confirm.
+const tagless=m=>!m.label&&!m.note&&(m.type==="polyline"||!!imageId?.startsWith("gph:"));
 function labelDistance(m,p,tol){
+ // No tag is drawn there, so there is nothing to hit.
+ if(tagless(m)&&assistantMarks.includes(m))return Infinity;
  const lk=U(),text=String(m.label||"AI").slice(0,64)+"  ";
  const lx=m.type==="polyline"?px(m.points[0].x):px(m.x),ly=m.type==="polyline"?py(m.points[0].y):py(m.y);
  const x1=clamp(lx+9*lk,5*lk,VW-100*lk),y2=clamp(ly-12*lk,14*lk,VH-14*lk)+4*lk,y1=y2-19*lk;
@@ -2259,7 +2537,8 @@ onKey("keydown",e=>{
  if(arrows[e.key]){e.preventDefault();nudgeSelected(...arrows[e.key]);}
 });
 // Standalone text shares scene objects, source coordinates and layer state.
-const textEditor=scope.querySelector("#text-editor"),textInput=scope.querySelector("#text-content"),textSize=scope.querySelector("#text-size"),textColor=scope.querySelector("#text-color");
+const textEditor=scope.querySelector("#text-editor"),textInput=scope.querySelector("#text-content"),textSize=scope.querySelector("#text-size"),textColor=scope.querySelector("#text-color"),textBold=scope.querySelector("#text-bold");
+const isBold=o=>!!o?.primitives.some(p=>p.k==="text"&&p.weight===700);
 let textSession=null,textDrag=null,textOpening=0,textBusy=false;
 const textContext=()=>JSON.stringify([imageId,pair?.imageId,ws?.id,ws?.items.map(it=>[it.id,it.set])]);
 function textTarget(side){
@@ -2290,19 +2569,21 @@ async function refreshPairText(){
 function fillTextEditor(){
  if(!textSession)return;const p=textSession.props;
  textEditor.hidden=false;scope.querySelector("#text-subject").textContent=(frames?sideTitle(textSession.side)+t("vs.sep.dot"):"")+(textSession.id?t("vs.text.edit"):t("vs.text.new"));textInput.value=p.text??"";textSize.value=String(p.size??15);textColor.value=textSession.displayColor??(HEX.test(p.fill)?p.fill:COLORS[p.fill]??(HEX.test(p.style?.color)?p.style.color:COLORS[p.style?.color])??"#579DF6");
+ textBold.checked=isBold(textSession.id?textObjects(textSession.side).find(o=>o.id===textSession.id):null);
+ scope.querySelector("#text-bold-label").hidden=!!frames;
  textButtons();
 }
 function textButtons(){
  if(!textSession)return;
  for(const id of ["text-save","text-delete"])scope.querySelector("#"+id).disabled=textBusy||textSession.locked||id==="text-delete"&&!textSession.id;
- textInput.readOnly=textSession.locked||textBusy;textSize.disabled=textColor.disabled=textSession.locked||textBusy;
+ textInput.readOnly=textSession.locked||textBusy;textSize.disabled=textColor.disabled=textBold.disabled=textSession.locked||textBusy;
  scope.querySelector("#text-undo").disabled=textBusy||!textSession.history.canUndo;
  scope.querySelector("#text-redo").disabled=textBusy||!textSession.history.canRedo;
  undoBtn.disabled=textBusy||!textSession.history.canUndo;redoBtn.disabled=textBusy||!textSession.history.canRedo;
 }
 async function openText(side,point,id=null,focus=true){
  const opening=++textOpening,context=textContext();
- textSession=null;textEditor.hidden=true;selected=null;status.textContent=t("vs.text.reading");
+ textSession=null;textEditor.hidden=true;selected=null;shapeSel=null;drawShapeSelection();status.textContent=t("vs.text.reading");
  try{
    const target=textTarget(side);
    const r=await callText(target,{action:"read"});if(opening!==textOpening||context!==textContext())return null;
@@ -2329,8 +2610,16 @@ async function textAction(action,props){
 scope.querySelector("#text-save").addEventListener("click",()=>{
  if(!textSession||!textInput.value.trim()){status.textContent=t("vs.text.empty");return;}
  const props={x:textSession.props.x,y:textSession.props.y,text:textInput.value,size:Number(textSize.value),fill:textColor.value};
- textAction(textSession.id?"update":"create",props);
+ saveText(textSession.id?"update":"create",props);
 });
+// Bold is kept beside the text's props, so it is set after the text is saved.
+async function saveText(action,props){
+ const bold=textBold.checked,session=textSession;
+ await textAction(action,props);
+ const id=session?.id,shown=objects.find(o=>o.id===id);
+ if(frames||session!==textSession||!shown||bold===isBold(shown))return;
+ if(await editObject(null,{ids:[id],restyle:{bold}})&&textSession===session)await openText(session.side,session.props,id,false);
+}
 textInput.addEventListener("keydown",e=>{if(e.key==="Enter"&&(e.ctrlKey||e.metaKey)&&!e.isComposing){e.preventDefault();scope.querySelector("#text-save").click();}});
 for(const action of ["delete","undo","redo"])scope.querySelector("#text-"+action).addEventListener("click",()=>textAction(action));
 scope.querySelector("#text-refresh").addEventListener("click",()=>{if(textSession)openText(textSession.side,textSession.props,textSession.id);});
@@ -2433,11 +2722,275 @@ function strokeFacts(){
 // brought back with 上一步 like any other delete.
 let erasing=null,erasePrev=null;
 function eraseAt(p){
- const m=pickMark(p);if(!m||erasing.has(m.id))return;
+ const m=pickMark(p);
+ if(!m){eraseShape(p);return;}
+ if(erasing.has(m.id))return;
  erasing.add(m.id);
  if(!canDelete(m)){status.textContent=t("vs.erase.locked");return;}
  deleteMark(m);
 }
+// Figures the AI drew (present_visual shapes) are scene objects, not marks:
+// the eraser takes a whole one off where it is touched. 「復原刪除」 in the
+// object list brings it back.
+let shapeErasing=Promise.resolve();
+function shapeHit(o,p){
+ const tol=10*U(),P={x:px(p.x),y:py(p.y)},u=VW/1000;
+ return o.primitives.some(q=>{
+   if(q?.k==="path"&&Array.isArray(q.pts)){
+     const pts=q.pts.map(([x,y])=>({x:x*VW,y:y*VH}));if(q.closed)pts.push(pts[0]);
+     if(pts.some((b,i)=>i&&distSeg(P,pts[i-1],b)<tol))return true;
+     // Inside a filled outline counts too.
+     return !!q.fill&&pts.reduce((inside,b,i)=>{const a=pts[i-1]??pts.at(-1);return (a.y>P.y)!==(b.y>P.y)&&P.x<a.x+(P.y-a.y)/(b.y-a.y)*(b.x-a.x)?!inside:inside;},false);
+   }
+   if(q?.k==="circle"){const d=Math.hypot(P.x-q.x*VW,P.y-q.y*VH),r=q.r*u;return q.fill?d<r+tol:Math.abs(d-r)<tol;}
+   if(q?.k==="text"){const size=(q.size??14)*u,w=String(q.text??"").length*size*.6,x=q.x*VW-(q.anchor==="middle"?w/2:q.anchor==="end"?w:0);return P.x>x-tol&&P.x<x+w+tol&&Math.abs(P.y-q.y*VH)<size/2+tol;}
+   return false;
+ });
+}
+function eraseShape(p){
+ if(frames)return;
+ // Topmost first, in the order restackLayers draws: by layer, then by object.
+ const rank=o=>layers.findIndex(l=>l.id===o.layer);
+ const top=[...objects].reverse().sort((a,b)=>rank(b)-rank(a)).find(o=>o.type==="shape"&&!erasing.has("object:"+o.id)&&!hiddenLayers.has(o.layer)&&layerOf(o.layer)?.visible!==false&&shapeHit(o,p));
+ if(!top)return;
+ erasing.add("object:"+top.id);
+ if(top.locked){status.textContent=t("vs.erase.locked");return;}
+ // One server edit at a time, in the order touched.
+ shapeErasing=shapeErasing.then(()=>editObject(top.id,{remove:true}));
+}
+// ---- The user's own figures ---------------------------------------------
+// Lines, boxes, circles, ellipses and polygons are scene objects: the server
+// makes, moves and copies them (edit_scene_object), so they are stored like
+// the ones the assistant draws. In select mode one is moved by dragging it,
+// resized by the square handle and turned by the round one.
+let shapeSel=null,shapeDrag=null,polygon=null,drawStart=null,cornerDown=false;
+const fillBtn=scope.querySelector("#draw-fill"),solidBtn=scope.querySelector("#draw-solid"),dashBtn=scope.querySelector("#draw-dash"),multiBtn=scope.querySelector("#shape-multi"),copyBtn=scope.querySelector("#shape-copy"),deleteBtn=scope.querySelector("#shape-delete");
+const frontBtn=scope.querySelector("#shape-front"),backBtn=scope.querySelector("#shape-back"),groupBtn=scope.querySelector("#shape-group"),ungroupBtn=scope.querySelector("#shape-ungroup");
+const pressed=b=>b.getAttribute("aria-pressed")==="true";
+const snapBtn=scope.querySelector("#draw-snap");
+for(const b of [fillBtn,solidBtn,dashBtn,snapBtn,multiBtn])b.addEventListener("click",()=>b.setAttribute("aria-pressed",String(!pressed(b))));
+// Solid implies filled. With figures selected, each toggle also restyles them.
+const fillOn=()=>pressed(fillBtn)||pressed(solidBtn);
+fillBtn.addEventListener("click",()=>{if(!pressed(fillBtn))solidBtn.setAttribute("aria-pressed","false");restyleShapes({fill:pressed(fillBtn)?penStyle.color:null,fillOpacity:.25});});
+solidBtn.addEventListener("click",()=>restyleShapes({fill:fillOn()?penStyle.color:null,fillOpacity:pressed(solidBtn)?1:.25}));
+dashBtn.addEventListener("click",()=>restyleShapes({dash:pressed(dashBtn)?"dashed":"solid"}));
+const shapeLayerEl=document.createElementNS(NS,"g");shapeLayerEl.id="shape-selection";hit.before(shapeLayerEl);
+const figureWidth=()=>({fine:1,thin:1.6,medium:2.5,thick:5}[penStyle.size]??2.5);
+const figureLook=()=>({color:penStyle.color,width:figureWidth(),
+  ...(pressed(dashBtn)?{dash:"dashed"}:{}),...(fillOn()?{fill:penStyle.color}:{}),...(pressed(solidBtn)?{fillOpacity:1}:{})});
+const unit=(a,b)=>Math.hypot(b.x-a.x,(b.y-a.y)*VH/VW);
+// Snapping: a point being drawn or moved takes a corner, end or centre of
+// another figure that is close by; failing that, a grid line of the axes.
+// Alt, or the 吸附 toggle, draws freely.
+const snapEl=document.createElementNS(NS,"g");snapEl.id="snap-mark";snapEl.setAttribute("pointer-events","none");hit.before(snapEl);
+function snapPoints(o){
+ const out=[];
+ for(const q of o.primitives){
+   if(q?.k==="path"&&Array.isArray(q.pts)&&q.pts.length<=12)for(const [x,y] of q.pts)out.push({x:px(x),y:py(y)});
+   else if(q?.k==="circle"){const r=q.r*VW/1000,x=px(q.x),y=py(q.y);out.push({x:x-r,y},{x:x+r,y},{x,y:y-r},{x,y:y+r});}
+ }
+ const b=shapeBox(o);if(b)out.push({x:(b.x+b.x2)/2,y:(b.y+b.y2)/2});
+ return out;
+}
+function snapTargets(exclude=[]){
+ const points=[{x:VW/2,y:VH/2}],gx=[],gy=[];
+ for(const o of objects){
+   if(exclude.includes(o.id)||hiddenLayers.has(o.layer)||layerOf(o.layer)?.visible===false)continue;
+   if(o.type==="shape"&&o.editable?.kind!=="text")points.push(...snapPoints(o));
+   else if(o.type==="axes-2d")for(const q of o.primitives){
+     if(q?.k!=="path"||q.pts?.length!==2)continue;
+     const [[x,y],[x2,y2]]=q.pts;
+     if(x===x2&&Math.abs(y2-y)>.1)gx.push(px(x));else if(y===y2&&Math.abs(x2-x)>.1)gy.push(py(y));
+   }
+ }
+ return {points,gx,gy};
+}
+// The shift that brings one of `from` onto a target, or nothing.
+function snapShift(from,targets){
+ const near=8*U();let best=null;
+ for(const p of from)for(const q of targets.points){const d=Math.hypot(q.x-p.x,q.y-p.y);if(d<(best?.d??near))best={d,dx:q.x-p.x,dy:q.y-p.y,at:q};}
+ if(best)return best;
+ let dx=null,dy=null,at=null;
+ for(const p of from){
+   for(const x of targets.gx)if(dx===null&&Math.abs(x-p.x)<near){dx=x-p.x;at??={x,y:p.y};}
+   for(const y of targets.gy)if(dy===null&&Math.abs(y-p.y)<near){dy=y-p.y;at={x:at?.x??p.x,y};}
+ }
+ return dx===null&&dy===null?null:{dx:dx??0,dy:dy??0,at};
+}
+const snapping=e=>pressed(snapBtn)&&!e.altKey;
+function showSnap(at){snapEl.replaceChildren();if(at)node("circle",{cx:at.x,cy:at.y,r:6*U(),fill:"none",stroke:"#E0662B","stroke-width":2*U()},snapEl);}
+function figurePoint(e){
+ const p=fromPointer(e);if(!p)return p;
+ const found=snapping(e)?snapShift([{x:px(p.x),y:py(p.y)}],snapTargets()):null;
+ showSnap(found?.at);
+ return found?{x:round(clamp((px(p.x)+found.dx)/VW,0,1)),y:round(clamp((py(p.y)+found.dy)/VH,0,1))}:p;
+}
+function figureFrom(kind,a,b){
+ if(kind==="line")return {kind,x:a.x,y:a.y,x2:b.x,y2:b.y};
+ if(kind==="rect")return {kind,x:Math.min(a.x,b.x),y:Math.min(a.y,b.y),x2:Math.max(a.x,b.x),y2:Math.max(a.y,b.y)};
+ if(kind==="circle")return {kind,x:a.x,y:a.y,r:unit(a,b)};
+ return {kind,x:(a.x+b.x)/2,y:(a.y+b.y)/2,rx:Math.abs(b.x-a.x)/2,ry:Math.abs(b.y-a.y)/2};
+}
+const outline={fill:"none",stroke:"#356BD6"};
+function previewFigure(f){
+ previewEl.replaceChildren();const a={...outline,"stroke-width":2*U()};
+ if(f.kind==="line")node("line",{x1:px(f.x),y1:py(f.y),x2:px(f.x2),y2:py(f.y2),...a},previewEl);
+ else if(f.kind==="rect")node("rect",{x:px(f.x),y:py(f.y),width:px(f.x2-f.x),height:py(f.y2-f.y),...a},previewEl);
+ else if(f.kind==="circle")node("circle",{cx:px(f.x),cy:py(f.y),r:px(f.r),...a},previewEl);
+ else if(f.kind==="ellipse")node("ellipse",{cx:px(f.x),cy:py(f.y),rx:px(f.rx),ry:py(f.ry),...a},previewEl);
+ else node("polyline",{points:f.points.map(([x,y])=>px(x)+","+py(y)).join(" "),...a},previewEl);
+}
+async function drawFigure(figure){
+ previewEl.replaceChildren();
+ await editObject(null,{create:{...figure,...figureLook()}});
+}
+function finishPolygon(){
+ const pts=polygon;polygon=null;cornerDown=false;previewEl.replaceChildren();
+ if(pts&&pts.length>=3)drawFigure({kind:"polygon",points:pts});
+}
+const drawing=()=>mode.startsWith("d-")&&ready&&imageId&&!frames&&viewMode==="annotated";
+hit.addEventListener("pointerdown",e=>{
+ if(!drawing())return;const p=figurePoint(e);if(!p)return;e.preventDefault();
+ if(mode!=="d-polygon"){drawStart=p;hit.setPointerCapture(e.pointerId);return;}
+ // Corner by corner; a press on the first corner (or a double click) closes it.
+ polygon??=[];
+ const near=q=>Math.hypot(px(p.x-q[0]),py(p.y-q[1]))<10*U();
+ if(polygon.length>=3&&(near(polygon[0])||near(polygon.at(-1))))return finishPolygon();
+ if(polygon.length&&near(polygon.at(-1)))return;
+ polygon.push([p.x,p.y]);cornerDown=true;previewFigure({kind:"polygon",points:polygon});
+ status.textContent=t("vs.shape.polygon.title");
+});
+hit.addEventListener("pointermove",e=>{
+ if(!drawing())return;const p=figurePoint(e);if(!p)return;
+ if(drawStart)previewFigure(figureFrom(mode.slice(2),drawStart,p));
+ else if(polygon)previewFigure({kind:"polygon",points:[...polygon,[p.x,p.y]]});
+});
+hit.addEventListener("pointerup",e=>{
+ cornerDown=false;
+ if(!drawStart)return;const a=drawStart,p=figurePoint(e);drawStart=null;previewEl.replaceChildren();showSnap(null);
+ if(!p||!drawing())return;
+ if(Math.hypot(px(p.x-a.x),py(p.y-a.y))<7*U()){status.textContent=t("vs.draw.tooShort");return;}
+ drawFigure(figureFrom(mode.slice(2),a,p));
+});
+// A pinch, a resize or another canvas ends a half-made figure gesture: nothing
+// is saved. A polygon keeps its corners, less the one the pinch's finger added.
+function cancelFigure(){
+ if(cornerDown){polygon?.pop();cornerDown=false;}
+ const d=shapeDrag;shapeDrag=null;drawStart=null;showSnap(null);
+ if(!d)return;
+ shapeLayerEl.removeAttribute("transform");for(const n of d.ids.flatMap(groupsOf))n.removeAttribute("transform");
+}
+hit.addEventListener("pointercancel",()=>{cancelFigure();previewEl.replaceChildren();});
+onKey("keydown",e=>{
+ if(e.target.closest?.("input,textarea,select"))return;
+ if(polygon&&e.key==="Enter"){e.preventDefault();finishPolygon();}
+ else if(polygon&&e.key==="Escape"){polygon=null;previewEl.replaceChildren();}
+ else if(shapeSel&&e.key==="Escape"){shapeSel=null;render();}
+ else if(shapeSel&&!selected&&(e.key==="Delete"||e.key==="Backspace")){e.preventDefault();deleteBtn.click();}
+});
+// The box around a figure, in viewBox units, from what is drawn.
+function shapeBox(o){
+ const xs=[],ys=[],add=(x,y)=>{xs.push(x);ys.push(y);};
+ for(const q of o.primitives){
+   if(q?.k==="path"&&Array.isArray(q.pts))for(const [x,y] of q.pts)add(px(x),py(y));
+   else if(q?.k==="circle"){const r=q.r*VW/1000;add(px(q.x)-r,py(q.y)-r);add(px(q.x)+r,py(q.y)+r);}
+   else if(q?.k==="text"){const size=(q.size??14)*VW/1000,w=String(q.text??"").length*size*.6,x=px(q.x)-(q.anchor==="middle"?w/2:q.anchor==="end"?w:0);add(x,py(q.y)-size/2);add(x+w,py(q.y)+size/2);}
+ }
+ return xs.length?{x:Math.min(...xs),y:Math.min(...ys),x2:Math.max(...xs),y2:Math.max(...ys)}:null;
+}
+// The selection is a list of ids; the figures of one group are taken together.
+const selectedShapes=()=>shapeSel&&mode==="select"&&!frames?objects.filter(o=>shapeSel.includes(o.id)&&o.type==="shape"):[];
+const membersOf=o=>o.group?objects.filter(m=>m.type==="shape"&&m.group===o.group):[o];
+function boxOf(list){
+ const boxes=list.map(shapeBox).filter(Boolean);
+ return boxes.length?{x:Math.min(...boxes.map(b=>b.x)),y:Math.min(...boxes.map(b=>b.y)),x2:Math.max(...boxes.map(b=>b.x2)),y2:Math.max(...boxes.map(b=>b.y2))}:null;
+}
+const gripsOf=b=>({scale:{x:b.x2+6*U(),y:b.y2+6*U()},rotate:{x:(b.x+b.x2)/2,y:b.y-22*U()}});
+function drawShapeSelection(){
+ shapeLayerEl.replaceChildren();
+ const list=selectedShapes(),b=viewMode==="annotated"?boxOf(list):null,locked=list.some(o=>o.locked);
+ for(const el of [copyBtn,deleteBtn,frontBtn,backBtn,multiBtn])el.hidden=!b;
+ // "Select more" stays reachable while it is on, so it can be turned off.
+ multiBtn.hidden=!b&&!pressed(multiBtn);
+ const grouped=list.some(o=>o.group),oneGroup=list.length>0&&list.every(o=>o.group&&o.group===list[0].group);
+ groupBtn.hidden=!b||list.length<2||oneGroup;ungroupBtn.hidden=!b||!grouped;
+ if(!b)return;
+ for(const el of [copyBtn,deleteBtn,frontBtn,backBtn,groupBtn,ungroupBtn])el.disabled=!ready||locked||!!editingObject;
+ const u=U();
+ node("rect",{x:b.x-6*u,y:b.y-6*u,width:b.x2-b.x+12*u,height:b.y2-b.y+12*u,...outline,"stroke-width":1.5*u,"stroke-dasharray":5*u},shapeLayerEl);
+ if(locked)return;
+ const g=gripsOf(b);
+ node("rect",{x:g.scale.x-6*u,y:g.scale.y-6*u,width:12*u,height:12*u,fill:"#fff",stroke:"#356BD6","stroke-width":2*u,"data-grip":"scale"},shapeLayerEl);
+ node("circle",{cx:g.rotate.x,cy:g.rotate.y,r:6*u,fill:"#fff",stroke:"#356BD6","stroke-width":2*u,"data-grip":"rotate"},shapeLayerEl);
+}
+function shapeAt(p){
+ const rank=o=>layers.findIndex(l=>l.id===o.layer);
+ return [...objects].reverse().sort((a,b)=>rank(b)-rank(a)).find(o=>o.type==="shape"&&o.editable?.kind!=="text"&&!hiddenLayers.has(o.layer)&&layerOf(o.layer)?.visible!==false&&shapeHit(o,p));
+}
+const groupsOf=id=>[...scope.querySelectorAll("#unified-layers g[data-object],#scene-objects g[data-object]")].filter(n=>n.dataset.object===id);
+hit.addEventListener("pointerdown",e=>{
+ if(mode!=="select"||!ready||!imageId||frames||viewMode!=="annotated"||dragHandle||textDrag)return;
+ const p=fromPointer(e);if(!p)return;
+ let list=selectedShapes(),b=!list.some(o=>o.locked)?boxOf(list):null,how=null,drop=null;
+ const P={x:px(p.x),y:py(p.y)};
+ if(b)for(const [name,g] of Object.entries(gripsOf(b)))if(Math.hypot(P.x-g.x,P.y-g.y)<12*U())how=name;
+ if(!how){
+   // Whichever is drawn on top of the other: layer order, marks over figures in one layer.
+   const mark=pickMark(p),rank=id=>layers.findIndex(l=>l.id===id),o=shapeAt(p),add=e.shiftKey||pressed(multiBtn);
+   if(!o||mark&&(isFresh(mark)||rank(mark.layer)>=rank(o.layer))){if(shapeSel&&!add){shapeSel=null;render();}return;}
+   const members=membersOf(o).map(m=>m.id),held=list.some(s=>s.id===o.id);
+   // A press on a selected figure moves them all; with "select more" a plain tap on it lets it go.
+   if(add&&held)drop=members;
+   else if(add)shapeSel=[...new Set([...list.map(s=>s.id),...members])];
+   else if(!held)shapeSel=members;
+   selected=null;dragMove=null;findingPointer=null;how="move";list=selectedShapes();b=boxOf(list);
+   status.textContent=t("vs.select.selected",{name:list.map(s=>s.label||s.id).join(t("vs.sep.list"))});render();
+ }else{selected=null;dragMove=null;findingPointer=null;}
+ if(list.some(o=>o.locked)||editingObject||!b)return;
+ const ids=list.map(o=>o.id);
+ shapeDrag={ids,how,drop,from:how==="move"?list.flatMap(snapPoints):[],targets:how==="move"?snapTargets(ids):null,start:P,centre:{x:(b.x+b.x2)/2,y:(b.y+b.y2)/2},next:null,slop:dragSlop(e)};
+ hit.setPointerCapture(e.pointerId);
+});
+hit.addEventListener("pointermove",e=>{
+ const d=shapeDrag;if(!d)return;const p=fromPointer(e);if(!p)return;
+ const P={x:px(p.x),y:py(p.y)},c=d.centre;
+ if(!d.next&&Math.hypot(P.x-d.start.x,P.y-d.start.y)<d.slop)return;
+ let dx=0,dy=0,scale=1,rotate=0;
+ if(d.how==="move"){
+   dx=P.x-d.start.x;dy=P.y-d.start.y;
+   const found=snapping(e)?snapShift(d.from.map(q=>({x:q.x+dx,y:q.y+dy})),d.targets):null;
+   if(found){dx+=found.dx;dy+=found.dy;}
+   showSnap(found?.at);
+ }
+ else if(d.how==="scale")scale=clamp(Math.hypot(P.x-c.x,P.y-c.y)/(Math.hypot(d.start.x-c.x,d.start.y-c.y)||1),.05,20);
+ else{rotate=(Math.atan2(P.y-c.y,P.x-c.x)-Math.atan2(d.start.y-c.y,d.start.x-c.x))*180/Math.PI;rotate=((rotate+540)%360)-180;
+   // Within a few degrees of a multiple of 15, the turn takes it.
+   if(snapping(e)&&Math.abs(rotate-Math.round(rotate/15)*15)<3)rotate=Math.round(rotate/15)*15;}
+ d.next={dx:dx/VW,dy:dy/VH,scale,rotate,...(d.how==="move"?{}:{center:[c.x/VW,c.y/VH]})};
+ const moved="translate("+(c.x+dx)+" "+(c.y+dy)+") rotate("+rotate+") scale("+scale+") translate("+(-c.x)+" "+(-c.y)+")";
+ for(const n of [...d.ids.flatMap(groupsOf),shapeLayerEl])n.setAttribute("transform",moved);
+});
+async function endShapeDrag(){
+ const d=shapeDrag;if(!d)return;shapeDrag=null;showSnap(null);
+ if(d.next)await editObject(null,{ids:d.ids,transform:d.next});
+ else if(d.drop){const kept=(shapeSel??[]).filter(id=>!d.drop.includes(id));shapeSel=kept.length?kept:null;}
+ shapeLayerEl.removeAttribute("transform");
+ for(const n of d.ids.flatMap(groupsOf))n.removeAttribute("transform");
+ render();
+}
+hit.addEventListener("pointerup",endShapeDrag);
+// One change to everything selected; unlocked figures only.
+function changeShapes(args){
+ const list=selectedShapes();if(!list.length||!ready||editingObject||list.some(o=>o.locked))return null;
+ return editObject(null,{ids:list.map(o=>o.id),...args});
+}
+function restyleShapes(restyle){changeShapes({restyle});}
+copyBtn.addEventListener("click",async()=>{const r=await changeShapes({duplicate:true});if(r?.createdIds){shapeSel=r.createdIds;render();}});
+deleteBtn.addEventListener("click",()=>{const change=changeShapes({remove:true});if(change){shapeSel=null;render();}});
+frontBtn.addEventListener("click",()=>changeShapes({order:"front"}));
+backBtn.addEventListener("click",()=>changeShapes({order:"back"}));
+groupBtn.addEventListener("click",()=>changeShapes({group:true}));
+ungroupBtn.addEventListener("click",()=>changeShapes({group:false}));
 // A fast drag skips samples: look at every few pixels between two of them.
 function eraseSweep(a,b){
  const n=Math.max(1,Math.ceil(Math.hypot(px(b.x-a.x),py(b.y-a.y))/(6*U())));
@@ -2453,9 +3006,9 @@ hit.addEventListener("pointermove",e=>{
  for(const ev of e.getCoalescedEvents?.()??[e]){const q=fromPointer(ev);if(!q)continue;eraseSweep(erasePrev,q);erasePrev=q;}
 });
 for(const type of ["pointerup","pointercancel"])hit.addEventListener(type,()=>{erasing=null;});
-hit.addEventListener("pointerdown",e=>{if(mode==="select"||mode==="text"||mode==="erase"||!ready||userMarks.length>=MAX_MARKS)return;start=fromPointer(e);if(!start)return;stroke=[start];
+hit.addEventListener("pointerdown",e=>{if(mode==="select"||mode==="text"||mode==="erase"||mode.startsWith("d-")||!ready||userMarks.length>=MAX_MARKS)return;start=fromPointer(e);if(!start)return;stroke=[start];
  strokeStart=performance.now();batchStart??=strokeStart;strokePointer=e.pointerType;hit.setPointerCapture(e.pointerId);});
-hit.addEventListener("pointermove",e=>{if(!start||mode==="point"||mode==="select"||mode==="text"||mode==="erase")return;const p=fromPointer(e);if(!p)return;
+hit.addEventListener("pointermove",e=>{if(!start||mode==="point"||mode==="select"||mode==="text"||mode==="erase"||mode.startsWith("d-"))return;const p=fromPointer(e);if(!p)return;
  if(mode==="polyline"){
    // Pens and tablets report more samples than pointermove fires; use them all.
    for(const ev of e.getCoalescedEvents?.()??[e]){
@@ -2466,7 +3019,7 @@ hit.addEventListener("pointermove",e=>{if(!start||mode==="point"||mode==="select
    return;
  }
  renderMarks(previewEl,[{...draft(start,p),label:""}],"#579DF6","YOU");});
-hit.addEventListener("pointerup",e=>{if(!start||mode==="select"||mode==="text"||mode==="erase")return;const p=fromPointer(e);if(p){
+hit.addEventListener("pointerup",e=>{if(!start||mode==="select"||mode==="text"||mode==="erase"||mode.startsWith("d-"))return;const p=fromPointer(e);if(p){
  if(mode==="polyline")stroke.push(p);
  let mark=mode==="polyline"
    ?{...freehandMark(thin(stroke)),id:ID_PREFIX+(++seq),label:nextLabel(),...styleFields()}
@@ -2491,6 +3044,8 @@ function openLink(href){
  request("ui/open-link",{url:href}).catch(()=>{window.open(href,"_blank","noopener")});
 }
 exportImageBtn.addEventListener("click",()=>openLink(exportLinks?.image));
+exportPngBtn.addEventListener("click",()=>openLink(exportLinks?.png));
+exportSvgBtn.addEventListener("click",()=>openLink(exportLinks?.svg));
 exportMarksBtn.addEventListener("click",()=>{openLink(exportLinks?.marks);status.textContent=t("vs.export.marksHint")});
 // Pick or photograph an image right here. Some hosts cannot hand chat
 // attachments to tools, so the widget sends the file itself, in slices,
@@ -2527,13 +3082,30 @@ async function uploadBytes(file){
 }
 function toBase64(bytes){let s="";for(let i=0;i<bytes.length;i+=0x8000)s+=String.fromCharCode.apply(null,bytes.subarray(i,i+0x8000));return btoa(s)}
 let uploading=false;
-async function uploadImage(file){
- if(uploading)return;
- if(isLibreChat()){status.textContent=t("vs.upload.libreChatHelp");return}
- if(!ready){status.textContent=t("vs.upload.notReady");return}
- if(!/^image\//.test(file.type||"image/")){status.textContent=t("vs.upload.notImage");return}
- uploading=true;uploadBtn.disabled=true;
- try{
+// Sending a picture again is harmless: the server names an image by its content, so the same bytes open the same canvas. After a
+// transient failure the whole upload starts over (a single slice cannot be repeated: the server may already have taken it).
+const UPLOAD_RETRY_MS=[1000,3000];
+const uploadTransient=err=>{const m=String(err?.message||err);return !/^Estampes:/.test(m)&&wbTransient(m)};
+async function sendImage(file){
+ for(let i=0;;i++){
+   try{return await sendImageOnce(file)}
+   catch(err){
+     if(!uploadTransient(err)||i>=UPLOAD_RETRY_MS.length)throw err;
+     status.textContent=t("vs.upload.retrying");
+     await new Promise(done=>later(done,UPLOAD_RETRY_MS[i]));
+   }
+ }
+}
+// A failed upload: a readable sentence with the host's text folded away, and a button when trying again is safe.
+function uploadFailed(err,retry,message){
+ if(!uploadTransient(err)){status.textContent=t("vs.upload.failed",{message:errText(err)});return}
+ const box=el("div",{className:"wb-fail"},el("span",{},message??t("vs.upload.unreachable")));
+ if(retry)box.append(el("button",{type:"button",className:"wb-retry",onclick:retry},t("wb.net.retry")));
+ box.append(el("details",{},el("summary",{},t("wb.net.details")),el("pre",{},String(err?.message||err).slice(0,4000))));
+ status.replaceChildren(box);
+}
+// Sends one picture through upload_visual_image in slices; returns the last result (the new canvas) and the name sent.
+async function sendImageOnce(file){
    status.textContent=t("vs.upload.preparing");
    const {bytes,name}=await uploadBytes(file);
    const data=toBase64(bytes);
@@ -2559,13 +3131,23 @@ async function uploadImage(file){
      }
      status.textContent=t("vs.upload.progress",{percent:Math.min(100,Math.round(offset*100/data.length))});
    }
+ return {result,name};
+}
+async function uploadImage(file){
+ if(uploading)return;
+ if(isLibreChat()){status.textContent=t("vs.upload.libreChatHelp");return}
+ if(!ready){status.textContent=t("vs.upload.notReady");return}
+ if(!/^image\//.test(file.type||"image/")){status.textContent=t("vs.upload.notImage");return}
+ uploading=true;uploadBtn.disabled=true;
+ try{
+   const {result,name}=await sendImage(file);
    const r=result?.structuredContent;
    if(r?.kind!=="estampes.visual_surface"||!r.imageId)throw Error(t("vs.upload.noCanvas"));
    gotResult=true;applyResult(result);
    const text=t("vs.upload.message",{id:r.imageId,width:r.width,height:r.height,name:JSON.stringify(name),inspect:"inspect_image({imageId:\""+r.imageId+"\"})",present:"present_visual({imageId:\""+r.imageId+"\", annotations:[…]})"});
    await tellModel(text);
    status.textContent=t("vs.upload.done",{id:r.imageId});
- }catch(err){status.textContent=t("vs.upload.failed",{message:errText(err)})}
+ }catch(err){uploadFailed(err,()=>uploadImage(file))}
  finally{uploading=false;uploadBtn.disabled=false}
 }
 // Model context first (silent); a chat message where the host lacks it.
@@ -2780,7 +3362,10 @@ function applyPolled(s,id){
   if(typeof s.baseAsObject==="boolean")baseAsObject=s.baseAsObject;
   reconcileHistory(applyServerCanvas(Array.isArray(s.annotations)?s.annotations.filter(valid):[],s.layers));
  }
- if(polledSig()!==before)render();
+ // A card-less drawing call may have made a newer verification image.
+ const checked=check;
+ if(!ws&&s.check!==undefined)setCheck(s.check);
+ if(polledSig()!==before||check!==checked)render();
  return true;
 }
 // The poll cannot reach the server: keep showing the last snapshot, say so, and never claim it is saved or current.
@@ -2800,7 +3385,7 @@ function setStale(on){
  const note=scope.querySelector("#offline-note");if(note)note.hidden=!on;
  if(!on)status.textContent=t("vs.offline.back");
 }
-return {scope,rootEl,feed:applyHostResult,get editSerial(){return editSerial},documentRef,applyPolled,setStale,cancelGestures,get disposed(){return disposed},dispose(){
+return {scope,rootEl,supersede,feed:applyHostResult,get editSerial(){return editSerial},documentRef,applyPolled,setStale,cancelGestures,get disposed(){return disposed},dispose(){
  if(disposed)return;
  try{cancelGestures()}catch{}
  disposed=true;
@@ -2861,6 +3446,7 @@ const docs=createDocumentStore({fetchChanges:async list=>{
  const r=await host.request("tools/call",{name:"documents_get_changes",arguments:{documents:list}});
  if(r?.isError)throw toolError(r,"tool error");
  const sc=r?.structuredContent;if(sc?.kind!=="estampes.documents_changes")throw Error("Unexpected response");
+ for(const d of sc.documents??[])if(d.card)primary.supersede({documentId:d.documentId,epoch:sc.epoch,n:d.card});
  return sc;
 }});
 const bindings=new Map(); // viewer -> {id, off, applied, pending}

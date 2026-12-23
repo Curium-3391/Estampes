@@ -43,16 +43,16 @@ In ChatGPT open Plugins → **Add custom MCP server**, paste the URL from step 2
 
 Attach `sample-board.png` (or any image) and write, for example: *"Show this image and mark where R12 is."*
 
-**Expected:** a canvas opens inside the chat on your original image, and GPT draws a gold mark on it. You never name a tool; GPT chooses.
+**Expected:** a canvas opens inside the chat on your original image, and the AI draws a gold mark on it. You never name a tool; the AI chooses.
 
-**Then try yourself:** pick the pen, circle something, type a short note, press send, and ask *"what is this?"* without describing where. GPT receives your mark's position with the note.
+**Then try yourself:** pick the pen, circle something, type a short note, press send, and ask *"what is this?"* without describing where. The AI receives your mark's position with the note.
 
 **If not:**
 
 | What you see | What to do |
 | --- | --- |
-| GPT answers in text only and never opens a canvas | The connector is not enabled in this conversation, or the conversation predates it. Start a new conversation and enable the connector. |
-| The canvas is blank or squashed | Ask GPT to show the canvas again, or resize the chat. |
+| The AI answers in text only and never opens a canvas | The connector is not enabled in this conversation, or the conversation predates it. Start a new conversation and enable the connector. |
+| The canvas is blank or squashed | Ask the AI to show the canvas again, or resize the chat. |
 | "unauthorized" / 401 | The URL lost its `?key=` part. Copy it again from step 2. |
 
 More in [Usage](USAGE.md) and the [troubleshooting table](USAGE.md#troubleshooting).
@@ -65,4 +65,4 @@ Without `ESTAMPES_STORAGE_DIR` canvases live in memory for about an hour. The Do
 
 - [Tutorials](tutorials/README.md): annotate a photo, analyse a PDF page, plate-solve a night-sky photo.
 - [Compatibility](COMPATIBILITY.md): what has and has not been tried on which ChatGPT clients and MCP hosts.
-- [Usage](USAGE.md): layers, zoom, paired images, checking GPT's claims.
+- [Usage](USAGE.md): layers, zoom, paired images, checking the AI's claims.

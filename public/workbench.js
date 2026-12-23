@@ -18,13 +18,38 @@ const wbArgs=()=>ws?{workspaceId:ws.id}:{imageId};
 const wbProfileNow=()=>profileFor(window.innerWidth,1000);
 // An answer that comes back after the widget moved to another canvas belongs
 // to the old one: it is refused (code "stale") so no caller applies it.
-async function wbCall(name,args){
- const key=wbKeyNow();
- const result=await request("tools/call",{name,arguments:args});
- if(key!==wbKeyNow())throw Object.assign(Error(t("wb.err.stale")),{code:"stale"});
- const r=result?.structuredContent;
- if(result?.isError||!r)throw Object.assign(Error(r?.message||result?.content?.[0]?.text||t("wb.err.failed")),{code:r?.code});
- return r;
+// Waits between the automatic tries of a call that is safe to repeat.
+const wbRetryMs=[1000,3000];
+// Calls that only read are repeated after a transient failure, and so is surface_apply (it carries an idempotency key and the
+// revision it was based on). Anything else may already have been carried out, so it is never sent again by itself: the person decides.
+// A transient failure reaches the caller as a readable message; the host's own text is kept in err.raw.
+async function wbCall(name,args,{read=false}={}){
+ const key=wbKeyNow(),part=name==="execute_module"&&args?.capability==="ui.get";
+ const safe=read||part||name==="surface_get_state"||name==="surface_apply"||(name==="execute_module"&&args?.capability==="models.get");
+ const current=()=>{if(key!==wbKeyNow())throw Object.assign(Error(t("wb.err.stale")),{code:"stale"});};
+ for(let i=0;;i++){
+  let result,raw;
+  try{result=await request("tools/call",{name,arguments:args});}
+  catch(err){raw=String(err?.message||err);if(!wbTransient(raw)){current();throw err;}}
+  current();
+  if(raw===undefined){
+   const r=result?.structuredContent;
+   if(!result?.isError&&r)return r;
+   const text=result?.content?.[0]?.text;
+   // Some hosts hand the gateway's error back as a tool error with no structured answer.
+   if(r||!/^Error POSTing to endpoint/.test(text??"")||!wbTransient(text))throw Object.assign(Error(r?.message||text||t("wb.err.failed")),{code:r?.code});
+   raw=text;
+  }
+  // A view file that timed out is not repeated here: the loader then asks for the parts one at a time (sandboxed-view.js).
+  if(safe&&i<wbRetryMs.length&&!(part&&/^Host timeout/.test(raw))){await new Promise(done=>setTimeout(done,wbRetryMs[i]));current();continue;}
+  throw Object.assign(Error(t(safe?"wb.net.unreachable":"wb.net.unsure")),{transient:true,raw:raw.slice(0,4000)});
+ }
+}
+// A transient failure in a panel: one sentence, a button, and the host's own text folded away.
+function wbFail(err,onRetry,label){
+ return h("div",{class:"wb-fail",role:"alert"},h("span",{},err.message),
+  h("button",{class:"wb-mini wb-retry",type:"button",onclick:onRetry},label??t("wb.net.retry")),
+  h("details",{},h("summary",{},t("wb.net.details")),h("pre",{},err.raw)));
 }
 function wbSync(){
  if(!ready)return;const key=wbKeyNow();
@@ -35,10 +60,11 @@ function wbSync(){
 let wbResizeTimer=0;
 window.addEventListener("resize",()=>{clearTimeout(wbResizeTimer);wbResizeTimer=setTimeout(()=>{
  if(!wb.surface)return;const next=wbProfileNow();if(next===wb.profile)return;wb.profile=next;renderWB();},150);});
+// True when the surface was read, for a caller that must not go on with what it already had.
 async function wbLoad(){
  const key=wb.key;
- try{const r=await wbCall("surface_get_state",wbArgs());if(key===wb.key)setSurface(r);}
- catch(err){if(key!==wb.key)return;wbEl.hidden=false;wbBar.replaceChildren(h("span",{class:"wb-note"},t("wb.err.unavailable",{message:String(err.message||err)})));}
+ try{const r=await wbCall("surface_get_state",wbArgs());if(key===wb.key){setSurface(r);return true;}}
+ catch(err){if(key!==wb.key)return;wbEl.hidden=false;wbBar.replaceChildren(err.transient?wbFail(err,()=>{wbBar.replaceChildren();wbLoad();}):h("span",{class:"wb-note"},t("wb.err.unavailable",{message:String(err.message||err)})));}
 }
 function setSurface(r){
  if(r.kind!=="estampes.surface")return;
@@ -82,7 +108,7 @@ function renderWB(){
  const solo=open.length<=1;
  wbEl.classList.toggle("solo",solo);wbEl.classList.toggle("mobile",mobile);wbEl.classList.toggle("windows",!solo&&!mobile);
  // Panels that closed leave the DOM; the canvas panel is static markup.
- for(const [id,el] of wb.els){if(!open.some(p=>p.panelId===id)&&id!=="p:canvas"){el.remove();wb.els.delete(id);wb.calc.delete(id);mv.delete(id);}}
+ for(const [id,el] of wb.els){if(!open.some(p=>p.panelId===id)&&id!=="p:canvas"){el.remove();wb.els.delete(id);wb.calc.delete(id);mv.delete(id);if(typeof svDispose==="function"){svDispose(id);sv.delete(id);}}}
  for(const p of open){
   if(!wb.els.has(p.panelId))wb.els.set(p.panelId,p.panelId==="p:canvas"?canvasPanel(p):buildPanel(p));
   const el=wb.els.get(p.panelId);if(el.parentNode!==wbArea)wbArea.append(el);
@@ -100,7 +126,7 @@ function renderWB(){
 }
 function decoratePanel(el,p){
  const lay=layoutNow(),pl=lay.placements[p.panelId];
- const title=el.querySelector(".wb-title");if(title)title.textContent=p.title==="Canvas"?t("wb.canvasAndGraph"):wbTitle(p);
+ const title=el.querySelector(".wb-title");if(title)title.textContent=wbTitle(p);
  const max=el.querySelector("[data-act=maximize]");if(max){max.setAttribute("aria-pressed",String(pl?.mode==="maximized"));max.title=pl?.mode==="maximized"?t("wb.restoreSize"):t("wb.maximize.title");}
  el.dataset.state=p.moduleState??"enabled";
  const solo=openPanels().length<=1;el.querySelector(".wb-head").hidden=solo&&p.panelId==="p:canvas";
@@ -121,18 +147,13 @@ function renderBar(open,lay,mobile,solo){
  // Launcher: panels the enabled modules offer.
  const launch=h("div",{class:"wb-launch",role:"group","aria-label":t("wb.launch.label")});
  for(const a of wb.surface.available){
-  if(a.kind==="graph"){
-   // Graph is the canvas panel's own view: this brings the canvas forward (also from minimized or under a maximized window).
-   launch.append(h("button",{class:"wb-graph","data-graph":"show",title:t("wb.graph.showTitle"),onclick:()=>wbApply([{op:"open-panel",module:a.module,panel:a.panel}])},t("wb.graph.show")));
-   continue;
-  }
   if(a.kind!=="calculator"&&a.kind!=="module-view")continue;
   const openCount=wb.surface.panels.filter(p=>p.module===a.module&&p.panel===a.panel&&p.open).length;
   const full=openCount>=a.maxInstances,off=!a.enabled;
   launch.append(h("button",{class:"wb-open",disabled:off||full,title:off?t("wb.launch.disabled",{module:a.moduleName}):full?t("wb.launch.alreadyOpen"):t("wb.launch.open",{title:a.title}),onclick:()=>wbApply([{op:"open-panel",module:a.module,panel:a.panel}])},
    t("wb.launch.button",{title:a.kind==="calculator"?t("wb.calculator"):a.title})+(off?t("wb.launch.notEnabled"):"")));
  }
- // The canvas (photo + Graph) is always open; when it is minimized or covered
+ // The canvas is always open; when it is minimized or covered
  // by a maximized window this button lays the windows out side by side again.
  const cv=open.find(p=>p.kind==="canvas"),cpl=cv&&lay.placements[cv.panelId];
  const covered=cv&&!mobile&&(cpl?.mode==="minimized"||open.some(p=>p!==cv&&lay.placements[p.panelId]?.mode==="maximized"));
@@ -149,7 +170,7 @@ function wbReorder(dir){
  if(i<0||j<0||j>=ids.length)return;const next=[...ids];[next[i],next[j]]=[next[j],next[i]];
  wbLayout({op:"reorder",order:next});
 }
-// The photo/graph canvas is static markup; it moves into a panel frame once.
+// The canvas is static markup; it moves into a panel frame once.
 function canvasPanel(p){const main=document.querySelector("#panel-canvas"),el=buildPanel(p);el.querySelector(".wb-body").append(main);return el;}
 function buildPanel(p){
  const head=h("div",{class:"wb-head"},

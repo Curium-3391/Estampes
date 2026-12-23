@@ -13,21 +13,25 @@ function mvBoundKey(def){return JSON.stringify(def?.bound??{});}
 async function mvLoad(p){
  const def=wb.moduleViews?.[p.panelId],s=mvState(p.panelId);
  if(!def||def.unavailable||p.moduleState!=="enabled")return;
- const next={};let failed="";
+ const next={};let failed=null;
  for(const name of def.reads){
   const id=def.bound?.[name];if(!id){next[name]=null;continue;}
   try{const r=await wbCall("execute_module",{module:p.module,capability:"models.get",params:{model:name,id}});
    const inst=r.data?.instance;next[name]=inst?{id:inst.id,revision:inst.revision,value:inst.value}:null;}
-  catch(err){if(err.code==="stale")return;next[name]=s.values[name]??null;failed=String(err.message||err);}
+  catch(err){if(err.code==="stale")return;next[name]=s.values[name]??null;failed=err;}
  }
  const changed=JSON.stringify(next)!==JSON.stringify(s.values);
  s.loaded=mvBoundKey(def);
- if(failed){s.msg=t("wb.view.failed",{message:failed});s.kind="error";}else if(s.kind==="error")s.msg="";
+ // A write that may or may not have happened stays on screen until the person reads again; a read failure goes with the next good read.
+ const recovered=!failed&&s.fail?.kind==="read";
+ if(recovered)s.fail=null;
+ if(failed?.transient){if(!s.fail)s.fail={kind:"read",err:failed};}
+ else if(failed){s.msg=t("wb.view.failed",{message:String(failed.message||failed)});s.kind="error";}else if(s.kind==="error")s.msg="";
  // Not while the person is typing in this view: the next refresh brings it.
  const el=wb.els.get(p.panelId);
  if(changed&&el?.contains(document.activeElement)&&["INPUT","SELECT"].includes(document.activeElement.tagName)&&document.activeElement.type!=="checkbox"){return;}
  s.values=next;
- if(changed||failed)mvDraw(p);
+ if(changed||failed||recovered)mvDraw(p);
 }
 async function mvAct(p,def,node,value){
  const s=mvState(p.panelId);if(s.busy)return;
@@ -36,9 +40,9 @@ async function mvAct(p,def,node,value){
   params[k]=v&&typeof v==="object"?(v.$==="value"?value:v.$==="instance"?cur?.id:cur?.revision):v;
  }
  if(Object.values(params).some(v=>v===undefined)){s.msg=t("wb.view.noInstance");s.kind="error";mvDraw(p);return;}
- s.busy=true;s.msg="";s.kind="";mvDraw(p);
+ s.busy=true;s.msg="";s.kind="";s.fail=null;mvDraw(p);
  try{await wbCall("execute_module",{module:p.module,capability:node.action,params});}
- catch(err){if(err.code!=="stale"){s.msg=t("wb.view.failed",{message:String(err.message||err)});s.kind="error";}}
+ catch(err){if(err.transient)s.fail={kind:"write",err};else if(err.code!=="stale"){s.msg=t("wb.view.failed",{message:String(err.message||err)});s.kind="error";}}
  s.busy=false;
  // The action may have made the instance this view shows: read the surface again (which also reloads the values).
  s.loaded=null;await wbLoad();
@@ -90,11 +94,14 @@ function mvDraw(p){
   h("div",{class:"mv-bar"},h("button",{class:"wb-mini mv-refresh",type:"button",title:t("wb.view.refresh"),"aria-label":t("wb.view.refresh"),onclick:async()=>{s.loaded=null;await wbLoad();}},"↻")),
   mvNode(p,def,s,root,1),
   missing?h("p",{class:"wb-note mv-note"},t("wb.view.noInstance")):null,
+  // Nothing is sent again from here: the button reads the stored values, and the person uses the control again if they are unchanged.
+  s.fail?wbFail(s.fail.err,async()=>{s.fail=null;s.loaded=null;mvDraw(p);await wbLoad();},s.fail.kind==="write"?t("wb.net.reread"):undefined):null,
   h("p",{class:"wb-note mv-note","data-kind":s.kind,role:"status","aria-live":"polite"},s.msg)));
 }
 function renderModuleView(p){
  const def=wb.moduleViews?.[p.panelId],s=mvState(p.panelId);
  if(def?.renderer?.type==="flow-graph")return renderFlowView(p);// the Flow view (public/flow-view.js)
+ if(def?.renderer?.type==="sandboxed-web")return renderSandboxedView(p);// a module's own web view in an isolated frame (public/sandboxed-view.js)
  mvDraw(p);
  if(def&&!def.unavailable&&p.moduleState==="enabled"&&s.loaded!==mvBoundKey(def)){s.loaded=mvBoundKey(def);mvLoad(p);}
 }
@@ -106,6 +113,7 @@ setInterval(()=>{
  if(open.some(p=>{const d=wb.moduleViews?.[p.panelId];return d&&!d.unavailable&&p.moduleState==="enabled"&&d.reads.some(m=>!d.bound?.[m]);}))return void wbLoad();
  for(const p of open){
   if(wb.moduleViews?.[p.panelId]?.renderer?.type==="flow-graph"){if(!fvState(p.panelId).busy)fvLoad(p);continue;}
+  if(wb.moduleViews?.[p.panelId]?.renderer?.type==="sandboxed-web"){svSync(p.panelId,true);continue;}
   if(!mvState(p.panelId).busy)mvLoad(p);
  }
 },5000);
