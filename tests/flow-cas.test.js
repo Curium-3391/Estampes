@@ -40,7 +40,7 @@ before(async () => {
     canvases: { ensure: ensureImage, create: createBlankCanvas, save: async () => {} } });
   for (const id of [CAS, OTHER]) { const plan = await h.lifecycle.prepare("enable", id); await h.lifecycle.commit(plan.planId, { consent: plan.consent }); }
 });
-after(async () => { proc?.kill("SIGKILL"); if (dir) await rm(dir, { recursive: true, force: true }); });
+after(async () => { proc?.kill("SIGKILL"); if (dir) await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); });
 
 const node = (id, params) => ({ id, module: CAS, capability: "compute", params });
 const edge = (from, fromPort, to, port) => ({ from: { node: from, port: fromPort }, to: { node: to, port } });
