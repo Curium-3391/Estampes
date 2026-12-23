@@ -18,8 +18,6 @@ const wbArgs=()=>ws?{workspaceId:ws.id}:{imageId};
 const wbProfileNow=()=>profileFor(window.innerWidth,1000);
 // An answer that comes back after the widget moved to another canvas belongs
 // to the old one: it is refused (code "stale") so no caller applies it.
-// A failure on the way to the server (a gateway's 5xx page, the host's own timeout, a dropped connection), not an answer from it.
-const wbTransient=text=>/Error POSTing to endpoint[\s\S]*?(\b(408|429|50[0234]|52\d)\b|"retryable"\s*:\s*true)|"cloudflare_error"\s*:\s*true[\s\S]*?"retryable"\s*:\s*true|bad gateway|service unavailable|gateway time-?out|^Host timeout|failed to fetch|fetch failed|network ?error|ECONNRESET|socket hang up/i.test(text);
 // Waits between the automatic tries of a call that is safe to repeat.
 const wbRetryMs=[1000,3000];
 // Calls that only read are repeated after a transient failure, and so is surface_apply (it carries an idempotency key and the

@@ -94,6 +94,7 @@ export const TOOL_ANNOTATIONS = {
   compute_module: W(true, false, true, "runs a module capability exactly like execute_module, without opening a card"),
   read_module_data: R("reads a module's stored model instances; shows no card"),
   get_module_job: R("reads a job's status"),
+  cancel_module_job: W(false, true, false, "stops a running background job so that its result is not applied; repeating changes nothing"),
   prepare_module_change: R("records a plan for the user to approve; changes no module state"),
   get_derived_bindings: R("lists derived objects"),
   update_derived: W(true, false, false, "refresh, overwrite or detach derived objects; an object the person edited is never overwritten without a preview token"),

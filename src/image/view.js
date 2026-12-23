@@ -32,11 +32,13 @@ export const OP_VERSIONS = Object.freeze({
   // sRGB, and the adaptive threshold read its local mean from that copy).
   grayscale: "1", normalize: "2", clahe: "js-1", contrast: "2", brightness: "2", sharpen: "2",
   denoise: "median-2", threshold: "2", invert: "2", edges: "sobel-1",
-  gamma: "1", levels: "1", white_balance: "1", channel: "1", flat_field: "1", morphology: "1", canny: "1", optical_density: "1", distance_transform: "1",
+  gamma: "1", levels: "1", white_balance: "1", channel: "1", flat_field: "1", morphology: "1", canny: "1", optical_density: "1", distance_transform: "1", fill_holes: "1", mask_combine: "1",
 });
 export const opVersion = (op) => OP_VERSIONS[op] ?? "1";
+// What a recipe id remembers of an operator: its version, and those of the operators on its second branch.
+const versioned = (s) => s.op + "@" + opVersion(s.op) + (s.with ? "(" + s.with.map(versioned).join(",") + ")" : "");
 const ENHANCING = new Set(["normalize", "clahe", "contrast", "brightness", "sharpen", "denoise", "gamma", "levels", "white_balance", "flat_field", "unsharp"]);
-const BINARIZING = new Set(["threshold", "edges", "canny", "morphology", "distance_transform"]);
+const BINARIZING = new Set(["threshold", "edges", "canny", "morphology", "distance_transform", "fill_holes", "mask_combine"]);
 
 const sortKeys = (v) => Array.isArray(v) ? v.map(sortKeys)
   : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().filter((k) => v[k] !== undefined).map((k) => [k, sortKeys(v[k])]))
@@ -150,11 +152,17 @@ async function analysisStage(entry, spec, geometryStage) {
     const g = await geometryStage(img, spec.geometry, { entry, steps });
     img = g.img; steps.push(...g.steps); warnings.push(...g.warnings); validity = g.validity;
   }
-  for (const s of spec.ops) img = (await applyExtraOp(img, s)) ?? (await applyMeasureOp(img, s)) ?? (await applyOp(img, s));
+  const start = img;
+  const run = async (from, ops) => {
+    let out = from;
+    for (const s of ops) out = (await applyExtraOp(out, s)) ?? (await applyMeasureOp(out, s, { branch: (other) => run(start, other) })) ?? (await applyOp(out, s));
+    return out;
+  };
+  img = await run(start, spec.ops);
   const recipe = {
     region: crop.covered, sampling: spec.sampling, ops: spec.ops, ...(spec.geometry.length ? { geometry: spec.geometry } : {}), output: spec.output,
   };
-  const derivedViewId = "dv:" + hash16({ api: VIEW_API, source: entry.sourceAssetId ?? entry.imageId, recipe, ops: spec.ops.map((s) => s.op + "@" + opVersion(s.op)) });
+  const derivedViewId = "dv:" + hash16({ api: VIEW_API, source: entry.sourceAssetId ?? entry.imageId, recipe, ops: spec.ops.map(versioned) });
   return { crop, steps, img, validity, warnings, recipe, derivedViewId };
 }
 

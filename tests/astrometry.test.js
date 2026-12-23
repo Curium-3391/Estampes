@@ -227,3 +227,29 @@ test("#86: a flow solves the field as a background step and draws the sky map fr
   assert.equal(second.state.nodes.solve.data.solved, true);
   assert.ok(second.state.nodes.map.canvas);
 });
+
+test("a cancelled job applies nothing, and asking again while it runs returns the same job", async () => {
+  const site = fakeSite({ jobStatus: Array(100000).fill("solving") });
+  const { h, entry } = await boot(site.transport);
+  const first = await start(h, entry), again = await start(h, entry);
+  assert.equal(again.job.id, first.job.id);
+  assert.equal(again.repeated, true);
+  const different = await start(h, entry, { scaleLowArcsecPerPixel: 5, scaleHighArcsecPerPixel: 20 });
+  assert.notEqual(different.job.id, first.job.id, "another request is another job");
+
+  const out = h.router.cancelJob(first.job.id);
+  assert.equal(out.cancelled, true);
+  assert.equal(out.job.status, "cancelled");
+  assert.equal(h.router.cancelJob(first.job.id).cancelled, false, "cancelling twice changes nothing");
+  h.router.cancelJob(different.job.id);
+  const polled = site.seen.length;
+  await new Promise((r) => setTimeout(r, 150));
+  assert.ok(site.seen.length - polled <= 4, "both jobs stop asking the service: " + (site.seen.length - polled));
+  assert.equal(h.jobs.get(first.job.id).status, "cancelled");
+  assert.equal(canvasObjects(entry).length, 0);
+  const fresh = await start(h, entry);
+  assert.notEqual(fresh.job.id, first.job.id, "after cancelling, the request can be made again");
+  h.router.cancelJob(fresh.job.id);
+  assert.throws(() => h.router.cancelJob("job_000000000000"), /no job/);
+  assert.ok((await h.audit.read()).some((e) => e.kind === "run.cancelled"));
+});
