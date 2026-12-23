@@ -136,7 +136,9 @@ Compatibility: the scratch flag is one optional field on a layer record (canvas 
 | Capability | What it does |
 | --- | --- |
 | `plot_function` | Plot `y = f(x)`; creates a new blank canvas with axes if you give none |
-| `update_plot` | Change a plot's expression, domain, colour or label; the curve is re-computed |
+| `plot_parametric` | Plot `(x(t), y(t))` over `tRange` (default 0 to 2π); polar curves too |
+| `plot_implicit` | Plot the curve of an equation in `x` and `y`, e.g. `x^2 + y^2 = 25` |
+| `update_plot` | Change a plot's formula (expression and domain; `x`, `y`, `tRange`; or `equation`), colour or label; the curve is re-computed |
 | `set_axes` | Change ranges, grid, `π` ticks, title and labels |
 | `plot_points` | Plot data points as a line or dots |
 | `draw_circle` | One circle from `cx`, `cy`, `radius` |
@@ -146,6 +148,8 @@ Compatibility: the scratch flag is one optional field on a layer record (canvas 
 The `draw_*` inputs are single numbers and strings, so a flow can fill each one from an earlier step. Without `frame` they are canvas fractions (0..1 from the top left, radius in canvas widths); with `frame` (an axes id) they are axis units, y up, and a circle is a circle in the data. A `label` is written beside the figure. These never create axes.
 
 Expressions: `x`, numbers, `+ - * / ^`, implicit multiplication (`2x`, `3(x+1)`, `2pi x`), `|x|`, constants `pi`, `e`, `tau`, and `sin cos tan sec csc cot asin acos atan atan2 sinh cosh tanh exp ln log log2 sqrt cbrt abs sign floor ceil round trunc min max pow hypot mod`. `log` is base 10. They are parsed by Estampes's own parser and never evaluated as JavaScript. Curves are sampled adaptively; asymptotes (`tan`, `1/x`) split the curve instead of being joined.
+
+Parametric and implicit curves are the object types `parametric-plot` and `implicit-plot`. New axes made for them use the same length for one unit of x and of y, so a circle looks round. A parametric curve is sampled adaptively over `t`. An implicit curve is traced by marching squares on a 240 × 160 grid over the axes' ranges, with each crossing refined by bisection: very small loops can be missed, and a curve that only touches zero without changing sign (`(x - y)^2 = 0`) is not found. Marks can be pinned to a curve (`function-x`) only on a `function-plot`. An older build does not know these two types: do not run one on a canvas that holds them.
 
 ### Marks fixed to the axes (Graph documents)
 
@@ -293,7 +297,7 @@ A module that needs real code ships one `.wasm` file in its signed package (`run
 
 ABI: export `memory`, `alloc(len) -> ptr` and `handle(ptr, len) -> ptr`. The host writes a JSON request `{capability, params, module, canvas}` at the pointer `alloc` returned; `handle` returns a pointer to a 4-byte little-endian length followed by a JSON reply `{operations, summary, data, method}`. The reply goes through the same scene-operation checks as any other module. To refuse a call with a message the user and model can read (bad input your schema cannot express, a computation that has no answer), reply `{"error": "what went wrong"}`; the call then fails with that text (at most 300 characters).
 
-The request: `capability` (the id), `params` (the input after schema validation), `module` (`{id, version}`) and `canvas`: `null` without a target, else `{imageId, kind, width, height, revision}` (`kind` is `"graph"` for a Graph document, `"image"` otherwise), plus `objects`, `marks` and `plot` when the module holds `canvas.read`. `plot` is the plot context: `{version: 1, kind, frames: [{id, xRange, yRange, ...}], plots: [{id, frame, expression, domain, ...}]}`, the axes and function plots of the canvas, the same for both kinds; a module that plots should read it rather than the object list. `alloc` receives the request's byte length, which with `canvas.read` can be large (up to 200 objects); size the buffer it hands out from `limits.memoryMb`, not from your own test inputs. There is no JSON library: `examples/modules/linefit/linefit.c` has a small number-list reader and a number writer in freestanding C that you can copy. A capability whose input has required fields and no `examples` is skipped by the install self-test. Example with a C source and build line: `examples/modules/wasm-hello`.
+The request: `capability` (the id), `params` (the input after schema validation), `module` (`{id, version}`) and `canvas`: `null` without a target, else `{imageId, kind, width, height, revision}` (`kind` is `"graph"` for a Graph document, `"image"` otherwise), plus `objects`, `marks` and `plot` when the module holds `canvas.read`. `plot` is the plot context: `{version: 1, kind, frames: [{id, xRange, yRange, ...}], plots: [{id, frame, expression, domain, ...}]}` (plus `curves` when the canvas has parametric or implicit plots), the axes and function plots of the canvas, the same for both kinds; a module that plots should read it rather than the object list. `alloc` receives the request's byte length, which with `canvas.read` can be large (up to 200 objects); size the buffer it hands out from `limits.memoryMb`, not from your own test inputs. There is no JSON library: `examples/modules/linefit/linefit.c` has a small number-list reader and a number writer in freestanding C that you can copy. A capability whose input has required fields and no `examples` is skipped by the install self-test. Example with a C source and build line: `examples/modules/wasm-hello`.
 
 ## Talking to external services (http modules)
 

@@ -1592,7 +1592,7 @@ function restackLayers(){
  }
 }
 
-const OBJECT_KIND=i18nMap({"info-card":"vs.objectKind.info-card",image:"vs.objectKind.image","function-plot":"vs.objectKind.function-plot","axes-2d":"vs.objectKind.axes-2d",shape:"vs.objectKind.shape"});
+const OBJECT_KIND=i18nMap({"info-card":"vs.objectKind.info-card",image:"vs.objectKind.image","function-plot":"vs.objectKind.function-plot","parametric-plot":"vs.objectKind.parametric-plot","implicit-plot":"vs.objectKind.implicit-plot","axes-2d":"vs.objectKind.axes-2d",shape:"vs.objectKind.shape"});
 const pair2=v=>Array.isArray(v)&&v.length===2&&v.every(num)?v:null;
 // Fact sheets (info-card objects) are grouped by module. Each card folds open
 // and closed, starts folded, and can be hidden; hidden cards are listed at the
@@ -1703,14 +1703,24 @@ function renderObjectsPanel(){
    row.append(el("strong",{textContent:o.id}),el("span",{className:"kind",textContent:OBJECT_KIND[o.type]??o.type}));
    const numIn=(v,label)=>el("input",{className:"num",type:"number",step:"any",value:num(v)?String(+v.toFixed(6)):"","aria-label":label,disabled:o.locked||!ready});
    const fields={};
-   if(o.type==="function-plot"){
-     fields.expression=el("input",{className:"expr",value:String(o.editable.expression??""),maxLength:256,"aria-label":t("vs.objects.exprLabel"),disabled:o.locked||!ready});
-     const dom=pair2(o.editable.domain);fields.d0=numIn(dom?.[0],t("vs.objects.xStart"));fields.d1=numIn(dom?.[1],t("vs.objects.xEnd"));
+   // The label mode and custom label every kind of plot has.
+   const labelFields=()=>{
      fields.labelMode=el("select",{"aria-label":t("vs.objects.labelMode"),disabled:o.locked||!ready});
      for(const [value,text] of [["auto",t("vs.objects.labelAuto")],["custom",t("vs.objects.labelCustom")]])fields.labelMode.append(el("option",{value,textContent:text}));
      fields.labelMode.value=o.editable.labelMode??"auto";
      fields.label=el("input",{value:o.editable.label??"",maxLength:80,"aria-label":t("vs.objects.customLabel"),disabled:o.locked||!ready||fields.labelMode.value==="auto"});
      fields.labelMode.addEventListener("change",()=>{fields.label.disabled=o.locked||!ready||fields.labelMode.value==="auto";});
+   };
+   const formula=(key,label)=>fields[key]=el("input",{className:"expr",value:String(o.editable[key]??""),maxLength:256,"aria-label":label,disabled:o.locked||!ready});
+   if(o.type==="parametric-plot"){
+     const range=pair2(o.editable.tRange);formula("x","x(t)");formula("y","y(t)");fields.t0=numIn(range?.[0],t("vs.objects.tStart"));fields.t1=numIn(range?.[1],t("vs.objects.tEnd"));labelFields();
+     row.append("x(t) =",fields.x,"y(t) =",fields.y,"t",fields.t0,t("vs.objects.rangeSep"),fields.t1,fields.labelMode,fields.label);
+   }else if(o.type==="implicit-plot"){
+     formula("equation",t("vs.objects.equationLabel"));labelFields();row.append(fields.equation,fields.labelMode,fields.label);
+   }else if(o.type==="function-plot"){
+     fields.expression=el("input",{className:"expr",value:String(o.editable.expression??""),maxLength:256,"aria-label":t("vs.objects.exprLabel"),disabled:o.locked||!ready});
+     const dom=pair2(o.editable.domain);fields.d0=numIn(dom?.[0],t("vs.objects.xStart"));fields.d1=numIn(dom?.[1],t("vs.objects.xEnd"));
+     labelFields();
      row.append("y =",fields.expression,t("vs.objects.axisSep"),fields.d0,t("vs.objects.rangeSep"),fields.d1,fields.labelMode,fields.label);
    }else if(o.type==="image"){
      const r=o.editable.region;for(const k of ["x","y","x2","y2"])fields[k]=numIn(r[k],k);row.append(t("vs.objects.range"),...Object.values(fields));
@@ -1725,7 +1735,11 @@ function renderObjectsPanel(){
    apply.addEventListener("click",()=>{
      const val=i=>i&&i.value.trim()!==""?Number(i.value):null;
      let props={};
-     if(o.type==="function-plot"){
+     if(o.type==="parametric-plot"||o.type==="implicit-plot"){
+       props.labelMode=fields.labelMode.value;if(props.labelMode==="custom")props.label=fields.label.value;
+       if(o.type==="implicit-plot")props.equation=fields.equation.value.trim();
+       else{props.x=fields.x.value.trim();props.y=fields.y.value.trim();const a=val(fields.t0),b=val(fields.t1);if(a!==null&&b!==null)props.tRange=[a,b];}
+     }else if(o.type==="function-plot"){
        props.expression=fields.expression.value.trim();props.labelMode=fields.labelMode.value;if(props.labelMode==="custom")props.label=fields.label.value;
        const a=val(fields.d0),b=val(fields.d1);if(a!==null&&b!==null)props.domain=[a,b];
      }else if(o.type==="image"){props.region=Object.fromEntries(["x","y","x2","y2"].map(k=>[k,val(fields[k])]));

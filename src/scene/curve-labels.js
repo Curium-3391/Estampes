@@ -1,5 +1,7 @@
 // Where each function plot writes its label. The label starts at the end of its own curve; when that would lie on a curve or on another
 // label, it moves along its curve to the clearest of a few places. Placement only: the text and the stored object are not changed.
+import { PLOT_TYPES } from "./objects.js";
+
 const ALONG = [1, 0.9, 0.8, 0.68, 0.55, 0.42, 0.28, 0.15];
 const SHIFT = [-0.025, 0.04, -0.07, 0.09]; // above, below, further above, further below (canvas height units)
 const STEP = 0.004;
@@ -19,15 +21,15 @@ const densify = (points) => points.flatMap(([x, y], i) => {
   return Array.from({ length: n }, (_, k) => [px + ((x - px) * (k + 1)) / n, py + ((y - py) * (k + 1)) / n]);
 });
 
-// list: rendered objects [{ object, primitives }] in drawing order. Returns a new list; only function-plot label positions differ.
+// list: rendered objects [{ object, primitives }] in drawing order. Returns a new list; only plot label positions differ.
 export function placeCurveLabels(list, aspect) {
-  const curves = list.filter((r) => r.object.type === "function-plot")
+  const curves = list.filter((r) => PLOT_TYPES.includes(r.object.type))
     // Each branch on its own: joining them would put curve where 1/x or tan(x) has a gap.
     .map((r) => r.primitives.filter((p) => p.k === "path").flatMap((p) => densify(p.pts)));
   const points = curves.flat(), placed = [];
   let index = 0;
   return list.map((entry) => {
-    if (entry.object.type !== "function-plot") return entry;
+    if (!PLOT_TYPES.includes(entry.object.type)) return entry;
     const own = curves[index++];
     const primitives = entry.primitives.map((prim) => {
       if (prim.k !== "text" || !own.length) return prim;
