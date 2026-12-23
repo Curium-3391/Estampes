@@ -80,6 +80,12 @@ test("present_visual draws, redraws and removes shapes, and leaves what others m
     const scratch = await stack.call("present_visual", { imageId, scratch: true, shapes: [{ kind: "point", x: 0.2, y: 0.2 }] });
     assert.ok(!scratch.isError, text(scratch));
     assert.match(text(scratch), /scratch/i);
+    // Published shapes leave the scratch layer, which is never shown.
+    const dot = text(scratch).match(/\bo\d+\b/g).at(-1);
+    const published = await stack.call("manage_scratch_objects", { canvas: imageId, action: "publish", ids: [dot] });
+    assert.ok(!published.isError, text(published));
+    const after = await state(imageId), layer = after.objects.find((o) => o.id === dot).layer;
+    assert.ok(!after.layers.find((l) => l.id === layer).scratch);
   } finally { await stack.close(); }
 });
 

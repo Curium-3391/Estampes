@@ -2656,7 +2656,9 @@ function shapeHit(o,p){
 }
 function eraseShape(p){
  if(frames)return;
- const top=[...objects].reverse().find(o=>o.type==="shape"&&!erasing.has("object:"+o.id)&&!hiddenLayers.has(o.layer)&&layerOf(o.layer)?.visible!==false&&shapeHit(o,p));
+ // Topmost first, in the order restackLayers draws: by layer, then by object.
+ const rank=o=>layers.findIndex(l=>l.id===o.layer);
+ const top=[...objects].reverse().sort((a,b)=>rank(b)-rank(a)).find(o=>o.type==="shape"&&!erasing.has("object:"+o.id)&&!hiddenLayers.has(o.layer)&&layerOf(o.layer)?.visible!==false&&shapeHit(o,p));
  if(!top)return;
  erasing.add("object:"+top.id);
  if(top.locked){status.textContent=t("vs.erase.locked");return;}
