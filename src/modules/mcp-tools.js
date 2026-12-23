@@ -12,7 +12,7 @@ import { buildIndex, searchCapabilities, compactModules, schemaHash, SEARCH_DEFA
 import { describePermission, riskOf, capabilityPermissions } from "./permissions.js";
 import { OBJECT_TYPES } from "../scene/objects.js";
 import { scratchMarks, settleScratchMarks, snapshotCanvas, userDrawingLayer } from "../canvas-state.js";
-import { ShapeInputSchema, TransformSchema, drawOperations, transformShape } from "../scene/draw.js";
+import { ShapeInputSchema, TransformSchema, RestyleSchema, userShapeOperations, drawOperations } from "../scene/draw.js";
 import { compactObject, renderedObjects, widgetObjects, applySceneOps, sceneRevision } from "../scene/scene-ops.js";
 import { renderPreview } from "../scene/preview.js";
 import { BACKGROUNDS } from "../scene/blank-canvas.js";
@@ -523,40 +523,43 @@ export function registerModuleTools(server, deps) {
   // The Core re-renders it; no module code runs, so it works even after the
   // module was disabled.
   registerAppTool(server, "edit_scene_object", {
-    title: "Edit a canvas object", description: "Change or delete a scene object, restore the last deletion, or draw, move, resize, turn or copy a shape from the canvas widget.",
+    title: "Edit a canvas object", description: "Change or delete a scene object, restore the last deletion, or draw, move, resize, turn, copy, restyle, reorder or group shapes from the canvas widget.",
     inputSchema: z.object({
       imageId: ImageIdSchema, id: z.string().regex(/^o\d{1,6}$/).optional(), restore: z.boolean().default(false),
       props: z.record(z.string(), z.unknown()).optional(), remove: z.boolean().default(false),
       expectedRevision: z.number().int().min(0).optional(),
-      create: ShapeInputSchema.omit({ id: true, frame: true }).optional(),
+      create: ShapeInputSchema.omit({ id: true, frame: true, order: true }).optional(),
       transform: TransformSchema.optional(), duplicate: z.boolean().default(false),
+      ids: z.array(z.string().regex(/^o\d{1,6}$/)).min(1).max(60).optional(), restyle: RestyleSchema.optional(),
+      order: z.enum(["front", "back"]).optional(), group: z.boolean().optional(),
     }),
     _meta: appOnly,
-  }, async ({ imageId, id, props, remove, restore, create, transform, duplicate, expectedRevision }) => {
+  }, async ({ imageId, id, ids, props, remove, restore, create, transform, duplicate, restyle, order, group, expectedRevision }) => {
     try {
       const entry = await deps.ensureImage(imageId);
-      if (!restore && !create && !id) throw new Error("id is required");
+      const targets = ids ?? (id ? [id] : []);
+      if (!restore && !create && !targets.length) throw new Error("id is required");
       if (restore && (remove || props)) throw new Error("restore cannot be combined with edits");
-      if ([restore, remove, !!create, !!props, !!transform || duplicate].filter(Boolean).length > 1) throw new Error("one kind of change per call");
+      if ([restore, remove, !!create, !!props, !!transform || duplicate, !!restyle, !!order, group !== undefined].filter(Boolean).length > 1) throw new Error("one kind of change per call");
       const aspect = entry.height / entry.width;
-      const old = id ? entry.objects?.get(id) : null;
-      if ((transform || duplicate) && old?.type !== "shape") throw new Error((id ?? "object") + " is not a shape on this canvas");
       let ops, into = null;
       if (create) ops = drawOperations([create], [], { aspect, visibility: "public" });
-      else if (duplicate) ops = [{ op: "object.create", type: "shape", props: transformShape(old.props, { dx: 0.02, dy: 0.02 / aspect, ...transform }, aspect) }];
-      else if (transform) ops = [{ op: "object.update", id, props: transformShape(old.props, transform, aspect) }];
-      else ops = restore ? [{ op: "object.restore" }] : remove ? [{ op: "object.delete", id, cascade: true }] : [{ op: "object.update", id, props: props ?? {} }];
+      else if (restore) ops = [{ op: "object.restore" }];
+      else if (props) ops = [{ op: "object.update", id: targets[0], props }];
+      else if (remove) ops = targets.map((target) => ({ op: "object.delete", id: target, cascade: true }));
+      else ops = userShapeOperations(entry, targets, { transform, duplicate, restyle, order, group }, aspect);
       const layersBefore = entry.layers;
       if (create || duplicate) { entry.layers = [...(entry.layers ?? [])]; into = userDrawingLayer(entry); }
       let scene;
-      try { scene = applySceneOps(entry, ops, { author: "user" }, { expectedRevision, into }); }
+      try { scene = applySceneOps(entry, ops, { author: "user" }, { expectedRevision, into, maxOps: ops.length }); }
       catch (error) { if (into) entry.layers = layersBefore; throw error; }
       const changedId = scene.created[0] ?? id;
-      (entry.userEdits ??= []).push({ kind: restore ? "restore-object" : remove ? "remove-object" : create || duplicate ? "draw-object" : "edit-object", id: restore ? id : changedId, ...(props ? { props } : {}) });
+      const kind = restore ? "restore-object" : remove ? "remove-object" : create || duplicate ? "draw-object" : "edit-object";
+      for (const changed of restore ? [id] : remove ? targets : create || duplicate ? scene.created : targets) (entry.userEdits ??= []).push({ kind, id: changed, ...(props ? { props } : {}) });
       await deps.saveCanvas(entry, { tool: "edit_scene_object", author: "user", changed: [...scene.created, ...scene.updated], removed: scene.deleted });
       return { content: [{ type: "text", text: restore ? "Restored deleted scene objects." : (create || duplicate ? "Drew " : remove ? "Removed " : "Updated ") + changedId + "." }],
         structuredContent: { kind: "estampes.scene_objects", imageId, revision: sceneRevision(entry), objects: widgetObjects(entry), canRestoreObjects: !!entry.deletedObjectBatches?.length, layers: deps.canvasLayers(entry),
-          ...(create || duplicate ? { created: changedId } : {}), notes: scene.notes } };
+          ...(create || duplicate ? { created: changedId, createdIds: scene.created } : {}), notes: scene.notes } };
     } catch (error) { return { ...fail(error), structuredContent: { kind: "estampes.module_error", code: error.code ?? "error", message: String(error?.message || error) } }; }
   });
 }

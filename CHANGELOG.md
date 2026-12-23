@@ -4,6 +4,7 @@ The version in `package.json` is the single source of truth. Earlier milestone d
 
 ## Unreleased
 
+- Drawing: solid or partly transparent fill, bold and aligned text, front/back order, and groups. In Select mode several figures can be chosen (Shift-click or Select more), moved, restyled and grouped together. Undoing a delete puts figures back where they were in the drawing order. Older versions keep these canvases and draw the shapes without fill opacity, bold or grouping. Tested with the scripted host; not run on a real host.
 - Drawing on the canvas yourself: line, box, circle, ellipse and polygon tools (fill, dashed), and in Select mode a figure can be moved, resized, turned, copied or deleted. Figures placed on axes can only be deleted. No stored-format change. Tested with the scripted host; not run on a real host.
 - Graph: `draw_circle`, `draw_point` and `draw_line` draw one figure from single number inputs, so flow steps can draw computed geometry (on the canvas or on axes).
 - Drawing: `present_visual` and `draw_on_canvas` take `shapes` (lines, polygons, rectangles, circles, ellipses, arcs, arrows, Bézier paths, dots, lettering; colour, translucent fill, width, dash) and `removeShapes`, for figures that are not annotations and so carry no label or review. The eraser also removes them. No stored-format change. Tested with the scripted host; not run on a real host.

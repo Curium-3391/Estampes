@@ -273,7 +273,7 @@
     },
     {
       "path": "src/scene/objects.js",
-      "sha256": "86ba234471565b06327f5653bf15430d28c070ebf7036dbd7f16970fc61ea4d6"
+      "sha256": "504ebf8cb49bed030841df65f36ec1b79c03545f1efdf8df706cc9cf806bb6af"
     },
     {
       "path": "src/scene/preview.js",
@@ -281,7 +281,7 @@
     },
     {
       "path": "src/scene/scene-ops.js",
-      "sha256": "55bd002f8e7205dbceac4117723510c073b0bb0f377ef82e53f36eccd5565292"
+      "sha256": "b7e297e769409c9b083933b00e09ad23f91a372623cb9a0d44eb9c634ec1880e"
     },
     {
       "path": "src/scene-catalog.js",
@@ -1136,6 +1136,24 @@
         "src/modules/jobs.js"
       ],
       "previousSha256": "e1982aa89a64af912956227809c2aec9e6525273ae503cd7245d8b5162db08f7"
+    },
+    {
+      "date": "2026-12-23",
+      "authorizedBy": "user 「全部繼續」 in the project chat, for the drawing batches",
+      "reason": "Canvas drawing batch 3: fill opacity, text style, draw order and groups, kept beside the props so older builds keep the objects.",
+      "files": [
+        "src/scene/objects.js"
+      ],
+      "previousSha256": "86ba234471565b06327f5653bf15430d28c070ebf7036dbd7f16970fc61ea4d6"
+    },
+    {
+      "date": "2026-12-23",
+      "authorizedBy": "user 「全部繼續」 in the project chat, for the drawing batches",
+      "reason": "Canvas drawing batch 3: fill opacity, text style, draw order and groups, kept beside the props so older builds keep the objects.",
+      "files": [
+        "src/scene/scene-ops.js"
+      ],
+      "previousSha256": "55bd002f8e7205dbceac4117723510c073b0bb0f377ef82e53f36eccd5565292"
     }
   ]
 }

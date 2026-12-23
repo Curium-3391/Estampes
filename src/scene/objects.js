@@ -34,6 +34,22 @@ const Style = z.object({
   dash: z.enum(["solid", "dashed", "dotted"]).optional(), opacity: z.number().min(0.1).max(1).optional(),
 }).strict();
 const Text = z.string().max(80);
+// How a shape is painted beyond its props, and the group it belongs to. Both
+// are kept beside `props` on the object: an older build keeps the object (drawn
+// without them) and writes them back, where an unknown prop would drop it.
+export const LookSchema = z.object({ fillOpacity: z.number().min(0).max(1).optional(), bold: z.boolean().optional(), align: z.enum(["start", "middle", "end"]).optional() }).strict();
+export const GroupSchema = z.string().max(40);
+function painted(primitives, look, kind) {
+  const parsed = LookSchema.safeParse(look);
+  if (!parsed.success) return primitives;
+  const { fillOpacity, bold, align } = parsed.data;
+  return primitives.map((p) => {
+    if (p.k === "text") return { ...p, ...(bold ? { weight: 700 } : {}), ...(align ? { anchor: align } : {}) };
+    // An arrow head and the points of dots are solid whatever the fill opacity.
+    if (fillOpacity === undefined || !p.fill || kind === "arrow" || kind === "point" || kind === "dots") return p;
+    return { ...p, fillOpacity };
+  });
+}
 
 // Where an object's coordinates live: the canvas itself (0..1, top-left) or
 // the cartesian frame of an axes object on the same canvas (y up).
@@ -431,7 +447,7 @@ export function renderObject(obj, { lookup, aspect = 0.625 }) {
       return { ...flat, primitives: projected(flat.primitives, axes) };
     }
     if (obj.type === "image") return { primitives: [{ k: "image", ...obj.props.region, href: obj.props.png }], info: {} };
-    if (obj.type === "shape") return { primitives: renderShape(obj, axes, aspect), info: {} };
+    if (obj.type === "shape") return { primitives: painted(renderShape(obj, axes, aspect), obj.look, obj.props.kind), info: {} };
   } catch (error) {
     return { primitives: [], info: { note: String(error?.message || error) } };
   }
@@ -448,11 +464,11 @@ export function primitivesSvg(prims, W, H) {
     if (p.k === "image" && /^data:image\/png;base64,iVBORw0KGgo[A-Za-z0-9+/=]+$/.test(p.href)) return `<image x="${X(p.x)}" y="${Y(p.y)}" width="${X(p.x2-p.x)}" height="${Y(p.y2-p.y)}" preserveAspectRatio="none" href="${p.href}"/>`;
     if (p.k === "path") {
       const d = "M" + p.pts.map(([x, y]) => X(x) + " " + Y(y)).join("L") + (p.closed ? "Z" : "");
-      return `<path d="${d}" fill="${p.fill ? xml(p.fill) : "none"}"${p.fill ? ' fill-opacity="0.25"' : ""} stroke="${xml(p.stroke)}" stroke-width="${Math.round(p.width * u * 10) / 10}"` +
+      return `<path d="${d}" fill="${p.fill ? xml(p.fill) : "none"}"${p.fill ? ` fill-opacity="${p.fillOpacity ?? 0.25}"` : ""} stroke="${xml(p.stroke)}" stroke-width="${Math.round(p.width * u * 10) / 10}"` +
         ` stroke-linejoin="round" stroke-linecap="round"${p.dash ? ` stroke-dasharray="${p.dash.map((d) => Math.round(d * u * 10) / 10).join(" ")}"` : ""}${p.opacity ? ` opacity="${p.opacity}"` : ""}/>`;
     }
     if (p.k === "circle") {
-      return `<circle cx="${X(p.x)}" cy="${Y(p.y)}" r="${Math.round(p.r * u * 10) / 10}" fill="${p.fill ? xml(p.fill) : "none"}"${p.stroke ? ` stroke="${xml(p.stroke)}" stroke-width="${Math.round((p.width ?? 1.5) * u * 10) / 10}"` : ""}/>`;
+      return `<circle cx="${X(p.x)}" cy="${Y(p.y)}" r="${Math.round(p.r * u * 10) / 10}" fill="${p.fill ? xml(p.fill) : "none"}"${p.fillOpacity === undefined ? "" : ` fill-opacity="${p.fillOpacity}"`}${p.stroke ? ` stroke="${xml(p.stroke)}" stroke-width="${Math.round((p.width ?? 1.5) * u * 10) / 10}"` : ""}/>`;
     }
     if (p.k === "text") {
       return `<text x="${X(p.x)}" y="${Y(p.y)}" font-family="system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="${Math.round(p.size * u * 10) / 10}"` +

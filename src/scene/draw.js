@@ -3,6 +3,7 @@
 // Each becomes an ordinary scene `shape` object. Ellipses, arcs and Bézier
 // paths are flattened to points here, so the stored format stays as it was.
 import { z } from "zod";
+import { GroupSchema } from "./objects.js";
 
 export const MAX_SHAPES_PER_CALL = 60;
 export const DRAW_KINDS = Object.freeze(["line", "polyline", "polygon", "rect", "circle", "ellipse", "arc", "arrow", "path", "point", "dots", "text"]);
@@ -25,7 +26,11 @@ export const ShapeInputSchema = z.object({
   text: z.string().max(80).optional(), size: z.number().min(6).max(64).optional(),
   frame: z.string().min(1).max(64).optional().describe("id of an axes-2d object: coordinates are then axis units, y up"),
   color: z.string().max(16).optional().describe("gold (default), blue, red, green, yellow, magenta, cyan, white, black, gray, ink or #rrggbb"),
-  fill: z.string().max(16).optional().describe("same colours; drawn translucent (opaque for point, dots and text)"),
+  fill: z.string().max(16).optional().describe("same colours; drawn translucent (opaque for point, dots, text and a canvas circle)"),
+  fillOpacity: z.number().min(0).max(1).optional().describe("opacity of the fill: 1 is solid"),
+  bold: z.boolean().optional().describe("text"), align: z.enum(["start", "middle", "end"]).optional().describe("text: x is its left, middle or right"),
+  group: GroupSchema.optional().describe("shapes with the same name are selected, moved and deleted together; \"\" leaves the group"),
+  order: z.enum(["front", "back"]).optional().describe("draw over or under the other shapes of its layer; a new shape is on top"),
   width: z.number().min(0.2).max(12).optional().describe("line width, canvas 1000 wide (default 2.5)"),
   dash: z.enum(["solid", "dashed", "dotted"]).optional(), opacity: z.number().min(0.1).max(1).optional(),
 }).strict();
@@ -95,9 +100,12 @@ function geometry(shape, aspect) {
 // Scene operations for one call's shapes and removals. `existing` looks up an
 // object by id, to keep the style an edit does not restate.
 export function drawOperations(shapes, removals, { aspect, existing, visibility }) {
+  const orders = [];
   const ops = shapes.map((shape, i) => {
     try {
-      const { color, width, dash, opacity, fill, id, kind } = shape;
+      const { color, width, dash, opacity, fill, id, kind, fillOpacity, bold, align, group, order } = shape;
+      const look = Object.fromEntries(Object.entries({ fillOpacity, bold, align }).filter(([, v]) => v !== undefined));
+      const extra = { ...(Object.keys(look).length ? { look } : {}), ...(group !== undefined && (group || id) ? { group } : {}) };
       const style = Object.fromEntries(Object.entries({ color, width, dash, opacity }).filter(([, v]) => v !== undefined));
       const hasGeometry = ["points", "x", "y", "x2", "y2", "r", "rx", "ry", "start", "end", "closed", "smooth", "text", "size", "frame"].some((k) => shape[k] !== undefined);
       if (!kind && (!id || hasGeometry)) throw new Error("kind is required to draw or reshape");
@@ -106,10 +114,12 @@ export function drawOperations(shapes, removals, { aspect, existing, visibility 
       if (old && old.type !== "shape") throw new Error(id + " is not a shape (it is " + old.type + ")");
       const props = { ...(kind ? geometry(shape, aspect) : {}), ...(fill !== undefined ? { fill } : {}) };
       if (Object.keys(style).length) props.style = { ...old?.props.style, ...style };
-      return id ? { op: "object.update", id, props } : { op: "object.create", type: "shape", props, visibility };
+      const ref = order && !id ? "shape" + i : null;
+      if (order) orders.push({ op: "object.order", id: id ?? "$" + ref, to: order });
+      return id ? { op: "object.update", id, props, ...extra } : { op: "object.create", type: "shape", props, visibility, ...extra, ...(ref ? { ref } : {}) };
     } catch (error) { throw new Error("shapes[" + i + "]: " + error.message); }
   });
-  return [...ops, ...removals.map((id) => ({ op: "object.delete", id }))];
+  return [...ops, ...orders, ...removals.map((id) => ({ op: "object.delete", id }))];
 }
 
 // A move, resize or turn the user made on the canvas, as new shape props.
@@ -143,4 +153,39 @@ export function transformShape(props, { dx = 0, dy = 0, scale = 1, rotate = 0, c
     if (props.kind === "text" && scale !== 1) out.size = Math.min(64, Math.max(6, (props.size ?? 15) * scale));
   }
   return out;
+}
+
+// Colour, width, dash and fill the user gives shapes already drawn.
+export const RestyleSchema = z.object({
+  color: z.string().max(16).optional(), width: z.number().min(0.2).max(12).optional(), dash: z.enum(["solid", "dashed", "dotted"]).optional(),
+  fill: z.string().max(16).nullable().optional(), fillOpacity: z.number().min(0).max(1).optional(), bold: z.boolean().optional(),
+}).strict();
+
+// One change of the user's to several shapes at once, as scene operations.
+export function userShapeOperations(entry, ids, { transform, duplicate, restyle, order, group }, aspect) {
+  // In drawing order, so that copies and reordered shapes keep theirs.
+  const objects = [...(entry.objects?.values() ?? [])].filter((o) => ids.includes(o.id) && o.type === "shape");
+  const missing = ids.find((id) => !objects.some((o) => o.id === id));
+  if (missing) throw new Error(missing + " is not a shape on this canvas");
+  const taken = new Set([...entry.objects.values()].map((o) => o.group));
+  const newGroup = () => { let n = 1; while (taken.has("g" + n)) n++; taken.add("g" + n); return "g" + n; };
+  if (group !== undefined) {
+    const name = group ? newGroup() : "";
+    return objects.map((o) => ({ op: "object.update", id: o.id, group: name }));
+  }
+  if (order) return (order === "back" ? [...objects].reverse() : objects).map((o) => ({ op: "object.order", id: o.id, to: order }));
+  if (restyle) return objects.map((o) => {
+    const { fill, fillOpacity, bold, ...style } = restyle;
+    const props = { ...(Object.keys(style).length ? { style: { ...o.props.style, ...style } } : {}), ...(fill !== undefined ? { fill: fill ?? undefined } : {}) };
+    const look = Object.fromEntries(Object.entries({ fillOpacity, bold }).filter(([, v]) => v !== undefined));
+    return { op: "object.update", id: o.id, ...(Object.keys(props).length ? { props } : {}), ...(Object.keys(look).length ? { look } : {}) };
+  });
+  if (duplicate) {
+    const copies = new Map();
+    for (const o of objects) if (o.group && !copies.has(o.group)) copies.set(o.group, newGroup());
+    return objects.map((o) => ({ op: "object.create", type: "shape", props: transformShape(o.props, { dx: 0.02, dy: 0.02 / aspect, ...transform }, aspect),
+      ...(o.look ? { look: o.look } : {}), ...(o.group ? { group: copies.get(o.group) } : {}) }));
+  }
+  if (!transform) throw new Error("nothing to change");
+  return objects.map((o) => ({ op: "object.update", id: o.id, props: transformShape(o.props, transform, aspect) }));
 }

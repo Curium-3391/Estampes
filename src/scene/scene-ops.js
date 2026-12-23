@@ -5,13 +5,13 @@
 // revision (optimistic concurrency) and re-renders through the trusted
 // renderer in objects.js. Modules never write canvas state themselves.
 import { z } from "zod";
-import { OBJECT_TYPES, OBJECT_TYPE_NAMES, validateProps, renderObject } from "./objects.js";
+import { OBJECT_TYPES, OBJECT_TYPE_NAMES, LookSchema, GroupSchema, validateProps, renderObject } from "./objects.js";
 import { placeCurveLabels } from "./curve-labels.js";
 import { drawingLayer, moduleLayer } from "../canvas-state.js";
 import { defaultName } from "../i18n/names.js";
 
 export const SCENE_OPS_PROTOCOL = "estampes.scene-ops/1";
-export const OP_KINDS = ["object.create", "object.update", "object.delete", "object.publish", "object.restore"];
+export const OP_KINDS = ["object.create", "object.update", "object.delete", "object.publish", "object.restore", "object.order"];
 export const VISIBILITY = ["public", "scratch"];
 export const MAX_OPS = 64, MAX_OBJECTS = 200, MAX_POINTS_PER_CANVAS = 60000;
 
@@ -26,14 +26,17 @@ const OpSchema = z.discriminatedUnion("op", [
     op: z.literal("object.create"), ref: Ref.optional(), type: z.enum(OBJECT_TYPE_NAMES),
     props: z.record(z.string(), z.unknown()), label: z.string().max(64).optional(),
     visibility: z.enum(VISIBILITY).optional(), evidence: z.array(EvidenceItem).max(6).optional(),
+    look: LookSchema.optional(), group: GroupSchema.optional(),
   }).strict(),
   z.object({
     op: z.literal("object.update"), id: IdOrRef, props: z.record(z.string(), z.unknown()).optional(),
-    label: z.string().max(64).optional(),
+    label: z.string().max(64).optional(), look: LookSchema.optional(), group: GroupSchema.optional(),
   }).strict(),
   z.object({ op: z.literal("object.delete"), id: IdOrRef, cascade: z.boolean().optional() }).strict(),
   z.object({ op: z.literal("object.publish"), id: IdOrRef }).strict(),
   z.object({ op: z.literal("object.restore") }).strict(),
+  // Draw order within a layer: over (front) or under (back) everything else.
+  z.object({ op: z.literal("object.order"), id: IdOrRef, to: z.enum(["front", "back"]) }).strict(),
 ]);
 export const OperationsSchema = z.array(OpSchema).max(MAX_OPS);
 
@@ -149,7 +152,7 @@ export function applySceneOps(entry, operations, source, { expectedRevision, vis
         intoLayer ??= moduleLayer(entry, layerName || source.layerName || defaultName("name.layer.module"), source.module);
         map.set(id, {
           id, type: op.type, props, layer: intoLayer.id, visibility: op.visibility ?? visibility,
-          ...(op.label ? { label: op.label } : {}),
+          ...(op.label ? { label: op.label } : {}), ...(op.look ? { look: op.look } : {}), ...(op.group ? { group: op.group } : {}),
           provenance: {
             author: source.author, ...(source.module ? { module: source.module, moduleVersion: source.moduleVersion } : {}),
             ...(source.capability ? { capability: source.capability } : {}), ...(source.method ? { method: source.method } : {}),
@@ -176,6 +179,8 @@ export function applySceneOps(entry, operations, source, { expectedRevision, vis
         const next = { ...old, props, revision: old.revision + 1, provenance: { ...old.provenance, updatedAt: now,
           ...(source.author === "user" ? { editedByUser: true } : {}) } };
         if (op.label !== undefined) { if (op.label) next.label = op.label; else delete next.label; }
+        if (op.look) next.look = { ...old.look, ...op.look };
+        if (op.group !== undefined) { if (op.group) next.group = op.group; else delete next.group; }
         map.set(id, next);
         result.updated.push(id);
       } else if (op.op === "object.delete") {
@@ -193,16 +198,28 @@ export function applySceneOps(entry, operations, source, { expectedRevision, vis
         const batch = entry.deletedObjectBatches?.at(-1);
         if (!batch?.length) throw new SceneOpsError("no deleted objects to restore");
         if (map.size + batch.length > MAX_OBJECTS) throw new SceneOpsError("too many objects to restore", { code: "limit" });
-        for (const obj of batch) {
+        const ordered = [...map];
+        // Each goes back to the place it was drawn at (a batch from an older build has none: by id).
+        for (const { zAt, ...obj } of [...batch].sort((a, b) => (a.zAt ?? 0) - (b.zAt ?? 0))) {
           if (map.has(obj.id)) throw new SceneOpsError("object id already exists: " + obj.id);
           mayTouch(obj, i, "restore");
-          map.set(obj.id, { ...obj, props: validateProps(obj.type, obj.props), revision: obj.revision + 1 });
+          const next = { ...obj, props: validateProps(obj.type, obj.props), revision: obj.revision + 1 };
+          const later = ordered.findIndex(([id]) => +id.slice(1) > +obj.id.slice(1));
+          ordered.splice(zAt ?? (later < 0 ? ordered.length : later), 0, [obj.id, next]);
+          map.set(obj.id, next);
           result.created.push(obj.id);
         }
         for (const obj of batch) checkRefs(obj.type, obj.props, i);
-        const ordered = [...map].sort((a, b) => +a[0].slice(1) - +b[0].slice(1));
         map.clear(); for (const [id, obj] of ordered) map.set(id, obj);
         entry.deletedObjectBatches = entry.deletedObjectBatches.slice(0, -1);
+      } else if (op.op === "object.order") {
+        const id = resolveId(op.id, i), old = map.get(id);
+        mayTouch(old, i, "update");
+        const rest = [...map].filter(([key]) => key !== id);
+        const moved = [id, { ...old, revision: old.revision + 1, provenance: { ...old.provenance, updatedAt: now, ...(source.author === "user" ? { editedByUser: true } : {}) } }];
+        if (op.to === "front") rest.push(moved); else rest.unshift(moved);
+        map.clear(); for (const [key, obj] of rest) map.set(key, obj);
+        if (!result.updated.includes(id)) result.updated.push(id);
       } else if (op.op === "object.publish") {
         const id = resolveId(op.id, i), old = map.get(id);
         mayTouch(old, i, "publish");
@@ -226,7 +243,7 @@ export function applySceneOps(entry, operations, source, { expectedRevision, vis
       if (hidden.length) throw new SceneOpsError(id + " depends on " + hidden.join(", ") + ", which is still scratch; publish it in the same call", { code: "in-use" });
     }
     if (result.deleted.length) {
-      const batch = [...saved.objects.values()].filter(obj => result.deleted.includes(obj.id));
+      const batch = [...saved.objects.values()].map((obj, zAt) => ({ ...obj, zAt })).filter(obj => result.deleted.includes(obj.id));
       if (batch.length) entry.deletedObjectBatches = [...(entry.deletedObjectBatches ?? []), batch].slice(-10);
     }
     entry.sceneRevision = sceneRevision(entry) + 1;
@@ -254,7 +271,7 @@ export function compactObject(r) {
   const o = r.object;
   return {
     id: o.id, type: o.type, layer: o.layer, ...(o.visibility !== "public" ? { visibility: o.visibility } : {}),
-    ...(o.label ? { label: o.label } : {}), props: compactProps(o),
+    ...(o.label ? { label: o.label } : {}), props: compactProps(o), ...(o.look ? { look: o.look } : {}), ...(o.group ? { group: o.group } : {}),
     source: o.provenance?.module ?? o.provenance?.author, ...(o.provenance?.editedByUser ? { editedByUser: true } : {}),
     ...(r.info.segments !== undefined ? { segments: r.info.segments } : {}), ...(r.info.note ? { note: r.info.note } : {}),
   };
@@ -273,6 +290,7 @@ export function widgetObjects(entry) {
   return placedObjects(entry, (r) => r.object.visibility === "public", (r) => !hidden.has(r.object.layer)).map((r) => ({
     id: r.object.id, type: r.object.type, layer: r.object.layer, ...(r.object.label ? { label: r.object.label } : {}),
     module: r.object.provenance?.module ?? null, primitives: r.primitives,
+    ...(r.object.group ? { group: r.object.group } : {}),
     ...(r.object.type === "info-card" ? { card: r.object.props } : {}),
     ...(EDITABLE[r.object.type] ? { editable: EDITABLE[r.object.type](r.object.props) } : {}),
     locked: !!(r.object.layer && layerById(entry, r.object.layer)?.locked),

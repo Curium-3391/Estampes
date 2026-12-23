@@ -267,3 +267,135 @@ test("the user draws, moves, resizes, turns and copies figures on the canvas", {
     assert.equal(next.isError, true);
   } finally { await s.close(); }
 });
+
+test("fill opacity, bold, alignment, draw order and groups of shapes; a build without them keeps the shapes", async () => {
+  const stack = await startStack({ cas: false });
+  const state = async (imageId) => (await stack.call("get_visual_state", { imageId })).structuredContent;
+  const text = (r) => r.content.filter((c) => c.type === "text").map((c) => c.text).join("\n");
+  const call = async (name, args) => { const r = await stack.call(name, args); assert.ok(!r.isError, text(r)); return r.structuredContent; };
+  try {
+    const drawn = await call("present_visual", { blank: { kind: "image" }, verify: false, shapes: [
+      { kind: "rect", x: 0.1, y: 0.1, x2: 0.4, y2: 0.4, fill: "red", fillOpacity: 1, group: "house" },
+      { kind: "polygon", points: [[0.1, 0.1], [0.25, 0], [0.4, 0.1]], group: "house" },
+      { kind: "text", x: 0.5, y: 0.5, text: "home", bold: true, align: "middle" },
+      { kind: "circle", x: 0.7, y: 0.7, r: 0.1, fill: "blue", order: "back" },
+    ] });
+    const { imageId } = drawn;
+    let objects = (await state(imageId)).objects;
+    assert.deepEqual(objects.map((o) => o.id), ["o4", "o1", "o2", "o3"], "o4 was sent to the back");
+    assert.deepEqual(objects[1].look, { fillOpacity: 1 });
+    assert.equal(objects[1].group, "house");
+    assert.equal(objects[1].props.fillOpacity, undefined, "not a prop: an older build would drop the object");
+
+    const shown = await call("edit_scene_object", { imageId, ids: ["o3"], restyle: { color: "ink" } });
+    const primitives = (id) => shown.objects.find((o) => o.id === id).primitives;
+    assert.equal(primitives("o1")[0].fillOpacity, 1);
+    assert.equal(primitives("o3")[0].weight, 700);
+    assert.equal(primitives("o3")[0].anchor, "middle");
+
+    const copied = await call("edit_scene_object", { imageId, ids: ["o1", "o2"], duplicate: true });
+    const copies = copied.objects.filter((o) => copied.createdIds.includes(o.id));
+    assert.equal(copies.length, 2);
+    assert.ok(copies[0].group && copies[0].group === copies[1].group && copies[0].group !== "house", "copies form their own group");
+
+    const moved = await call("edit_scene_object", { imageId, ids: ["o1", "o2"], transform: { dx: 0.1, dy: 0 } });
+    assert.ok(Math.abs(moved.objects.find((o) => o.id === "o1").primitives[0].pts[0][0] - 0.2) < 1e-9);
+    const ungrouped = await call("edit_scene_object", { imageId, ids: ["o1", "o2"], group: false });
+    assert.equal(ungrouped.objects.find((o) => o.id === "o1").group, undefined);
+
+    // Deleting and restoring puts each back where it was drawn.
+    const order = ungrouped.objects.map((o) => o.id);
+    await call("edit_scene_object", { imageId, ids: ["o4", "o2"], remove: true });
+    const restored = await call("edit_scene_object", { imageId, restore: true });
+    assert.deepEqual(restored.objects.map((o) => o.id), order);
+
+    // Read back from the store.
+    objects = (await state(imageId)).objects;
+    assert.deepEqual(objects.map((o) => o.id), order);
+    assert.deepEqual(objects.find((o) => o.id === "o3").look, { bold: true, align: "middle" });
+  } finally { await stack.close(); }
+});
+
+test("the user fills solid, selects several, groups, reorders and makes text bold on the canvas", { skip: noBrowser, timeout: 240000 }, async () => {
+  const s = await startStack({ cas: false });
+  try {
+    const drawn = await s.call("present_visual", { blank: { kind: "image", width: 1000, height: 500 }, shapes: [
+      { kind: "rect", x: 0.1, y: 0.2, x2: 0.3, y2: 0.6 }, { kind: "rect", x: 0.6, y: 0.2, x2: 0.8, y2: 0.6 },
+      { kind: "text", x: 0.4, y: 0.85, text: "label", size: 30 },
+    ] });
+    const imageId = drawn.structuredContent.imageId;
+    const objects = async () => (await s.call("get_visual_state", { imageId })).structuredContent.objects;
+    const ui = await s.open({ imageId });
+    await ui.page.waitForFunction(() => window.hostLog.includes("ui/notifications/initialized"));
+    // Read once the page is still: panels load late and shift the canvas.
+    const at = async (x, y) => {
+      let last = "";
+      for (let i = 0; i < 50; i++) {
+        await ui.frame.locator("#surface").scrollIntoViewIfNeeded();
+        const now = await ui.frame.locator("#surface").evaluate((svg, [x, y]) => {
+          const p = svg.createSVGPoint(), vb = svg.getAttribute("viewBox").split(" ").map(Number);
+          p.x = vb[0] + x * vb[2]; p.y = vb[1] + y * vb[3]; const q = p.matrixTransform(svg.getScreenCTM()); return { x: q.x, y: q.y };
+        }, [x, y]);
+        if (JSON.stringify(now) === last) return now;
+        last = JSON.stringify(now);
+        await ui.page.waitForTimeout(200);
+      }
+      assert.fail("the page kept moving: " + last);
+    };
+    const click = async (x, y, shift) => {
+      const c = await at(x, y);
+      if (shift) await ui.page.keyboard.down("Shift");
+      await ui.page.mouse.click(c.x, c.y);
+      if (shift) await ui.page.keyboard.up("Shift");
+    };
+    const until = async (check) => {
+      let list;
+      for (let i = 0; i < 60; i++) { list = await objects(); if (check(list)) return list; await ui.page.waitForTimeout(150); }
+      assert.fail("not reached: " + JSON.stringify(list));
+    };
+    const byId = (list, id) => list.find((o) => o.id === id);
+    const press = async (id) => { await ui.frame.locator(id + ":enabled").click(); };
+
+    await ui.frame.locator('[data-mode="select"]').click();
+    await click(0.1, 0.4);
+    await press("#draw-solid");
+    let list = await until((l) => byId(l, "o1").look?.fillOpacity === 1);
+    assert.ok(byId(list, "o1").props.fill);
+    assert.equal(await ui.frame.locator('g[data-object="o1"] path').first().getAttribute("fill-opacity"), "1");
+
+    // Shift adds the other box; grouped, a press on either one takes both.
+    await ui.frame.locator("#shape-copy:enabled").waitFor();
+    await click(0.6, 0.4, true);
+    await press("#shape-group");
+    list = await until((l) => byId(l, "o1").group && byId(l, "o1").group === byId(l, "o2").group);
+    await ui.page.keyboard.press("Escape");
+    await ui.frame.locator("#shape-copy").waitFor({ state: "hidden" });
+    await ui.frame.locator("#surface").scrollIntoViewIfNeeded();
+    const from = await at(0.8, 0.4), to = await at(0.8, 0.5);
+    await ui.page.mouse.move(from.x, from.y); await ui.page.mouse.down();
+    await ui.page.mouse.move(to.x, to.y, { steps: 6 }); await ui.page.mouse.up();
+    list = await until((l) => Math.abs(byId(l, "o1").props.y - 0.3) < 0.015);
+    assert.ok(Math.abs(byId(list, "o2").props.y - 0.3) < 0.015, "the group moved together");
+
+    await press("#shape-front");
+    await until((l) => l.map((o) => o.id).join() === "o3,o1,o2");
+    await press("#shape-ungroup");
+    await until((l) => !byId(l, "o1").group && !byId(l, "o2").group);
+
+    // "Select more" does what Shift does, and a tap on a chosen figure lets it go.
+    await press("#shape-multi");
+    await click(0.1, 0.5);
+    await ui.frame.locator("#shape-group").waitFor({ state: "hidden" });
+    await click(0.1, 0.5);
+    await ui.frame.locator("#shape-group").waitFor();
+    await press("#shape-delete");
+    await until((l) => l.length === 1);
+
+    // Bold is a checkbox of the text editor.
+    await click(0.43, 0.85);
+    await ui.frame.locator("#text-bold:enabled").check();
+    await ui.frame.locator("#text-save:enabled").click();
+    await until((l) => byId(l, "o3").look?.bold === true);
+    assert.deepEqual(ui.errors, []);
+  } finally { await s.close(); }
+});
