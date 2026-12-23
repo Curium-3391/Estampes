@@ -24,17 +24,17 @@ const filler = (kb) => "x".repeat(Math.max(1, Math.min(2048, kb)) * 1024);
 function makeServer() {
   const server = new McpServer({ name: "estampes-u05-probe", version: "1" }, { instructions: "Host probe for the Estampes UI extension plan. Call probe_open once and tell the person to press Run all." });
   registerAppResource(server, "U0.5 probe", WIDGET, { mimeType: RESOURCE_MIME_TYPE }, async () => ({ contents: [{ uri: WIDGET, mimeType: RESOURCE_MIME_TYPE, text: html }] }));
-  registerAppTool(server, "probe_open", { title: "Open the host probe", description: "Show the host probe widget.", inputSchema: z.object({}),
-    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }, _meta: { ui: { resourceUri: WIDGET } } },
+  registerAppTool(server, "probe_open", { annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }, title: "Open the host probe", description: "Show the host probe widget.", inputSchema: z.object({}),
+    _meta: { ui: { resourceUri: WIDGET } } },
     async () => ({ content: [{ type: "text", text: "Probe widget shown. Press Run all in it, then Copy results." }], structuredContent: { kind: "estampes.u05_probe" } }));
-  registerAppTool(server, "probe_chunk", { title: "Probe chunk", description: "App only.", inputSchema: z.object({ index: z.number().int().min(0).max(99), kb: z.number().int().min(1).max(512) }),
-    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }, _meta: appOnly },
+  registerAppTool(server, "probe_chunk", { annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }, title: "Probe chunk", description: "App only.", inputSchema: z.object({ index: z.number().int().min(0).max(99), kb: z.number().int().min(1).max(512) }),
+    _meta: appOnly },
     async ({ kb }) => ({ content: [{ type: "text", text: "chunk" }], structuredContent: { data: filler(kb) } }));
-  registerAppTool(server, "probe_blob", { title: "Probe blob", description: "App only.", inputSchema: z.object({ kb: z.number().int().min(1).max(2048) }),
-    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }, _meta: appOnly },
+  registerAppTool(server, "probe_blob", { annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }, title: "Probe blob", description: "App only.", inputSchema: z.object({ kb: z.number().int().min(1).max(2048) }),
+    _meta: appOnly },
     async ({ kb }) => ({ content: [{ type: "text", text: "blob" }], structuredContent: { data: filler(kb) } }));
-  registerAppTool(server, "probe_report", { title: "Probe report", description: "App only.", inputSchema: z.object({ result: z.unknown() }),
-    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }, _meta: appOnly },
+  registerAppTool(server, "probe_report", { annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }, title: "Probe report", description: "App only.", inputSchema: z.object({ result: z.unknown() }),
+    _meta: appOnly },
     async ({ result }) => { appendFileSync("probe-results.jsonl", JSON.stringify({ at: new Date().toISOString(), result }) + "\n"); return { content: [{ type: "text", text: "saved" }], structuredContent: { ok: true } }; });
   return server;
 }

@@ -75,6 +75,7 @@ export function editText(entry, { action, expectedRevision, id, props }) {
 export function registerTextTools(server, { ensureSet, saveCanvas }) {
   const n = z.number().finite().min(0).max(1);
   registerAppTool(server, "edit_canvas_text", {
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
     title: "Edit canvas text", description: "User canvas text: read, create, update, delete or undo/redo. Uses existing vector shape/text records. Read first; edits require that revision. Locked layers and stale edits are refused. Workspace copies use setId.",
     inputSchema: z.object({ imageId: z.string().regex(/^(img|gph):[0-9a-f]{16}$/), setId: z.string().regex(/^c[0-9a-f]{12}$/).optional(),
       action: z.enum(["read", "create", "update", "delete", "undo", "redo"]).default("read"),
