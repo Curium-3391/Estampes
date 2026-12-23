@@ -54,8 +54,11 @@ export async function startStack({ cas = true, env = {} } = {}) {
   await client.connect(new StreamableHTTPClientTransport(new URL("http://127.0.0.1:" + port + "/mcp")));
   let browser = null;
   const call = (name, args) => client.callTool({ name, arguments: args });
+  // A present_visual from a test that only reads or changes what an open card shows.
+  // Unmarked, it counts as a newer card and folds that one when the next poll lands.
+  const quietPresent = (args) => client.callTool({ name: "present_visual", arguments: args, _meta: { "estampes/widget": true } });
   return {
-    client, call, dir, port,
+    client, call, quietPresent, dir, port,
     async enable(ids) {
       for (const id of ids) {
         const prep = await call("prepare_module_change", { action: "enable", module: id });
@@ -68,20 +71,28 @@ export async function startStack({ cas = true, env = {} } = {}) {
     },
     // Opens the widget on `imageId` the way present_visual would deliver it.
     // globals: deliver the result the way ChatGPT does (window.openai first).
-    async open({ imageId, viewport = { width: 1280, height: 900 }, result = null, globals = false, touch = false, hostName = "fake-host", quietPoll = false }) {
+    async open({ imageId, viewport = { width: 1280, height: 900 }, result = null, globals = false, touch = false, hostName = "fake-host", quietPoll = false, intercept = null, init = null }) {
       const widget = await this.widgetHtml();
       browser ??= await chromium.launch(process.env.CHROME_BIN ? { executablePath: process.env.CHROME_BIN, args: ["--no-sandbox"] } : { args: ["--no-sandbox"] });
       const page = await browser.newPage({ viewport, hasTouch: touch, isMobile: touch });
+      if (init) await page.addInitScript(init); // runs first in every frame: a browser that lacks something
       const errors = [];
       page.on("pageerror", (e) => errors.push(String(e)));
       page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
-      const net = { offline: false, polls: 0, bytes: 0, last: 0, sent: [], dropReplyOnce: null };
+      const net = { offline: false, polls: 0, bytes: 0, last: 0, sent: [], dropReplyOnce: null, hold: null,
+        // Holds the next answer to `name`; returns {reached, release}.
+        holdReply(name) { let reached, release; const h = { name, released: new Promise((r) => { release = r; }) };
+          const got = new Promise((r) => { h.reached = r; }); net.hold = h; return { reached: got, release }; } };
       await page.exposeFunction("hostCall", async (params) => {
         if (params?.name === "documents_get_changes") { net.polls++; if (net.offline) throw new Error("offline (test)"); }
         // quietPoll: for a test whose result carries things the server does not have (it edits the
         // host result by hand), the widget's poll hears "no news" instead of the server's state.
         if (quietPoll && params?.name === "documents_get_changes") return { content: [], structuredContent: { kind: "estampes.documents_changes", documents: [] } };
+        // intercept(params, call): a test that scripts what the host answers (a module the server does not run); undefined = the server answers.
+        if (intercept) { const o = await intercept(params, (p) => client.callTool(p)); if (o !== undefined) return { content: o.content ?? [], structuredContent: o.structuredContent, _meta: o._meta, isError: o.isError }; }
         const r = await client.callTool(params);
+        // hold: keep this tool's answer back until the test releases it (a slow reply).
+        if (net.hold && params?.name === net.hold.name) { const h = net.hold; net.hold = null; h.reached(); await h.released; }
         if (params?.name === "edit_visual_canvas") net.sent.push(params.arguments?.commandId ?? null);
         // Lost ACK: the server applied the call, the host never delivers the answer.
         if (net.dropReplyOnce && params?.name === net.dropReplyOnce) { net.dropReplyOnce = null; throw new Error("reply lost (test)"); }

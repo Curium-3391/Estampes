@@ -13,11 +13,15 @@
 // Memory stays the working copy; disk is what lets an image come back after
 // the cache evicts it or the container restarts. Without a storage dir every
 // function here is a no-op and Estampes behaves as before.
+import { correctionIsReadable } from "./visual/frames.js";
+import { canvasBackground, isSolid } from "./visual/background.js";
+import { syncWorldAnchors } from "./visual/world-anchors.js";
+import { isGraphId, newGraphId, graphSpec, graphEntry, rememberGraph, cachedGraph, GRAPH_COLOR } from "./visual/graph-docs.js";
 import { mkdir, readFile, writeFile, rename, appendFile, readdir, stat, rm } from "node:fs/promises";
 import { join, dirname } from "node:path";
 import { config, log } from "./config.js";
 import { registerImage, getImage, hasImage, imageIdOf } from "./image-store.js";
-import { canvasMarks, canvasLayers, setKeyOf } from "./canvas-state.js";
+import { canvasMarks, canvasLayers, publicMarks, publicLayers, setKeyOf } from "./canvas-state.js";
 import { exportMarksSvg } from "./marks-file.js";
 import { serializeObjects, restoreObjects } from "./scene/scene-ops.js";
 
@@ -35,13 +39,35 @@ export function useStorageDir(dir) { root = dir; }
 let records = null, canvases = null;
 export function useRecords(store) { records = store; }
 export function useCanvasStore(store) { canvases = store; }
+
+// ESTAMPES_GRAPH_DOCUMENTS=readonly (UVA Phase 4B-2, the rollback for Graph
+// documents): no new Graph, and no change to a Graph or a copy of one is
+// stored. Reading, rendering and exporting still work.
+let graphsReadOnly = false;
+export function useGraphPolicy({ readOnly = false } = {}) { graphsReadOnly = !!readOnly; }
+export const graphsAreReadOnly = () => graphsReadOnly;
+export class GraphReadOnlyError extends Error {
+  constructor(what = "Graph documents") {
+    super("[GRAPH_READ_ONLY] " + what + " are read-only on this server (ESTAMPES_GRAPH_DOCUMENTS=readonly). Reading, render_canvas and export still work; ask the administrator to set ESTAMPES_GRAPH_DOCUMENTS=on to edit Graphs again.");
+    this.name = "GraphReadOnlyError"; this.code = "GRAPH_READ_ONLY";
+  }
+}
+const graphWriteRefused = (imageId) => graphsReadOnly && isGraphId(String(imageId).split("#")[0]);
+// For a batch that changes several canvases before saving any: refuse up front.
+export function assertGraphWritable(entry) { if (graphWriteRefused(entry?.imageId)) throw new GraphReadOnlyError(); }
 const metaOf = (entry) => ({
   imageId: entry.imageId, sourceAssetId: entry.sourceAssetId, source: entry.source, fileName: entry.fileName,
   original: entry.original, sourceInfo: entry.sourceInfo, ...(entry.page ? { page: entry.page } : {}),
   working: { width: entry.width, height: entry.height }, storedAt: new Date().toISOString(),
 });
-const derivedOf = (entry) => ((entry.derivedViews?.size || entry.calibrations?.size)
-  ? { version: 1, imageId: entry.imageId, views: [...(entry.derivedViews?.values() ?? [])], calibrations: Object.fromEntries(entry.calibrations ?? []) } : null);
+const hasDerived = (entry) => Boolean(entry.derivedViews?.size || entry.calibrations?.size || entry.frames?.size);
+// `frames` (calibrate_frame) is written only when there are some, so records
+// without them stay as before. Frames with a curve correction go under their own
+// key: a build that cannot apply it must report no frame, not uncorrected numbers.
+const framesWith = (entry, curved) => Object.fromEntries([...(entry.frames ?? [])].filter(([, f]) => Boolean(f.correction) === curved));
+const derivedOf = (entry) => (hasDerived(entry)
+  ? { version: 1, imageId: entry.imageId, views: [...(entry.derivedViews?.values() ?? [])], calibrations: Object.fromEntries(entry.calibrations ?? []),
+    ...Object.fromEntries([["frames", framesWith(entry, false)], ["curvedFrames", framesWith(entry, true)]].filter(([, v]) => Object.keys(v).length)) } : null);
 // One load of an image at a time: callers that arrive meanwhile share it.
 const loading = new Map();
 function once(imageId, job) {
@@ -87,7 +113,8 @@ const folder = (imageId) => join(root, "images", imageId.slice(4));
 const hexOk = (imageId) => /^img:[0-9a-f]{16}$/.test(imageId);
 // A link store is keyed by an image's own canvas or by a copy of one.
 export const SET_ID = /^c[0-9a-f]{8,16}$/;
-const setKeyOk = (key) => { const [image, set, extra] = String(key).split("#"); return hexOk(image) && extra === undefined && (set === undefined || SET_ID.test(set)); };
+// A Graph (gph:) is a canvas too: links to it are kept like links to an image.
+const setKeyOk = (key) => { const [image, set, extra] = String(key).split("#"); return (hexOk(image) || isGraphId(image)) && extra === undefined && (set === undefined || SET_ID.test(set)); };
 // Where a canvas lives: an image's own canvas, or a copy in sets/.
 const canvasPath = (entry) => entry.setId ? join(folder(entry.imageId), "sets", entry.setId + ".json") : join(folder(entry.imageId), "canvas.json");
 
@@ -123,6 +150,7 @@ export function serializeCanvas(entry) {
   for (const [rightId, store] of entry.pairLinks ?? []) if (store.size) links[rightId] = [...store.values()];
   return {
     ...(entry.baseAsObject ? { baseAsObject: true } : {}),
+    ...(isSolid(entry) ? { background: canvasBackground(entry) } : {}),
     version: CANVAS_VERSION, imageId: entry.imageId, width: entry.width, height: entry.height,
     ...(entry.setId ? { setId: entry.setId, ...(entry.derivedFrom ? { derivedFrom: entry.derivedFrom } : {}) } : {}),
     marks: canvasMarks(entry), layers: entry.layers ?? [], links,
@@ -131,6 +159,7 @@ export function serializeCanvas(entry) {
     ...(entry.userEdits?.length ? { userEdits: entry.userEdits } : {}),
     ...(entry.rejections?.length ? { rejections: entry.rejections } : {}),
     ...(entry.gestureDecisions?.length ? { gestureDecisions: entry.gestureDecisions } : {}),
+    ...(entry.derived?.length ? { derived: entry.derived } : {}),
     ...((entry.objects?.size || entry.deletedObjectBatches?.length) ? { objects: serializeObjects(entry), sceneRevision: entry.sceneRevision ?? 0, objectSeq: entry.objectSeq ?? 0 } : {}),
     ...(entry.deletedObjectBatches?.length ? { deletedObjectBatches: entry.deletedObjectBatches } : {}),
     savedAt: new Date().toISOString(),
@@ -147,9 +176,14 @@ export function restoreCanvas(entry, data) {
   entry.rejections = Array.isArray(data.rejections) ? data.rejections.filter((r) => r && typeof r.kind === "string" && r.from) : [];
   entry.gestureDecisions = Array.isArray(data.gestureDecisions)
     ? data.gestureDecisions.filter((d) => d && Array.isArray(d.memberIds) && typeof d.verdict === "string") : [];
+  entry.derived = Array.isArray(data.derived) ? data.derived.filter((d) => d && typeof d === "object" && !Array.isArray(d)) : [];
   entry.pairLinks = new Map(Object.entries(data.links ?? {}).filter(([id]) => setKeyOk(id))
     .map(([id, list]) => [id, new Map(list.map((l) => [l.id, l]))]));
   entry.baseAsObject = !!data.baseAsObject;
+  // Only a valid solid background is kept; anything else means the image. The
+  // value is always the entry's own: a set copy is made with Object.create(base),
+  // so deleting it would expose the base's background instead.
+  entry.background = canvasBackground(data);
   entry.deletedObjectBatches = Array.isArray(data.deletedObjectBatches) ? data.deletedObjectBatches.slice(-10) : [];
   restoreObjects(entry, data.objects);
   entry.sceneRevision = Number.isInteger(data.sceneRevision) ? data.sceneRevision : 0;
@@ -205,8 +239,60 @@ export async function intakeImage(bytes, options) {
   return entry;
 }
 
+// ---- Graph documents (UVA Phase 4A-2) -------------------------------------
+// A Graph (gph:<hex>) has no image: no bytes, no asset, no image file. Its
+// canvas record is written only to the UVA canvas store; a server without it
+// refuses Graphs instead of keeping them in memory or in legacy files.
+const GRAPH_NEEDS_STORE = "Graph documents (gph:) are kept only in the UVA canvas store (the default with ESTAMPES_STORAGE_DIR); this server runs without it";
+const graphMeta = (entry) => ({ imageId: entry.imageId, kind: "graph", source: "graph", fileName: entry.fileName ?? null,
+  working: { width: entry.width, height: entry.height }, storedAt: new Date().toISOString() });
+// A new, empty Graph. Resolves once its record is durable; nothing else is written.
+export async function createGraphCanvas(options = {}) {
+  return persistGraphCanvas(draftGraphCanvas(options));
+}
+// A new Graph in memory only, nothing written yet: a caller that may still
+// fail (a bundle import) writes it with persistGraphCanvas once it will keep
+// it, or drops it with forgetGraph, so a failure leaves no stored Graph.
+export function draftGraphCanvas(options = {}) {
+  if (!canvases) throw new Error(GRAPH_NEEDS_STORE);
+  if (graphsReadOnly) throw new GraphReadOnlyError("New Graph documents");
+  const spec = graphSpec(options), imageId = newGraphId(), entry = graphEntry(imageId, spec);
+  restoreCanvas(entry, { imageId, width: spec.width, height: spec.height, background: { kind: "solid", color: spec.color }, marks: [], layers: [] });
+  return rememberGraph(entry);
+}
+// Writes a Graph's record (its canvas as it is now, and its metadata). Resolves once durable.
+export async function persistGraphCanvas(entry) {
+  if (!canvases) throw new Error(GRAPH_NEEDS_STORE);
+  if (graphWriteRefused(entry.imageId)) throw new GraphReadOnlyError("New Graph documents");
+  await canvases.write(entry.imageId, { canvas: serializeCanvas(entry), meta: graphMeta(entry), log: [] });
+  log("info", "[storage] graph created", { imageId: entry.imageId });
+  return rememberGraph(entry);
+}
+async function ensureGraph(imageId) {
+  const cached = cachedGraph(imageId);
+  if (cached) return cached;
+  if (!canvases) throw new Error(GRAPH_NEEDS_STORE);
+  return once(imageId, async () => {
+    const again = cachedGraph(imageId);
+    if (again) return again;
+    const record = await canvases.read(imageId);
+    if (!record?.canvas) throw new Error("Unknown Graph " + imageId);
+    const bg = canvasBackground(record.canvas);
+    const entry = graphEntry(imageId, { width: record.canvas.width, height: record.canvas.height,
+      color: bg.kind === "solid" ? bg.color : GRAPH_COLOR, title: record.extra.meta?.fileName ?? null });
+    restoreCanvas(entry, record.canvas);
+    // A Graph has no image to fall back to: its background stays a colour.
+    if (!isSolid(entry)) entry.background = { kind: "solid", color: GRAPH_COLOR };
+    restoreDerived(entry, record.extra.derived);
+    log("info", "[storage] graph restored", { imageId, marks: entry.marks?.size ?? 0 });
+    return rememberGraph(entry);
+  });
+}
+
 // The image for an id: memory first, then disk (after eviction or restart).
+// A Graph id resolves to its Graph entry.
 export async function ensureImage(imageId) {
+  if (isGraphId(imageId)) return ensureGraph(imageId);
   // An image whose load is under way is waited for even if already cached.
   // A load that failed part-way leaves a cached entry without its saved canvas:
   // it counts as unsaved, so the next call runs the load again.
@@ -282,6 +368,8 @@ async function rollbackCanvas(entry, key, state, seq) {
 
 // After a change: rewrite canvas.json and marks.svg, append one history line.
 export function saveCanvas(entry, { tool, author = "assistant", changed = [], removed = [], note, commandId, argsHash, group } = {}) {
+  // World-anchored marks follow their axes (UVA Phase 4B-3): bring them up to date before writing.
+  syncWorldAnchors(entry);
   if (commandId && !canvases) rememberCommand(entry, { at: new Date().toISOString(), tool, author, changed, commandId, argsHash, ...(group?.length ? { group } : {}) });
   if (canvases) {
     // Acknowledged only once durable in the store: a failure rejects.
@@ -298,7 +386,9 @@ export function saveCanvas(entry, { tool, author = "assistant", changed = [], re
     // Marks are shared objects that later edits change in place, so the
     // durable copy kept for a rollback is taken now.
     const snapshot = structuredClone(canvas);
-    const write = canvases.write(key, { canvas, line }).then(() => {
+    // A refused Graph write takes the failure path below: the canvas in
+    // memory goes back to its last durable state and the caller gets the error.
+    const write = (graphWriteRefused(key) ? Promise.reject(new GraphReadOnlyError()) : canvases.write(key, { canvas, line })).then(() => {
       if (seq > state.durableSeq) { state.durable = snapshot; state.durableSeq = seq; }
       for (const id of listed) state.outstanding.delete(id);
     });
@@ -318,7 +408,7 @@ export function saveCanvas(entry, { tool, author = "assistant", changed = [], re
   if (!root) return Promise.resolve();
   const path = canvasPath(entry), dir = dirname(path), base = entry.setId ? entry.setId + "." : "";
   const canvas = serializeCanvas(entry);
-  const svg = exportMarksSvg(entry, canvas.marks, canvasLayers(entry));
+  const svg = exportMarksSvg(entry, publicMarks(entry), publicLayers(entry));
   const line = JSON.stringify({ at: canvas.savedAt, tool, author, changed, ...(removed.length ? { removed } : {}),
     ...(note ? { note } : {}), marks: canvas.marks.length }) + "\n";
   return queued(setKeyOf(entry), async () => {
@@ -331,6 +421,11 @@ export function saveCanvas(entry, { tool, author = "assistant", changed = [], re
 
 // A copy of a canvas (workspace Copy), or null when there is none on disk.
 export async function readSet(imageId, setId) {
+  // A copy of a Graph lives only in the UVA store, like the Graph itself.
+  if (isGraphId(imageId)) {
+    const record = canvases && SET_ID.test(setId) ? await canvases.read(imageId + "#" + setId) : null;
+    return record?.canvas?.setId === setId ? record.canvas : null;
+  }
   if (canvases && hexOk(imageId) && SET_ID.test(setId)) {
     const key = imageId + "#" + setId, record = await canvases.read(key);
     if (record) {
@@ -363,7 +458,7 @@ export async function readSource(imageId) {
   try { return await readFile(join(folder(imageId), "source")); } catch { return null; }
 }
 export async function readMeta(imageId) {
-  if (canvases && hexOk(imageId)) {
+  if (canvases && (hexOk(imageId) || isGraphId(imageId))) {
     const meta = (await canvases.read(imageId))?.extra.meta;
     if (meta) return meta;
     await ensureImage(imageId).catch(() => null);
@@ -421,6 +516,10 @@ function restoreDerived(entry, data) {
   if (data?.calibrations && typeof data.calibrations === "object") {
     entry.calibrations = new Map(Object.entries(data.calibrations).filter(([, c]) => c && Number.isFinite(c.unitsPerPixel)));
   }
+  const usable = (f) => Array.isArray(f?.imageToData) && f.imageToData.length === 9 && Array.isArray(f.dataToImage) && Array.isArray(f.hulls?.image);
+  const bent = (f) => correctionIsReadable(f?.correction);
+  const frames = [...Object.entries(data?.frames ?? {}).filter(([, f]) => usable(f) && !f.correction), ...Object.entries(data?.curvedFrames ?? {}).filter(([, f]) => usable(f) && bent(f))];
+  if (frames.length) entry.frames = new Map(frames);
   if (!Array.isArray(data?.views)) return;
   entry.derivedViews = new Map(data.views.filter((v) => /^dv:[0-9a-f]{16}$/.test(v?.derivedViewId) && v.imageId === entry.imageId)
     .map((v) => [v.derivedViewId, v]));
@@ -429,14 +528,13 @@ function restoreDerived(entry, data) {
 // Processed-view recipes, rewritten whole (they are small and bounded).
 export function saveDerived(entry) {
   if (canvases) {
-    if (!(entry.derivedViews?.size || entry.calibrations?.size)) return Promise.resolve();
+    if (!hasDerived(entry)) return Promise.resolve();
     return canvases.write(entry.imageId, { derived: derivedOf(entry) }).then(() => undefined)
       .catch((error) => log("error", "[storage] derived save failed", { imageId: entry.imageId, error: String(error?.message || error) }));
   }
-  if (!root || !(entry.derivedViews?.size || entry.calibrations?.size)) return Promise.resolve();
+  if (!root || !hasDerived(entry)) return Promise.resolve();
   const dir = folder(entry.imageId);
-  const body = JSON.stringify({ version: 1, imageId: entry.imageId, views: [...(entry.derivedViews?.values() ?? [])],
-    calibrations: Object.fromEntries(entry.calibrations ?? []) });
+  const body = JSON.stringify(derivedOf(entry));
   return queued(entry.imageId, async () => {
     await mkdir(dir, { recursive: true });
     await atomicWrite(join(dir, "derived.json"), body);
@@ -475,7 +573,7 @@ export async function readCommandLog(entry) {
 
 // `files`: the older history.jsonl itself (migration); `base`: a workspace copy's prefix.
 export async function readHistory(imageId, limit = 50, { files = false, base = "" } = {}) {
-  if (canvases && !files && hexOk(imageId)) return ((await canvases.read(imageId))?.extra.log ?? []).slice(-limit);
+  if (canvases && !files && (hexOk(imageId) || isGraphId(imageId))) return ((await canvases.read(imageId))?.extra.log ?? []).slice(-limit);
   if (!root || !hexOk(imageId)) return [];
   try {
     const lines = (await readFile(join(folder(imageId), base + "history.jsonl"), "utf8")).trim().split("\n").filter(Boolean);

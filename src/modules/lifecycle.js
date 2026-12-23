@@ -7,6 +7,7 @@
 import { randomBytes } from "node:crypto";
 import { permissionDiff, riskOf, describePermission } from "./permissions.js";
 import { sameSecret } from "../security.js";
+import { localized } from "./manifest.js";
 
 export const ACTIONS = ["enable", "disable"];
 const PLAN_TTL_MS = 15 * 60 * 1000, MAX_PLANS = 100;
@@ -67,11 +68,22 @@ export function createLifecycle({ registry, audit, admin = null, actions = {} })
       const risk = details.risk ?? riskOf(added);
       const requiresAdmin = details.requiresAdmin ?? risk === "high";
       const now = Date.now();
+      // The same change asked for again while a plan for it is still pending
+      // (the Store widget reloaded and lost its copy, or the model asked
+      // twice) gets that plan back, so an approval the administrator already
+      // gave to it still applies. Only a byte-for-byte identical, unexpired,
+      // uncommitted plan is reused: a different version, permission set or
+      // package digest always makes a new plan that needs its own approval.
+      const sameChange = JSON.stringify([action, moduleId, mod?.record?.version ?? null, details.toVersion ?? null, details.requested ?? [], risk, requiresAdmin, details.options ?? options]);
+      for (const existing of plans.values()) {
+        if (existing.status === "pending" && now <= existing.expiresAtMs && existing.fingerprint === sameChange) return existing;
+      }
       const plan = {
+        fingerprint: sameChange,
         planId: "plan_" + randomBytes(9).toString("base64url"), action, module: moduleId,
-        name: details.name ?? mod?.manifest.name, fromVersion: mod?.record?.version ?? null, toVersion: details.toVersion ?? null,
+        name: details.name ?? (mod ? localized(mod.manifest, "name") : undefined), fromVersion: mod?.record?.version ?? null, toVersion: details.toVersion ?? null,
         permissions: { requested: details.requested ?? [], added: added.map(describePermission), removed: details.diff?.removed ?? [] },
-        risk, requiresAdmin, notes: details.notes ?? [], dataFlow: details.dataFlow ?? null,
+        risk, requiresAdmin, notes: details.notes ?? [], dataFlow: details.dataFlow ?? null, ...(details.abi && details.abi.kind !== "none" ? { abi: details.abi } : {}), ...(details.signer ? { signer: details.signer } : {}),
         status: "pending", createdAt: new Date(now).toISOString(), expiresAt: new Date(now + PLAN_TTL_MS).toISOString(),
         expiresAtMs: now + PLAN_TTL_MS, consent: randomBytes(18).toString("base64url"), requestedBy: by,
         options: details.options ?? options,
@@ -100,7 +112,7 @@ export function createLifecycle({ registry, audit, admin = null, actions = {} })
           const ok = await admin.verify(proof, planId);
           if (!ok) {
             audit.record({ kind: "plan.refused", module: plan.module, planId, reason: "admin" });
-            throw new LifecycleError("administrator approval is missing or wrong", "admin");
+            throw new LifecycleError("administrator approval for " + planId + " is missing, expired or wrong; approve this plan id on the server (node scripts/estampes-module.js approve " + planId + ") and confirm again", "admin");
           }
           approvedBy = ok.via ?? "admin";
         }
@@ -120,7 +132,7 @@ export function createLifecycle({ registry, audit, admin = null, actions = {} })
     },
     // What the Store or model may see of a plan: never the consent nonce.
     publicPlan(plan) {
-      const { consent, expiresAtMs, options, ...rest } = plan;
+      const { consent, expiresAtMs, options, fingerprint, ...rest } = plan;
       return rest;
     },
   };

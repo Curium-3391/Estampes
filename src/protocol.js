@@ -12,11 +12,13 @@ import { canvasMarks, canvasLayers, shownLinks, markEtag } from "./canvas-state.
 import { verificationOf } from "./assessment.js";
 import { gestureGroups } from "./gesture-groups.js";
 import { canvasObjects, sceneRevision } from "./scene/scene-ops.js";
+import { cleanNameFields } from "./i18n/names.js";
 
 export const VISUAL_PROTOCOL = "estampes.visual/2";
 export const READABLE_PROTOCOLS = ["estampes.visual/1", VISUAL_PROTOCOL];
 export const COORDINATES = "normalized-top-left";
 
+import { anchorInfo } from "./visual/world-anchors.js";
 const geometryOf = (m) => m.type === "point" ? { x: m.x, y: m.y }
   : m.type === "polyline" ? { points: m.points, ...(m.smooth ? { smooth: true } : {}), ...(m.closed ? { closed: true } : {}), bbox: [m.x, m.y, m.x2, m.y2] }
   : { x: m.x, y: m.y, x2: m.x2, y2: m.y2 };
@@ -47,6 +49,8 @@ export function protocolMark(m, image) {
     // re-sent without proof; scene-anchor = a known demo landmark).
     provenance: defined({ author: m.author, grounding: m.grounding, editedByUser: m.edited ? true : undefined }),
     stroke: strokeOf(m),
+    // A mark that follows the axes (UVA Phase 4B-3): its place in axis units and whether it resolves now.
+    anchor: anchorInfo(m),
     // Pass back as ifMatch when editing this mark, to refuse stale edits.
     etag: markEtag(m),
   });
@@ -63,8 +67,8 @@ export function canvasDocument(left, right = null, { history } = {}) {
   const layers = [], marks = [];
   for (const [role, entry] of sides) {
     canvasLayers(entry).forEach((l, order) => layers.push(defined({
-      id: l.id, image: entry.imageId, author: l.author, name: l.name, order, count: l.count,
-      locked: l.locked ? true : undefined, visible: l.visible, opacity: l.opacity,
+      id: l.id, image: entry.imageId, author: l.author, name: l.name, nameKey: l.nameKey, nameParams: l.nameParams, order, count: l.count,
+      locked: l.locked ? true : undefined, visible: l.visible, opacity: l.opacity, scratch: l.scratch ? true : undefined,
     })));
     marks.push(...canvasMarks(entry).map((m) => protocolMark(m, entry.imageId)));
   }
@@ -106,6 +110,6 @@ export function marksFromDocument(doc, { width, height } = {}) {
       ...(m.style ?? {}), note: m.finding?.note, status: m.finding?.status, author: m.provenance?.author,
     });
   });
-  const layers = (doc.layers ?? []).filter((l) => l?.image === image.id).map((l) => ({ id: l.id, author: l.author, name: l.name, opacity: l.opacity, visible: l.visible, locked: l.locked }));
+  const layers = (doc.layers ?? []).filter((l) => l?.image === image.id).map((l) => ({ id: l.id, author: l.author, name: l.name, ...cleanNameFields(l), opacity: l.opacity, visible: l.visible, locked: l.locked }));
   return { imageId: image.id, width: Number(image.width), height: Number(image.height), marks, layers };
 }

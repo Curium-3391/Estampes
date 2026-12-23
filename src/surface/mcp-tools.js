@@ -3,6 +3,7 @@
 // clicks; the model gets two small tools to read the surface and to open or
 // close panels on the user's screen. Calculations always go through the
 // module router, so a disabled or ungranted module cannot be used from a panel.
+import { moduleViewsOf } from "./module-views.js";
 import { z } from "zod";
 import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import { widgetObjects, sceneRevision } from "../scene/scene-ops.js";
@@ -10,7 +11,8 @@ import { cellSummary } from "../cas/notebooks.js";
 import { SurfaceError } from "./store.js";
 import { refreshLinks, autoRefresh } from "./refresh.js";
 
-const ImageIdSchema = z.string().regex(/^img:[0-9a-f]{16}$/);
+// The canvas: an image (img:) or a Graph document (gph:, UVA Phase 4A-4).
+const ImageIdSchema = z.string().regex(/^(img|gph):[0-9a-f]{16}$/);
 const WorkspaceIdSchema = z.string().regex(/^ws:[0-9a-f]{16}$/);
 const Where = { imageId: ImageIdSchema.optional(), workspaceId: WorkspaceIdSchema.optional() };
 const CAS = "org.estampes.cas";
@@ -40,6 +42,19 @@ export function registerSurfaceTools(server, deps) {
   const text = (view) => "Surface " + view.surfaceId + " revision " + view.revision + ": " +
     view.panels.filter((p) => p.open).map((p) => p.panelId + " (" + p.kind + ")").join(", ");
 
+  // For the assistant: which module views are open and which stored instances they show (no payloads, no values).
+  const viewsBrief = async (view) => {
+    const full = await moduleViewsOf({ view, registry: host.registry, models: host.models });
+    const rows = Object.entries(full).map(([panelId, v]) => ({ panelId, module: v.module, view: v.view, ...(v.unavailable ? { unavailable: v.unavailable } : { bound: v.bound }) }));
+    return rows.length ? { views: rows } : {};
+  };
+
+  // Which stored data each open module view shows, so the assistant can check what the user is looking at.
+  const loaded = (views = []) => {
+    const rows = views.flatMap((v) => Object.entries(v.bound ?? {}).map(([model, id]) => v.panelId + " (" + v.module + ") " + (id ? "shows " + model + " " + id : "has no " + model + " stored yet, so it shows none")));
+    return rows.length ? " Loaded data: " + rows.join("; ") + ". Read an instance with read_module_data({module, model, id}) before saying what it contains." : "";
+  };
+
   registerAppTool(server, "surface_get_state", {
     title: "Read the surface",
     description: "Panels, layouts and open calculator notebooks of the Visual Surface, for the Estampes widget.",
@@ -50,7 +65,7 @@ export function registerSurfaceTools(server, deps) {
     try {
       if (args.imageId) await ensureImage(args.imageId);
       const view = await service.state(keyOf(args));
-      return { content: [{ type: "text", text: text(view) }], structuredContent: { kind: "estampes.surface", ...view, notebooks: await notebooksOf(view, { full: true, cells: 50 }) } };
+      return { content: [{ type: "text", text: text(view) }], structuredContent: { kind: "estampes.surface", ...view, notebooks: await notebooksOf(view, { full: true, cells: 50 }), moduleViews: await moduleViewsOf({ view, registry: host.registry, models: host.models }) } };
     } catch (error) { return fail(error); }
   });
 
@@ -67,7 +82,7 @@ export function registerSurfaceTools(server, deps) {
     try {
       if (imageId) await ensureImage(imageId);
       const view = await service.apply(keyOf({ imageId, workspaceId }), { ops, expectedRevision, idempotencyKey });
-      return { content: [{ type: "text", text: text(view) }], structuredContent: { kind: "estampes.surface", ...view, notebooks: await notebooksOf(view, { full: true, cells: 50 }) } };
+      return { content: [{ type: "text", text: text(view) }], structuredContent: { kind: "estampes.surface", ...view, notebooks: await notebooksOf(view, { full: true, cells: 50 }), moduleViews: await moduleViewsOf({ view, registry: host.registry, models: host.models }) } };
     } catch (error) { return fail(error); }
   });
 
@@ -127,6 +142,14 @@ export function registerSurfaceTools(server, deps) {
     } catch (error) { return fail(error); }
   });
 
+  const modelIndex = async () => {
+    const store = host.models;
+    if (!store) return {};
+    const rows = await store.index({ limit: 100 }).catch(() => []);
+    if (!rows.length) return {};
+    return { models: rows.map((r) => ({ ...r, moduleState: host.registry.get(r.module)?.record.state ?? "removed" })) };
+  };
+
   server.registerTool("get_surface_state", {
     title: "Read the Visual Surface state",
     description: "What the user has open on the Estampes Visual Surface: panels (canvas/Graph, scientific calculator), which are open, and every calculator cell with its exact result, status (exact, approximate, complex, conditional, partial, undefined), freshness (fresh/stale/error) and the Graph objects drawn from it. Read this instead of asking the user what they typed into the calculator. Results here were computed by SymPy; do not restate them differently.",
@@ -138,7 +161,9 @@ export function registerSurfaceTools(server, deps) {
       const view = await service.state(keyOf(args));
       const notebooks = await notebooksOf(view, { cells: args.cells });
       const compact = { surfaceId: view.surfaceId, revision: view.revision, panels: view.panels.map((p) => ({ panelId: p.panelId, kind: p.kind, module: p.module, open: p.open, moduleState: p.moduleState, ...(p.notebook ? { notebook: p.notebook } : {}) })),
-        available: view.available, notebooks };
+        available: view.available, notebooks, ...(await viewsBrief(view)),
+        // #85: instances of module-owned data (no values; read one with the module's models.get through execute_module).
+        ...(await modelIndex()) };
       return { content: [{ type: "text", text: JSON.stringify(compact) }], structuredContent: { kind: "estampes.surface_state", ...compact } };
     } catch (error) { return fail(error); }
   });
@@ -151,7 +176,7 @@ export function registerSurfaceTools(server, deps) {
   registerAppTool(server, "manage_surface_panels", {
     title: "Open or close a panel on the user's surface",
     description: "Open or close a panel (for example the scientific calculator) on the user's Visual Surface and show it. Use it when the user asks to open the calculator, or to show the calculator beside a canvas: pass the imageId of the canvas they are looking at (omit it to start a blank canvas). " +
-      "After running org.estampes.cas through execute_module, pass that result's notebookId as `notebook` so the user sees the same cells. Opening never enables a module: if it is disabled the user enables it in the Store first. Panels: get_surface_state lists what is available.",
+      "After running org.estampes.cas through execute_module, pass that result's notebookId as `notebook` so the user sees the same cells. Opening never enables a module: if it is disabled the user enables it in the Store first. Panels: get_surface_state lists what is available; module or panel may be left out when only one panel fits, and a call that cannot tell lists the choices. For a module's view the result names the stored instance it shows.",
     inputSchema: z.object({
       ...Where, action: z.enum(["open", "close"]),
       module: z.string().max(100).optional().describe("open: module id, e.g. org.estampes.cas"),
@@ -163,7 +188,7 @@ export function registerSurfaceTools(server, deps) {
     _meta: { ui: { resourceUri: deps.visualUri } },
   }, async ({ imageId, workspaceId, action, module, panel, panelId, notebook }) => {
     try {
-      if (action === "open" && (!module || !panel)) throw new SurfaceError("open needs module and panel");
+      if (action === "open") ({ module, panel } = service.resolvePanel(module, panel));
       if (action === "close" && !panelId) throw new SurfaceError("close needs panelId");
       let entry = null, made = false;
       if (imageId) entry = await ensureImage(imageId);
@@ -180,8 +205,9 @@ export function registerSurfaceTools(server, deps) {
         if (mine) view = await service.apply(keyOf({ imageId: entry.imageId }), { ops: ["desktop", "tablet", "mobile"].flatMap((profile) => [
           { op: "layout", profile, layout: { op: "focus", panelId: mine.panelId } }, { op: "layout", profile, layout: { op: "maximize", panelId: mine.panelId } }]) });
       }
-      const base = { content: [{ type: "text", text: (action === "open" ? "Opened " : "Closed ") + "panel" + (made ? " on a new blank canvas " + entry.imageId : "") + ". " + text(view) + "." + (entry ? " The user sees it on canvas " + entry.imageId + "." : " Use present_visual with the workspaceId to show the workspace.") }],
-        structuredContent: { kind: "estampes.surface_state", surfaceId: view.surfaceId, revision: view.revision, panels: view.panels.map((p) => ({ panelId: p.panelId, kind: p.kind, open: p.open, notebook: p.notebook })), ...(entry ? { imageId: entry.imageId } : {}) } };
+      const shown = await viewsBrief(view);
+      const base = { content: [{ type: "text", text: (action === "open" ? "Opened " : "Closed ") + "panel" + (made ? " on a new blank canvas " + entry.imageId : "") + ". " + text(view) + "." + (entry ? " The user sees it on canvas " + entry.imageId + "." : " Use present_visual with the workspaceId to show the workspace.") + loaded(shown.views) }],
+        structuredContent: { kind: "estampes.surface_state", surfaceId: view.surfaceId, revision: view.revision, panels: view.panels.map((p) => ({ panelId: p.panelId, kind: p.kind, open: p.open, notebook: p.notebook })), ...shown, ...(entry ? { imageId: entry.imageId } : {}) } };
       if (!entry || !deps.canvasPayload) return base;
       const payload = await deps.canvasPayload(entry);
       return { content: base.content, structuredContent: { ...payload.structuredContent, surface: base.structuredContent }, _meta: payload._meta };

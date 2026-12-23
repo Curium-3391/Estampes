@@ -1,3 +1,4 @@
+import { applyMeasureOp } from "../src/image/ops-measure.js";
 import test, { beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -231,4 +232,43 @@ test("MCP: assess, rectify, calibrate in the rectified view, measure, register a
     const noReg = await client.callTool({ name: "compare_images", arguments: { registrationId: "reg:0123456789abcdef" } });
     assert.equal(noReg.isError, true);
   } finally { await client.close().catch(() => {}); handle.kill(); }
+});
+
+test("optical density is logarithmic; the distance transform counts pixels to the background", async () => {
+  const od = await applyMeasureOp({ data: Buffer.from([255, 127, 15, 0]), width: 4, height: 1, channels: 1 }, { op: "optical_density" });
+  assert.deepEqual([...od.data], [0, 32, 128, 255]);
+  // a 7 x 7 light square on dark: the centre is 4 pixels from the background, its rim 1
+  const data = Buffer.from(Array.from({ length: 81 }, (_, i) => { const x = i % 9, y = (i - x) / 9; return x >= 1 && x <= 7 && y >= 1 && y <= 7 ? 255 : 0; }));
+  const d = await applyMeasureOp({ data, width: 9, height: 9, channels: 1 }, { op: "distance_transform" });
+  assert.deepEqual([d.data[4 * 9 + 4], d.data[1 * 9 + 4], d.data[0]], [4, 1, 0]);
+  const dark = await applyMeasureOp({ data, width: 9, height: 9, channels: 1 }, { op: "distance_transform", foreground: "dark" });
+  assert.equal(dark.data[4 * 9 + 4], 0);
+});
+
+test("fill_holes and mask_combine work on black and white images; the second mask starts from the same crop", async () => {
+  // Two overlapping light squares on dark, the first with a hole in it.
+  const W = 12, H = 8, square = (x0, x1) => Buffer.from(Array.from({ length: W * H }, (_, i) => { const x = i % W, y = (i - x) / W; return x >= x0 && x < x1 && y >= 1 && y < 7 ? 255 : 0; }));
+  const a = square(1, 8); a[3 * W + 3] = 0;
+  const b = square(5, 11);
+  const image = (data) => ({ data, width: W, height: H, channels: 1 });
+  const light = (img) => img.data.filter((v) => v === 255).length;
+  assert.equal(light(await applyMeasureOp(image(a), { op: "fill_holes" })), 42);
+  const combine = async (operation) => light(await applyMeasureOp(image(a), { op: "mask_combine", operation, with: [] }, { branch: async () => image(b) }));
+  assert.deepEqual([await combine("and"), await combine("or"), await combine("xor"), await combine("subtract")], [18, 59, 41, 23]);
+  // With dark as the object the same operators work on the dark pixels and keep that polarity.
+  const invert = (data) => Buffer.from(data.map((v) => 255 - v));
+  const dark = await applyMeasureOp(image(invert(a)), { op: "mask_combine", operation: "subtract", foreground: "dark", with: [] }, { branch: async () => image(invert(b)) });
+  assert.equal(dark.data.filter((v) => v === 0).length, 23);
+
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="80"><rect width="120" height="80" fill="#000"/><rect x="10" y="10" width="60" height="60" fill="#fff"/><rect x="50" y="10" width="60" height="60" fill="#808080"/></svg>';
+  const entry = await registerImage(await sharp(Buffer.from(svg)).png().toBuffer(), { source: "url" });
+  const cut = (value) => ({ op: "threshold", method: "fixed", value });
+  const spec = { ops: [{ op: "grayscale" }, cut(100), { op: "mask_combine", operation: "subtract", with: [{ op: "grayscale" }, cut(200)] }], sampling: { mode: "working" }, output: { format: "png" } };
+  const out = await renderView(entry, spec);
+  const { data } = await sharp(out.data).extractChannel(0).raw().toBuffer({ resolveWithObject: true });
+  // What is over 100 but not over 200 is the grey square (drawn over part of the white one).
+  assert.ok(Math.abs(data.filter((v) => v === 255).length - 60 * 60) <= 120);
+  assert.equal((await renderView(entry, spec)).record.derivedViewId, out.record.derivedViewId);
+  const other = { ...spec, ops: [...spec.ops.slice(0, 2), { ...spec.ops[2], with: [{ op: "grayscale" }, cut(50)] }] };
+  assert.notEqual((await renderView(entry, other)).record.derivedViewId, out.record.derivedViewId);
 });

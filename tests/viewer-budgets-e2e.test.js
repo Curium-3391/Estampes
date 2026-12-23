@@ -10,7 +10,7 @@ const POLL_MS = 2000;
 
 async function openDoc(s) {
   await s.enable(["org.estampes.graph"]);
-  const r = await s.call("execute_module", { module: "org.estampes.graph", capability: "plot_function", params: { expression: "x^2" }, newCanvas: {} });
+  const r = await s.call("execute_module", { module: "org.estampes.graph", capability: "plot_function", params: { expression: "x^2" }, newCanvas: { kind: "image" } });
   const id = (JSON.stringify(r.structuredContent).match(/img:[0-9a-f]{16}/) ?? [])[0];
   const ui = await s.open({ imageId: id });
   await ui.frame.locator("#surface").first().waitFor({ timeout: 20000 });
@@ -82,7 +82,7 @@ for (const n of [1, 2, 5]) {
 
       // A change reaches every viewer; the time is reported, not asserted.
       const t1 = Date.now();
-      await s.call("present_visual", { imageId: id, annotations: [{ id: "b1", type: "rect", x: 0.2, y: 0.2, x2: 0.3, y2: 0.4, label: "b1" }], findings: [{ id: "b1", note: "n b1" }] });
+      await s.quietPresent({ imageId: id, annotations: [{ id: "b1", type: "rect", x: 0.2, y: 0.2, x2: 0.3, y2: 0.4, label: "b1" }], findings: [{ id: "b1", note: "n b1" }] });
       for (let i = 0; i < 40; i++) {
         await inner.evaluate(() => window.estampesSurface.pollNow());
         if (await inner.evaluate(() => window.estampesSurface.viewers().every((v) => v.scope.querySelectorAll(".finding-row").length === 1))) break;

@@ -31,7 +31,9 @@ before(async () => {
 });
 after(() => { proc?.kill("SIGKILL"); });
 
-const enable = async () => { const plan = await h.lifecycle.prepare("enable", CAS); return h.lifecycle.commit(plan.planId, { consent: plan.consent }); };
+const enableModule = async (id) => { const plan = await h.lifecycle.prepare("enable", id); return h.lifecycle.commit(plan.planId, { consent: plan.consent }); };
+// Drawing is the Graph module's job (CAS calls it through its declared `uses`), so Graph is enabled too.
+const enable = async () => { const r = await enableModule(CAS); await enableModule("org.estampes.graph"); return r; };
 const call = (capability, params, extra = {}) => h.router.execute({ module: CAS, capability, params, ...extra });
 
 test("cas: disabled until the user enables it", { skip }, async () => {
@@ -72,7 +74,8 @@ test("cas: plot_result draws a semantic function plot and links it to the cell",
   const nb = await call("get_notebook", { notebook: notebookId });
   const link = nb.data.cells.find((c) => c.cellId === cellId).links[0];
   assert.equal(link.object, plot.id);
-  assert.equal(link.status, "fresh");
+  assert.equal(link.status, "fresh", "the status is read from the cell, not stored");
+  assert.ok(link.cellRevision >= 1, "the link remembers which revision of the cell it was drawn from");
   assert.equal(link.canvas, plotted.entry.imageId);
 });
 
@@ -94,7 +97,9 @@ test("cas: editing upstream makes results and links stale, and a stale result is
   const again = await call("plot_result", { notebook: nbId, cell: stale.cellId, object: plotId }, { canvas: plotted.entry.imageId });
   assert.equal(canvasObjects(again.entry).find((o) => o.id === plotId).props.expression, "2*cos(2*x)");
   assert.equal(canvasObjects(again.entry).filter((o) => o.type === "function-plot").length, 1);
-  assert.equal((await call("get_notebook", { notebook: nbId })).data.cells[0].links[0].status, "fresh");
+  const after = (await call("get_notebook", { notebook: nbId })).data.cells[0];
+  assert.equal(after.links[0].status, "fresh");
+  assert.equal(after.links[0].cellRevision, after.revision, "redrawn at the cell's current revision");
 });
 
 test("cas: conditional, partial and complex results are never plotted as ordinary functions", { skip }, async () => {

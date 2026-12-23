@@ -6,16 +6,17 @@ import assert from "node:assert/strict";
 import { startStack, noPython, noBrowser } from "./helpers/widget-host.js";
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const plot = async (s, expression) => {
-  const r = await s.call("execute_module", { module: "org.estampes.graph", capability: "plot_function", params: { expression }, newCanvas: {} });
-  return (JSON.stringify(r.structuredContent).match(/img:[0-9a-f]{16}/) ?? [])[0];
+const plot = async (s, expression, kind = "image") => {
+  const r = await s.call("execute_module", { module: "org.estampes.graph", capability: "plot_function", params: { expression }, newCanvas: { kind } });
+  return (JSON.stringify(r.structuredContent).match(/(img|gph):[0-9a-f]{16}/) ?? [])[0];
 };
 
-test("polling shows another author's change; unsent marks and the camera stay", { skip: noPython || noBrowser, timeout: 60000 }, async () => {
+for (const kind of ["image", "graph"]) test("polling shows another author's change; unsent marks and the camera stay: " + kind, { skip: noPython || noBrowser, timeout: 60000 }, async () => {
   const s = await startStack();
   try {
     await s.enable(["org.estampes.graph"]);
-    const id = await plot(s, "x^2");
+    const id = await plot(s, "x^2", kind);
+    assert.match(id, kind === "graph" ? /^gph:/ : /^img:/);
     const ui = await s.open({ imageId: id });
     await ui.frame.locator("#surface").first().waitFor({ timeout: 20000 });
     const inner = ui.page.frames().find((f) => f !== ui.page.mainFrame());
@@ -35,7 +36,7 @@ test("polling shows another author's change; unsent marks and the camera stay", 
     const view = await inner.evaluate(() => document.querySelector("#surface").getAttribute("viewBox"));
 
     // Another author (the model, through the server) adds a mark with a note.
-    const r = await s.call("present_visual", { imageId: id, annotations: [{ id: "ai-1", type: "rect", x: 0.2, y: 0.2, x2: 0.4, y2: 0.4, label: "A" }], findings: [{ id: "ai-1", note: "check this", status: "inspected" }] });
+    const r = await s.quietPresent({ imageId: id, annotations: [{ id: "ai-1", type: "rect", x: 0.2, y: 0.2, x2: 0.4, y2: 0.4, label: "A" }], findings: [{ id: "ai-1", note: "check this", status: "inspected" }] });
     assert.notEqual(r.isError, true, JSON.stringify(r.content));
     await inner.evaluate(() => window.estampesSurface.pollNow());
     const second = await rev();
@@ -48,7 +49,7 @@ test("polling shows another author's change; unsent marks and the camera stay", 
     assert.deepEqual(await rev(), second);
 
     // The scheduler runs on its own (about every 2 s).
-    await s.call("present_visual", { imageId: id, annotations: [{ id: "ai-2", type: "rect", x: 0.5, y: 0.5, x2: 0.6, y2: 0.6, label: "B" }], findings: [{ id: "ai-2", note: "and this" }] });
+    await s.quietPresent({ imageId: id, annotations: [{ id: "ai-2", type: "rect", x: 0.5, y: 0.5, x2: 0.6, y2: 0.6, label: "B" }], findings: [{ id: "ai-2", note: "and this" }] });
     await wait(5000);
     assert.equal(await rows(), 2, "the poll timer picked up the second change");
   } finally { await s.close(); }

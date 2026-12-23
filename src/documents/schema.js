@@ -7,6 +7,7 @@ import { DocumentIdSchema, SceneIdSchema, AnnotationIdSchema, ObjectIdSchema, La
 import { RefSchema, ObjectRefSchema } from "./references.js";
 import { AnnotationProvenanceSchema, PrincipalSchema } from "./provenance.js";
 import { AffineMatrixSchema, EmbeddedDocumentObjectSchema, EmbedBindingSchema } from "./embed-schema.js";
+import { DerivedBindingSchema } from "./derived-binding.js";
 import { bounded, jsonSchema, RevisionSchema, TimestampSchema, ContentHashSchema, FiniteSchema as n, issue, parse, canonicalJson, DocumentValidationError } from "./validation.js";
 
 export const ColorSchema = z.union([z.enum(Object.keys(COLOR_NAMES)), z.string().regex(/^#[0-9a-fA-F]{6}$/)]);
@@ -84,19 +85,25 @@ export const CoordinateFrameSchema = z.discriminatedUnion("kind", [
   z.object({ id: FrameIdSchema, kind: z.literal("axes"), ownerObjectId: ObjectIdSchema }).strict(),
   z.object({ id: FrameIdSchema, kind: z.literal("affine"), parentFrameId: z.string().min(1).max(80), localToParent: AffineMatrixSchema }).strict(),
 ]);
+// A default name the server made up, kept as a catalog key and its parameters
+// next to the literal `name` (RFC docs/rfc/i18n T5, D6). The literal stays the
+// name of record; these only let a viewer say it in their own language. The
+// schema bounds the shape; which keys exist is the i18n catalog's business.
+const NameKeySchema = z.string().regex(/^name\.[A-Za-z0-9.]{1,60}$/);
+const NameParamKeySchema = z.string().regex(/^[A-Za-z][A-Za-z0-9]{0,23}$/);
+const NameScalarSchema = z.union([z.string().max(120), n]);
+const NameParamsSchema = z.record(NameParamKeySchema, z.union([NameScalarSchema,
+  z.object({ name: z.string().max(120), nameKey: NameKeySchema.optional(), nameParams: z.record(NameParamKeySchema, NameScalarSchema).optional() }).strict()]));
 export const LayerSchema = z.object({ id: LayerIdSchema, author: z.enum(["user","assistant","module","unknown"]), name: z.string().min(1).max(40).refine(s => s === s.trim(), "Layer name must be trimmed"),
-  module: z.string().min(1).max(160).optional(), opacity: n.min(0).max(1), visible: z.boolean(), locked: z.boolean(),
+  nameKey: NameKeySchema.optional(), nameParams: NameParamsSchema.optional(),
+  module: z.string().min(1).max(160).optional(), opacity: n.min(0).max(1), visible: z.boolean(), locked: z.boolean(), scratch: z.boolean().optional(),
   content: z.array(z.discriminatedUnion("kind", [z.object({ kind: z.literal("object"), id: ObjectIdSchema }).strict(), z.object({ kind: z.literal("annotation"), id: AnnotationIdSchema }).strict()])),
 }).strict();
 export const RelationBindingSchema = z.object({ id: BindingIdSchema, kind: z.literal("relation"), from: RefSchema, to: RefSchema,
   label: z.string().max(64).optional(), finding: FindingSchema.optional(), original: jsonSchema({ maxBytes: 4*1024*1024 }).optional(),
   status: z.enum(["fresh","unresolved","unavailable","removed"]).optional(),
 }).strict();
-export const CasPlotBindingSchema = z.object({ id: BindingIdSchema, kind: z.literal("cas-plot"), source: z.object({ notebookId: z.string().regex(/^nb:[0-9a-f]{12}$/), cellId: z.string().regex(/^cell:[0-9a-f]{12}$/), resultId: z.string().min(1).max(80), cellRevision: RevisionSchema, environmentHash: ContentHashSchema }).strict(),
-  target: ObjectRefSchema, lastApplied: z.object({ objectRevision: RevisionSchema, expressionHash: ContentHashSchema, domainHash: ContentHashSchema, resultId: z.string().min(1).max(80) }).strict(),
-  policy: z.literal("pause-on-user-edit"), state: z.enum(["fresh","stale","recomputing","conflict","removed","unavailable","unresolved","error"]), reason: z.string().max(300).optional(),
-}).strict();
-export const ReferenceBindingSchema = z.union([RelationBindingSchema, CasPlotBindingSchema, EmbedBindingSchema]);
+export const ReferenceBindingSchema = z.union([RelationBindingSchema, DerivedBindingSchema, EmbedBindingSchema]);
 const HistoryEntrySchema = z.object({ commandId: CommandIdSchema, actor: PrincipalSchema, affectedRefs: z.array(RefSchema).max(5200),
   beforeAfterHashes: z.array(z.object({ ref: RefSchema, before: ContentHashSchema.nullable(), after: ContentHashSchema.nullable() }).strict()).max(5200),
   inverse: jsonSchema(), forward: jsonSchema(), baseRevision: RevisionSchema, appliedRevision: RevisionSchema,

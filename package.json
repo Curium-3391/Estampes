@@ -1,6 +1,6 @@
 {
   "name": "estampes",
-  "version": "0.20.1",
+  "version": "0.21.0",
   "private": true,
   "license": "MPL-2.0",
   "type": "module",
@@ -9,17 +9,18 @@
   },
   "scripts": {
     "start": "node server.js",
-    "test": "node --test",
+    "test": "node --import ./tests/helpers/locale.mjs --test",
     "uva:qualify": "node scripts/uva-qualify.mjs",
     "release:check": "node scripts/check-release.mjs",
-    "docs:check": "node scripts/check-docs.mjs"
+    "docs:check": "node scripts/check-docs.mjs",
+    "i18n:check": "node scripts/check-i18n.mjs"
   },
   "dependencies": {
-    "@modelcontextprotocol/server": "^2.0.0",
-    "@modelcontextprotocol/node": "^2.0.0",
-    "@modelcontextprotocol/client": "^2.0.0",
-    "@modelcontextprotocol/ext-apps": "^2.0.0",
+    "@modelcontextprotocol/server": "^2.6.0",
+    "@modelcontextprotocol/node": "^2.1.3",
+    "@modelcontextprotocol/client": "^2.6.0",
+    "@modelcontextprotocol/ext-apps": "^2.2.0",
     "zod": "^4.2.0",
-    "sharp": "^0.35.5"
+    "sharp": "^0.35.6"
   }
 }

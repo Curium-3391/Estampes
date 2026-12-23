@@ -9,7 +9,7 @@ import { startStack, noPython, noBrowser } from "./helpers/widget-host.js";
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const plot = async (s, expression) => {
-  const r = await s.call("execute_module", { module: "org.estampes.graph", capability: "plot_function", params: { expression }, newCanvas: {} });
+  const r = await s.call("execute_module", { module: "org.estampes.graph", capability: "plot_function", params: { expression }, newCanvas: { kind: "image" } });
   return (JSON.stringify(r.structuredContent).match(/img:[0-9a-f]{16}/) ?? [])[0];
 };
 const mark = (id, x) => ({ imageId: undefined, annotations: [{ id, type: "rect", x, y: 0.2, x2: x + 0.1, y2: 0.4, label: id }], findings: [{ id, note: "n " + id }] });
@@ -153,7 +153,7 @@ test("recreating the widget from an old tool result restores the newer canvas fr
     await ui.frame.locator("#surface").first().waitFor({ timeout: 20000 });
     let inner = ui.page.frames().find((f) => f !== ui.page.mainFrame());
     await inner.waitForFunction(() => window.estampesSurface.viewers()[0].documentRef(), null, { timeout: 20000 });
-    await s.call("present_visual", { ...mark("ai-1", 0.2), imageId: id });
+    await s.quietPresent({ ...mark("ai-1", 0.2), imageId: id });
     await inner.evaluate(() => window.estampesSurface.pollNow());
     await until(inner, () => document.querySelectorAll(".finding-row").length === 1, null, "the first mark");
     const logLines = async () => ((await s.call("get_visual_state", { imageId: id, history: 100 })).structuredContent.history ?? []).length;

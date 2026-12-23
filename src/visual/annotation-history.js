@@ -3,7 +3,7 @@
 // refuse (instead of overwriting) when the mark is not as the entry expects:
 // someone, the assistant included, changed it since.
 //
-// Kinds: move, resize, restyle, relabel, note, relayer, delete, create. One edit
+// Kinds: move, resize, restyle, relabel, note, relayer, anchor, delete, create. One edit
 // can be several kinds (e.g. move + restyle); `kinds` is for reporting.
 import { markPoints } from "./coordinates.js";
 import { ANNOTATION_FIELDS } from "./annotation-contract.js";
@@ -37,6 +37,11 @@ export function classifyChange(before, after) {
   if (before.label !== after.label) kinds.push("relabel");
   if (before.note !== after.note) kinds.push("note");
   if (before.layer !== after.layer) kinds.push("relayer");
+  // Fixed to the axes, to a curve (UVA Phase 4B-3, 4B-4) or to the page.
+  // A curve anchor pinned again to the same plot can change its x and status alone.
+  const anchorOf = (m) => !m.anchor ? "document" : m.anchor.space + ":" + m.anchor.frame +
+    (m.anchor.space === "function-x" ? ":" + m.anchor.x + ":" + (m.anchorStatus ?? "ok") : "");
+  if (anchorOf(before) !== anchorOf(after)) kinds.push("anchor");
   return kinds;
 }
 

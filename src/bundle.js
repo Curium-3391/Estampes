@@ -5,9 +5,13 @@
 //   workspace.json         items, placement, names (estampes.workspace/1 shape, no secrets)
 //   assets/<hash>.<ext>    the image bytes of every item (the original file when the server
 //                          still has it, else the working copy as PNG; see manifest `assets`)
+//                          A Graph (gph:, UVA Phase 4A) has no bytes: its asset is listed with
+//                          kind "graph" and no file, and its axes and plots travel in its set.
 //   sets/<n>.json          one annotation set: layers, marks, links, rejected claims, objects
 //   surface.json           (optional) the Visual Surface: open panels and one layout per device profile
 //   notebooks/<n>.json     (optional) calculator notebooks the surface shows: definitions, cells, Graph links
+//   regionsets/<n>.json    (optional) region sets of the bundled images (docs/rfc/region-set.md); older builds ignore them
+//   models.json            (optional) module model instances the surface's views are bound to (data only; #85 V3-B)
 //
 // Marks, layers, claims and links are copied as they are: nothing is
 // flattened, re-recognised or re-numbered, so every mark stays selectable and
@@ -16,25 +20,31 @@
 // the bundle. Import checks the format, every hash and size, rejects unsafe
 // paths and oversized content, validates each mark, and never overwrites:
 // canvases that already have different marks get an independent copy.
+import { importBindings } from "./documents/derived-coordinator.js";
+import { cleanAnchorFields } from "./visual/world-anchors.js";
+import { canvasBackground, isSolid } from "./visual/background.js";
 import { createHash } from "node:crypto";
 import sharp from "sharp";
 import { zipFiles, unzipFiles } from "./zip.js";
-import { canvasMarks, canvasLayers, setKeyOf } from "./canvas-state.js";
+import { canvasMarks, canvasLayers, publicMarks, publicLayers, setKeyOf } from "./canvas-state.js";
 import { MARK_TYPES, MAX_POLYLINE_POINTS, MARK_STATUSES, MARK_COLORS, MARK_SIZES, MARK_PENS } from "./scene-catalog.js";
 import { entrySharp } from "./image-store.js";
-import { serializeCanvas, intakeImage, ensureImage, readSource, saveCanvas, restoreCanvas } from "./storage.js";
+import { serializeCanvas, intakeImage, ensureImage, readSource, saveCanvas, restoreCanvas, draftGraphCanvas, persistGraphCanvas, saveDerived } from "./storage.js";
+import { readFrame, MAX_FRAMES_PER_IMAGE } from "./visual/frames.js";
+import { isGraphId, graphSpec, forgetGraph } from "./visual/graph-docs.js";
 import { MODULE_ID } from "./modules/manifest.js";
-import { resolveRef, workspaceItems, inspectWorkspace, forkFromData, adoptWorkspace, MAX_ITEMS, WORKSPACE_PROTOCOL, assetInfo, ensureSet } from "./workspace.js";
+import { cleanNameFields } from "./i18n/names.js";
+import { resolveRef, workspaceItems, inspectWorkspace, forkFromData, adoptWorkspace, bundleWorkspace, MAX_ITEMS, WORKSPACE_PROTOCOL, assetInfo, ensureSet } from "./workspace.js";
 
 export const BUNDLE_FORMAT = "estampes.bundle/1";
-const MAX_MARKS_PER_SET = 5000, MAX_LAYERS = 200, MAX_LINKS = 5000, MAX_NOTEBOOKS = 20;
+const MAX_REGION_SETS = 128, MAX_MARKS_PER_SET = 5000, MAX_LAYERS = 200, MAX_LINKS = 5000, MAX_NOTEBOOKS = 20, MAX_MODELS = 64;
 const sha = (buf) => createHash("sha256").update(buf).digest("hex");
 const json = (v) => Buffer.from(JSON.stringify(v, null, 1));
 const EXT = { jpeg: "jpg", jpg: "jpg", png: "png", webp: "webp", gif: "gif", tiff: "tif", heif: "heic", avif: "avif" };
 const defined = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
 
 // ---- Export ----------------------------------------------------------------
-export async function exportBundle(ref, { version = "dev", fileNames = true, extras = null } = {}) {
+export async function exportBundle(ref, { version = "dev", fileNames = true, extras = null, regionSets = null } = {}) {
   const { doc } = await resolveRef(ref);
   const items = await workspaceItems(doc);
   if (!items.length) throw new Error("This workspace has no images to export");
@@ -43,6 +53,12 @@ export async function exportBundle(ref, { version = "dev", fileNames = true, ext
   const done = new Map();
   for (const { entry } of items) {
     if (done.has(entry.imageId)) continue;
+    if (isGraphId(entry.imageId)) {
+      // No bytes to carry: the importing server makes a new Graph of this size.
+      done.set(entry.imageId, null);
+      assets.push(defined({ id: entry.imageId, kind: "graph", width: entry.width, height: entry.height, title: fileNames ? entry.fileName ?? undefined : undefined }));
+      continue;
+    }
     const info = await assetInfo(entry);
     let bytes = await readSource(entry.imageId), sourceIncluded = !!bytes;
     if (!bytes) {
@@ -65,13 +81,13 @@ export async function exportBundle(ref, { version = "dev", fileNames = true, ext
   for (const [n, key] of setKeys.entries()) {
     const entry = items.find((it) => it.item.set === key).entry;
     const { savedAt: _s, userEdits: _u, ...canvas } = serializeCanvas(entry);
-    const body = { key, ...canvas, marks: canvasMarks(entry), layers: canvasLayers(entry).map(({ count: _c, ...l }) => l).concat(
-      (entry.layers ?? []).filter((l) => !canvasLayers(entry).some((x) => x.id === l.id))) };
+    const body = { key, ...canvas, marks: publicMarks(entry), layers: publicLayers(entry).map(({ count: _c, ...l }) => l).concat(
+      (entry.layers ?? []).filter((l) => !l.scratch && !canvasLayers(entry).some((x) => x.id === l.id))) };
     add("sets/" + (n + 1) + ".json", json(body));
     sets.push({ key, file: "sets/" + (n + 1) + ".json", asset: entry.imageId, marks: body.marks.length });
   }
   const workspace = defined({
-    protocol: WORKSPACE_PROTOCOL, name: doc.name, layout: doc.layout, legacy: doc.legacy,
+    protocol: WORKSPACE_PROTOCOL, name: doc.name, nameKey: doc.nameKey, nameParams: doc.nameParams, layout: doc.layout, legacy: doc.legacy,
     items: doc.items.map((it) => defined({ id: it.id, asset: it.asset, set: it.set, label: it.label, placement: it.placement })),
   });
   add("workspace.json", json(workspace));
@@ -83,6 +99,14 @@ export async function exportBundle(ref, { version = "dev", fileNames = true, ext
   if (books.length) {
     extraInfo.notebooks = books.map((nb, n) => { add("notebooks/" + (n + 1) + ".json", json(nb)); return { id: nb.id, file: "notebooks/" + (n + 1) + ".json", cells: nb.cells?.length ?? 0 }; });
   }
+  const modelItems = (extras?.models ?? []).slice(0, MAX_MODELS);
+  if (modelItems.length) { add("models.json", json(modelItems)); extraInfo.models = { file: "models.json", count: modelItems.length }; }
+  // Sets belong to an image, not to one canvas of it: every set of every bundled image goes along.
+  const carried = regionSets ? await regionSets([...done.keys()].filter((id) => !isGraphId(id))) : [];
+  if (carried.length) extraInfo.regionSets = carried.slice(0, MAX_REGION_SETS).map((set, n) => { add("regionsets/" + (n + 1) + ".json", json(set)); return { id: set.id, file: "regionsets/" + (n + 1) + ".json", asset: set.source.imageId, regions: set.regions.length }; });
+  // Calibrations (calibrate_frame) belong to an image and go with it, so data read on another server is read the same way.
+  const calibrated = [...new Map(items.map(({ entry }) => [entry.imageId, entry])).values()].filter((e) => e.frames?.size && !isGraphId(e.imageId));
+  if (calibrated.length) extraInfo.frames = calibrated.map((e, n) => { add("frames/" + (n + 1) + ".json", json(Object.fromEntries(e.frames))); return { asset: e.imageId, file: "frames/" + (n + 1) + ".json", frames: e.frames.size }; });
   const check = await inspectWorkspace(doc);
   const bundleId = sha(Buffer.from(listed.map((f) => f.path + ":" + f.sha256).sort().join("\n"))).slice(0, 16);
   const manifest = {
@@ -127,6 +151,9 @@ function cleanMark(m) {
   out.author = m.author === "user" ? "user" : "assistant";
   if (typeof m.layer === "string" && /^L\d{1,6}$/.test(m.layer)) out.layer = m.layer;
   for (const k of PASS) if (m[k] !== undefined && !(k in out)) out[k] = m[k];
+  if (m.stale === true) out.stale = true;
+  // A mark fixed to a Graph's axes (UVA Phase 4B-3) keeps its checked anchor record.
+  Object.assign(out, cleanAnchorFields(m));
   return { mark: out };
 }
 
@@ -141,7 +168,7 @@ function cleanSet(raw, where, warnings) {
   }
   if (unsupported.length) warnings.push(where + ": " + unsupported.length + " mark(s) were not imported (" + unsupported.slice(0, 3).map((u) => u.id + ": " + u.why).join("; ") + ")");
   const layers = (Array.isArray(raw.layers) ? raw.layers : []).filter((l) => /^L\d{1,6}$/.test(l?.id) && ["user", "assistant"].includes(l.author)).slice(0, MAX_LAYERS)
-    .map((l) => defined({ id: l.id, author: l.author, name: text(l.name, 40) || l.id, locked: l.locked === true ? true : undefined,
+    .map((l) => defined({ id: l.id, author: l.author, name: text(l.name, 40) || l.id, ...(text(l.name, 40) ? cleanNameFields(l) : {}), locked: l.locked === true ? true : undefined,
       visible: l.visible === false ? false : undefined,
       opacity: typeof l.opacity === "number" && l.opacity >= 0 && l.opacity <= 1 ? l.opacity : undefined,
       // The module a layer belongs to (scene objects a module made live in
@@ -161,9 +188,13 @@ function cleanSet(raw, where, warnings) {
   }
   return {
     key: raw.key, imageId: raw.imageId, marks, layers, links: linkMap, linkCount: links,
+    // A solid background (UVA Phase 4A) travels with its set; anything else means the image.
+    background: isSolid(raw) ? canvasBackground(raw) : undefined,
     rejections: Array.isArray(raw.rejections) ? raw.rejections.filter((r) => r && typeof r.kind === "string" && r.from).slice(0, 200) : [],
     gestureDecisions: Array.isArray(raw.gestureDecisions) ? raw.gestureDecisions.filter((d) => d && Array.isArray(d.memberIds) && typeof d.verdict === "string").slice(0, 100) : [],
     objects: Array.isArray(raw.objects) ? raw.objects.slice(0, 500) : undefined,
+    // Derived bindings (UVA 5B-3b). Kept raw here; they are checked against the objects when applied.
+    derived: Array.isArray(raw.derived) ? raw.derived.slice(0, 100) : undefined,
     sceneRevision: Number.isInteger(raw.sceneRevision) ? raw.sceneRevision : undefined, objectSeq: Number.isInteger(raw.objectSeq) ? raw.objectSeq : undefined, derivedFrom: raw.derivedFrom && typeof raw.derivedFrom === "object" ? raw.derivedFrom : undefined, unsupported,
   };
 }
@@ -183,14 +214,33 @@ const linkSig = (l) => JSON.stringify(LINK_FIELDS.map((f) => l?.[f] ?? null));
 const linkSigs = (lists) => JSON.stringify(lists.flatMap((list) => [...list].map(linkSig)).sort());
 // The same persisted state: marks, layer settings, claims and decisions,
 // scene objects, and the links' content.
-const sameState = (entry, def) => canonicalById(canvasMarks(entry)) === canonicalById(def.marks)
-  && canonicalById(entry.layers ?? []) === canonicalById(def.layers)
+// A bundle never carries scratch layers or their marks (#242), so they are left out of the comparison.
+const sameState = (entry, def) => canonicalById(publicMarks(entry)) === canonicalById(def.marks)
+  && canonicalById((entry.layers ?? []).filter((l) => !l.scratch)) === canonicalById(def.layers)
   && JSON.stringify(entry.rejections ?? []) === JSON.stringify(def.rejections)
   && JSON.stringify(entry.gestureDecisions ?? []) === JSON.stringify(def.gestureDecisions)
   && objectsOf(entry) === bundleObjects(def)
+  && JSON.stringify(canvasBackground(entry)) === JSON.stringify(canvasBackground(def))
   && linkSigs([...(entry.pairLinks ?? new Map()).values()].map((m) => [...m.values()])) === linkSigs(Object.values(def.links));
 
-export async function importBundle(buffer, { name, collision = "reuse", allowPartial = false } = {}) {
+// Imports of the same bundle run one at a time. A Graph gets a new id on every
+// import, so two concurrent imports of one bundle would each make Graphs and
+// the one that loses the workspace adoption would leave them behind; in turn,
+// the second import sees the first one's workspace and makes nothing.
+const importing = new Map();
+export function importBundle(buffer, options) {
+  // Keyed by the bundle's id (what the repeat check compares), else by its bytes.
+  let key = "sha:" + sha(buffer);
+  try { const id = JSON.parse(unzipFiles(buffer).get("manifest.json").toString("utf8")).bundleId; if (typeof id === "string") key = "id:" + id; } catch {}
+  const before = importing.get(key) ?? Promise.resolve();
+  const run = before.then(() => importBundleOnce(buffer, options));
+  const settled = run.catch(() => {});
+  importing.set(key, settled);
+  settled.then(() => { if (importing.get(key) === settled) importing.delete(key); });
+  return run;
+}
+
+async function importBundleOnce(buffer, { name, collision = "reuse", allowPartial = false } = {}) {
   if (!["reuse", "copy"].includes(collision)) throw new Error("collision must be reuse or copy");
   const files = unzipFiles(buffer);
   const parse = (file) => {
@@ -237,8 +287,12 @@ export async function importBundle(buffer, { name, collision = "reuse", allowPar
   }
 
   // Images: registered under the id this server derives from the bytes.
-  const idMap = new Map(), entries = new Map();
+  const idMap = new Map(), entries = new Map(), madeGraphs = new Set();
+  // Graphs made here stay in memory until just before the workspace is
+  // adopted; any failure on the way drops them, so a refused bundle stores none.
+  try {
   for (const a of Array.isArray(manifest.assets) ? manifest.assets : []) {
+    if (a?.kind === "graph") continue;
     const bytes = files.get(a?.file);
     if (!bytes || !/^img:[0-9a-f]{16}$/.test(a.id)) throw new Error("Bundle asset " + JSON.stringify(a?.id) + " is malformed");
     const entry = await intakeImage(bytes, { source: "bundle", fileName: typeof a.fileName === "string" ? a.fileName.slice(0, 120) : null });
@@ -248,12 +302,79 @@ export async function importBundle(buffer, { name, collision = "reuse", allowPar
     idMap.set(a.id, entry.imageId); entries.set(a.id, entry);
     if (!a.sourceIncluded) warnings.push("Image " + a.id + " came as a working copy, not the original file; it now has the id " + entry.imageId + ".");
   }
+  // Calibrations of the bundle's images. One this server already has under the same name is kept as it is.
+  const installFrames = async () => {
+    const listed = manifest.extras?.frames;
+    for (const item of (Array.isArray(listed) ? listed : []).slice(0, 100)) {
+      const entry = entries.get(item?.asset);
+      if (!entry || typeof item.file !== "string" || !files.has(item.file)) continue;
+      let carried;
+      try { carried = Object.entries(parse(item.file)); } catch { warnings.push("The calibrations of image " + item.asset + " could not be read; they were left out."); continue; }
+      const frames = (entry.frames ??= new Map());
+      let added = 0;
+      for (const [name, raw] of carried.slice(0, MAX_FRAMES_PER_IMAGE)) {
+        const frame = /^[A-Za-z][A-Za-z0-9_-]{0,31}$/.test(name) ? readFrame(raw) : null;
+        if (!frame) warnings.push("Calibration " + JSON.stringify(name.slice(0, 32)) + " of image " + item.asset + " cannot be used by this server; calibrate it again.");
+        else if (frames.has(name)) { if (JSON.stringify(frames.get(name).imageToData) !== JSON.stringify(frame.imageToData)) warnings.push("Image " + entry.imageId + " already has a different calibration " + name + "; it was kept."); }
+        else if (frames.size >= MAX_FRAMES_PER_IMAGE) warnings.push("Image " + entry.imageId + " has no room for calibration " + name + ".");
+        else { frames.set(name, frame); added++; }
+      }
+      if (added) await saveDerived(entry);
+    }
+  };
+  // Region sets of the bundle, keyed to the images as they are known here.
+  const regionSetsOf = () => {
+    const out = [], listed = manifest.extras?.regionSets;
+    for (const item of (Array.isArray(listed) ? listed : []).slice(0, MAX_REGION_SETS)) {
+      if (typeof item?.file !== "string" || !files.has(item.file)) continue;
+      try {
+        const set = parse(item.file), imageId = idMap.get(set?.source?.imageId);
+        if (!imageId) { warnings.push("A region set in the bundle belongs to no image in it; it was left out."); continue; }
+        // The file it was traced on stays on record, also when only a working copy travelled.
+        // Where it was traced or detected (a processed view and its recipe) is part of what it is.
+        const view = Object.fromEntries(["derivedViewId", "recipeHash"].filter((k) => typeof set.source[k] === "string" && set.source[k].length <= 128).map((k) => [k, set.source[k]]));
+        out.push({ id: String(set.id).slice(0, 32), imageId, view, sourceAssetSha256: String(set.source.sourceAssetSha256 || entries.get(set.source.imageId)?.sourceAssetId || "").replace(/^sha256:/, ""), regions: set.regions, nextRegion: set.nextRegion, rejected: set.rejected, provenance: set.provenance });
+      } catch { warnings.push("A region set in the bundle could not be read; it was left out."); }
+    }
+    return out;
+  };
+  // A repeated import creates nothing, but sets that failed to be stored the first time get another try.
+  const repeated = async (adopted) => (await installFrames(), { ...adopted, repeated: true, warnings, summary: adopted.summary ?? [], extras: { regionSets: regionSetsOf() }, manifest: { bundleId: manifest.bundleId } });
+  const graphAssets = (Array.isArray(manifest.assets) ? manifest.assets : []).filter((a) => a?.kind === "graph");
+  if (graphAssets.length) {
+    // Only the Graphs the workspace shows are made, each once: a Graph asset
+    // needs no file, so nothing else bounds how many a manifest could list.
+    const shown = new Set([...used].map((k) => setDefs.get(k).imageId ?? k.split("#")[0]));
+    const seen = new Set();
+    for (const a of graphAssets) {
+      if (!isGraphId(a.id)) throw new Error("Bundle asset " + JSON.stringify(a?.id) + " is malformed");
+      if (seen.has(a.id)) throw new Error("Bundle lists the Graph " + a.id + " twice");
+      seen.add(a.id);
+    }
+    // A Graph gets a new id on every import, so a repeated import is answered
+    // before any Graph is made (an image's id comes from its bytes and needs no such check).
+    if (await bundleWorkspace(manifest.bundleId)) {
+      const again = await adoptWorkspace({ name, items: [], provenance: { bundleId: manifest.bundleId } });
+      return repeated(again);
+    }
+    // Every size and colour is checked before any Graph is made.
+    const specs = graphAssets.filter((a) => shown.has(a.id)).map((a) => {
+      const own = setDefs.get(a.id), color = own?.background?.kind === "solid" ? own.background.color : undefined;
+      return [a.id, graphSpec({ width: a.width, height: a.height, ...(color ? { color } : {}), title: typeof a.title === "string" ? a.title : null })];
+    });
+    // In memory only until the import is about to keep them (see below).
+    for (const [id, spec] of specs) {
+      const entry = draftGraphCanvas(spec);
+      idMap.set(id, entry.imageId); entries.set(id, entry); madeGraphs.add(entry.imageId);
+    }
+  }
   // Sets: restore an image's own canvas when it is empty here, reuse it when
   // identical, otherwise make an independent copy. Copies stay copies.
   const keyMap = new Map(), touched = [], summary = [];
   // Empty means no marks, no layers and no scene objects: a canvas holding
   // only a Graph is not empty and is never overwritten by a restore.
-  const fresh = (entry) => !canvasMarks(entry).length && !(entry.layers ?? []).length && !(serializeCanvas(entry).objects ?? []).length;
+  // A solid background is state too: a canvas that has only its colour is not empty.
+  const fresh = (entry) => !canvasMarks(entry).length && !(entry.layers ?? []).length && !(serializeCanvas(entry).objects ?? []).length && !isSolid(entry);
   // Decide first, act after: a set can be reused only if every set its
   // links point at is reused too. A reused set keeps its own links, which
   // name the local peers; when a peer becomes a copy, those links would not
@@ -265,7 +386,8 @@ export async function importBundle(buffer, { name, collision = "reuse", allowPar
     if (!image) throw new Error("Bundle set " + key + " refers to an image that is not in the bundle");
     const base = await ensureImage(image);
     const own = !key.includes("#");
-    const how = own && fresh(base) ? "restored" : own && collision === "reuse" && sameState(base, def) ? "reused" : "copied";
+    // A Graph this import just made is empty apart from its colour: its own set is restored into it.
+    const how = own && (fresh(base) || madeGraphs.has(image)) ? "restored" : own && collision === "reuse" && sameState(base, def) ? "reused" : "copied";
     plan.set(key, { def, image, base, own, how });
   }
   for (let changed = true; changed;) {
@@ -278,7 +400,14 @@ export async function importBundle(buffer, { name, collision = "reuse", allowPar
   }
   for (const [key, { def, image, base, own, how }] of plan) {
     const data = { imageId: image, marks: def.marks, layers: def.layers, rejections: def.rejections, gestureDecisions: def.gestureDecisions,
-      ...(def.objects !== undefined ? { objects: def.objects, sceneRevision: def.sceneRevision, objectSeq: def.objectSeq } : {}), links: {}, derivedFrom: def.derivedFrom };
+      ...(def.objects !== undefined ? { objects: def.objects, sceneRevision: def.sceneRevision, objectSeq: def.objectSeq } : {}),
+      ...(def.background ? { background: def.background } : {}), links: {}, derivedFrom: def.derivedFrom };
+    if (def.derived?.length) {
+      const got = importBindings(def.derived, new Set((def.objects ?? []).map((o) => o?.id)));
+      if (got.bindings.length) data.derived = got.bindings;
+      if (got.dropped.length) warnings.push("Set " + key + ": " + got.dropped.length + " derived binding(s) were not imported (" + got.dropped.slice(0, 3).map((d) => d.id + ": " + d.why).join("; ") + ")");
+      if (got.bindings.length) warnings.push("Set " + key + ": " + got.bindings.length + " derived binding(s) came in as unresolved; reattach them once their source exists here.");
+    }
     let target;
     if (how === "restored") { restoreCanvas(base, data); target = base; }
     else if (how === "reused") target = base;
@@ -303,8 +432,9 @@ export async function importBundle(buffer, { name, collision = "reuse", allowPar
     placement: it.placement && typeof it.placement === "object" ? defined({ x: Number(it.placement.x), y: Number(it.placement.y), width: Number(it.placement.width), rotation: [0, 90, 180, 270].includes(it.placement.rotation) ? it.placement.rotation : 0 }) : undefined }));
   for (const it of items) if (!it.asset || !it.set) throw new Error("Bundle workspace item points at something that is not in the bundle");
   const sets = touched.filter((t) => t.how !== "reused" || false).map((t) => t.target);
-  const adopted = await adoptWorkspace({ name: name || text(ws.name, 60), items, layout: ws.layout, provenance: { bundleId: manifest.bundleId, importedAt: new Date().toISOString(), format: manifest.format, generator: text(manifest.generator, 60) }, sets });
-  if (adopted.repeated !== undefined || adopted.created === undefined) return { ...adopted, repeated: true, warnings, summary, manifest: { bundleId: manifest.bundleId } };
+  for (const id of madeGraphs) await persistGraphCanvas(await ensureImage(id));
+  const adopted = await adoptWorkspace({ name: name || { name: text(ws.name, 60), ...cleanNameFields(ws) }, items, layout: ws.layout, provenance: { bundleId: manifest.bundleId, importedAt: new Date().toISOString(), format: manifest.format, generator: text(manifest.generator, 60) }, sets });
+  if (adopted.repeated !== undefined || adopted.created === undefined) return repeated({ ...adopted, summary });
   for (const t of touched) if (t.how === "restored") await saveCanvas(t.target, { tool: "import_workspace_bundle", changed: [], note: "restored from bundle " + manifest.bundleId });
   const expected = manifest.workspace ?? {};
   const t = adopted.check.totals;
@@ -315,16 +445,25 @@ export async function importBundle(buffer, { name, collision = "reuse", allowPar
   // the bundle's scene objects, whether it was restored, copied or reused.
   if (touched.some((x) => objectsOf(x.target) !== bundleObjects(x.def))) mismatch.push("objects");
   const verified = adopted.check.ok && !mismatch.length && !unsupported.length;
+  await installFrames();
   // Surface and notebooks ride along as untrusted data; the server installs
   // them (see installBundleExtras) once the workspace exists.
-  const extras = { surface: null, notebooks: [], imageIds: Object.fromEntries(idMap) };
+  const extras = { surface: null, notebooks: [], models: [], regionSets: [], imageIds: Object.fromEntries(idMap) };
   const ex = manifest.extras;
   if (ex && typeof ex === "object") {
     if (typeof ex.surface === "string" && files.has(ex.surface)) { try { extras.surface = parse(ex.surface); } catch { warnings.push("The surface in the bundle could not be read; it was left out."); } }
+    if (typeof ex.models?.file === "string" && files.has(ex.models.file)) {
+      try { const m = parse(ex.models.file); extras.models = Array.isArray(m) ? m.slice(0, MAX_MODELS) : []; } catch { warnings.push("The model instances in the bundle could not be read; they were left out."); }
+    }
+    extras.regionSets = regionSetsOf();
     for (const n of (Array.isArray(ex.notebooks) ? ex.notebooks : []).slice(0, MAX_NOTEBOOKS)) {
       if (typeof n?.file !== "string" || !files.has(n.file)) continue;
       try { extras.notebooks.push({ id: String(n.id), raw: parse(n.file) }); } catch { warnings.push("A calculator notebook in the bundle could not be read; it was left out."); }
     }
   }
   return { ...adopted, summary, warnings, mismatch, unsupported, verified, extras, manifest: { bundleId: manifest.bundleId, generator: manifest.generator } };
+  } catch (error) {
+    for (const id of madeGraphs) forgetGraph(id);
+    throw error;
+  }
 }

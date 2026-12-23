@@ -4,8 +4,9 @@ import { z } from "zod";
 import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import { applySceneOps, widgetObjects, MAX_OBJECTS } from "../scene/scene-ops.js";
 import { validateProps } from "../scene/objects.js";
-import { canvasLayers } from "../canvas-state.js";
+import { publicLayers } from "../canvas-state.js";
 import { canvasRevision } from "../scene/canvas-render.js";
+import { defaultName } from "../i18n/names.js";
 
 const clone = value => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
 const canonical = value => Array.isArray(value) ? value.map(canonical) : value && typeof value === "object"
@@ -19,7 +20,7 @@ const signature = object => {
 const fail = (code, message) => { throw Object.assign(new Error(message), { code }); };
 export const isCanvasText = o => o?.type === "shape" && o.props.kind === "text" && (o.props.space ?? "canvas") === "canvas" && o.visibility === "public";
 export const textState = entry => ({ kind: "estampes.canvas_text", imageId: entry.imageId, ...(entry.setId ? { setId: entry.setId } : {}),
-  revision: canvasRevision(entry), objects: widgetObjects(entry), layers: canvasLayers(entry),
+  revision: canvasRevision(entry), objects: widgetObjects(entry), layers: publicLayers(entry),
   history: { canUndo: !!entry.textHistory?.past.length, canRedo: !!entry.textHistory?.future.length } });
 
 export function editText(entry, { action, expectedRevision, id, props }) {
@@ -51,9 +52,9 @@ export function editText(entry, { action, expectedRevision, id, props }) {
     if (before && entry.layers?.find(l => l.id === before.layer)?.locked) fail("LAYER_LOCKED", "Text layer is locked.");
     let result;
     if (action === "create") {
-      const base = "文字 " + ((entry.objectSeq ?? 0) + 1);
-      let name = base;
-      for (let suffix = 1; entry.layers?.some(l => l.name === name); suffix++) name = base + " · " + suffix;
+      const n = (entry.objectSeq ?? 0) + 1;
+      let name = defaultName("name.text", { n });
+      for (let k = 1; entry.layers?.some(l => l.name === name.name); k++) name = defaultName("name.textDup", { n, k });
       result = applySceneOps(entry, [{ op: "object.create", type: "shape", props: { kind: "text", space: "canvas", ...props } }], { author: "user" }, { layer: name });
       id = result.created[0];
       entry.layers.find(l => l.id === entry.objects.get(id).layer).author = "user";
@@ -75,7 +76,7 @@ export function registerTextTools(server, { ensureSet, saveCanvas }) {
   const n = z.number().finite().min(0).max(1);
   registerAppTool(server, "edit_canvas_text", {
     title: "Edit canvas text", description: "User canvas text: read, create, update, delete or undo/redo. Uses existing vector shape/text records. Read first; edits require that revision. Locked layers and stale edits are refused. Workspace copies use setId.",
-    inputSchema: z.object({ imageId: z.string().regex(/^img:[0-9a-f]{16}$/), setId: z.string().regex(/^c[0-9a-f]{12}$/).optional(),
+    inputSchema: z.object({ imageId: z.string().regex(/^(img|gph):[0-9a-f]{16}$/), setId: z.string().regex(/^c[0-9a-f]{12}$/).optional(),
       action: z.enum(["read", "create", "update", "delete", "undo", "redo"]).default("read"),
       expectedRevision: z.string().regex(/^cv:[0-9a-f]{24}$/).optional(), id: z.string().regex(/^o\d{1,6}$/).optional(),
       props: z.object({ x: n.optional(), y: n.optional(), text: z.string().min(1).max(80).optional(), size: z.number().min(6).max(64).optional(), fill: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional() }).strict().optional(),
@@ -87,7 +88,7 @@ export function registerTextTools(server, { ensureSet, saveCanvas }) {
       if (v.action === "create") need(!v.id && v.props?.text?.trim() && v.props.x !== undefined && v.props.y !== undefined, "Create needs text, x and y, and no id");
       if (v.action === "update") need(v.props && Object.keys(v.props).length, "Update needs props");
       if (v.action === "delete") need(!v.props, "Delete takes no props");
-    }), annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }, _meta: { ui: { visibility: ["app"] } },
+    }), _meta: { ui: { visibility: ["app"] } },
   }, async args => {
     let entry, restore;
     try {

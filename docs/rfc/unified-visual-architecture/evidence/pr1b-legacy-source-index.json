@@ -36,12 +36,24 @@
     "src/modules/runtimes/http.js",
     "src/modules/runtimes/declarative.js",
     "src/modules/runtimes/wasm.js",
-    "src/modules/router.js"
+    "src/modules/router.js",
+    "src/modules/lifecycle.js",
+    "public/module-store.html",
+    "src/modules/admin.js",
+    "src/oauth.js",
+    "src/modules/json-schema.js",
+    "src/modules/permissions.js",
+    "src/mark-render.js",
+    "src/image-store.js",
+    "src/builtin-modules/graph/index.js",
+    "src/builtin-modules/cas/index.js",
+    "src/surface/mcp-tools.js",
+    "src/surface/service.js"
   ],
   "files": [
     {
       "path": "server.js",
-      "sha256": "d8e02ddddd43c6f47e46dfba6b1fc5cf48756715ad6fe1e6e405c61613b46cc0"
+      "sha256": "631d835eef5ad97cc799ae723ebd558618aab89ffddab79db90d7ab187ca32e0"
     },
     {
       "path": "src/assessment.js",
@@ -57,15 +69,15 @@
     },
     {
       "path": "src/builtin-modules/cas/index.js",
-      "sha256": "a9bca23fffdb421eeb0d0311ffb1c65858276f4a6b56be9e733efc4aa72dd2bd"
+      "sha256": "78bd743fb4939341248f793587e564c5ba0a3aae39cdf8226863355949c2e9ad"
     },
     {
       "path": "src/builtin-modules/graph/index.js",
-      "sha256": "457d58cd294e3917a93c0f75fec165c87cbd43d8f1ab77a6650b5ab54f340307"
+      "sha256": "bb6d3b7c02cd4e677febeeb050e2115d835fe826c3b1bb3002f8845fef4d6f28"
     },
     {
       "path": "src/bundle.js",
-      "sha256": "42c26061e3d1e60086185a2c5fce4dedc2371e650e85b0d3548e5b9bfeb5b73c"
+      "sha256": "4b9e2f8d1673ce36c8fa3a9c27eb03d63e0c597fad2561d9329f0f079df6f1b7"
     },
     {
       "path": "src/canvas-state.js",
@@ -81,7 +93,7 @@
     },
     {
       "path": "src/cas/notebooks.js",
-      "sha256": "326846a4eead7a5fbe5638a7178ac777739fd2b78ddb28b147366e21de60867c"
+      "sha256": "13aafc63dfed68d21b6763586b4cabfd54816231fba88eb856c9fcce3824606b"
     },
     {
       "path": "src/config.js",
@@ -157,7 +169,7 @@
     },
     {
       "path": "src/modules/audit.js",
-      "sha256": "e27cd0b122f64500c5f23ac635ed47fd906904a2a1779df21878d9355c2d48e9"
+      "sha256": "4474d1f3acf8159ef4a69d780a8a766d49d2ecc39cc880a348e6d6fc10bbe582"
     },
     {
       "path": "src/modules/egress.js",
@@ -165,11 +177,11 @@
     },
     {
       "path": "src/modules/index.js",
-      "sha256": "08b55952315c301fd00e758979c2bf340ab11727a6d9bdce4ea0ba07f72cfe67"
+      "sha256": "e691de40f9aba6658f95419e12b6843cbd697aa1e5e198ea93aaa3c1d9328bb7"
     },
     {
       "path": "src/modules/jobs.js",
-      "sha256": "e1982aa89a64af912956227809c2aec9e6525273ae503cd7245d8b5162db08f7"
+      "sha256": "4a47945827bbe0b1f30cefd28fd5cae73df3a446e363d6e90813ac2978f87eae"
     },
     {
       "path": "src/modules/json-schema.js",
@@ -181,11 +193,11 @@
     },
     {
       "path": "src/modules/manifest.js",
-      "sha256": "086b5e66bad4447bab5bc43d71a9f9e19709fad04151ce5adcacea0ee1f701ee"
+      "sha256": "83766ffc4edc071a6b29cbd333298f1662b250dbca290d378df9ae43669a52ad"
     },
     {
       "path": "src/modules/mcp-tools.js",
-      "sha256": "266fa89865dabcc9c9591e9f84ee3171f33f33f17fddfa16705b033f3ebcce8c"
+      "sha256": "5e9a2198a85190ccf961f512aabfc2fbbbee6e8708cd1178d78347c975c3d95d"
     },
     {
       "path": "src/modules/packages.js",
@@ -193,15 +205,15 @@
     },
     {
       "path": "src/modules/permissions.js",
-      "sha256": "945dcef25bdd4b552c3d058882fa1f736484922eac8688a5a894583fe0c71544"
+      "sha256": "042eb2ae0d79b2d8cbefc227939a07c60af05070c2d19f6931ed8ab855e885c8"
     },
     {
       "path": "src/modules/registry.js",
-      "sha256": "2fb874493212bbc110bb6449f31c5c741c94899e40bae0359cad747ac6f23111"
+      "sha256": "e4ebef4f3be3ec7319b6b3a8a17fa41945f741201e669b3c9305658436cf3280"
     },
     {
       "path": "src/modules/router.js",
-      "sha256": "7fb6bbca21b8a789c5edb5c48111b96418067ab72636e3ad31b538c5b3f7aeba"
+      "sha256": "f4a2f8a3c57160b7d74926be5cb4bdfe4bef7c65ac57ef231416774b891c8e21"
     },
     {
       "path": "src/modules/runtimes/builtin.js",
@@ -249,7 +261,7 @@
     },
     {
       "path": "src/scene/canvas-render.js",
-      "sha256": "b5d39c3d0719706b1c90e0895db586b5f3ff9efdb0a191a62e4b533fe8ab9602"
+      "sha256": "04b8fe6bba63fa6c62a8c7eaf0ed2b345ef1931227301c8347513d837f09abe9"
     },
     {
       "path": "src/scene/compose.js",
@@ -261,7 +273,7 @@
     },
     {
       "path": "src/scene/objects.js",
-      "sha256": "86ba234471565b06327f5653bf15430d28c070ebf7036dbd7f16970fc61ea4d6"
+      "sha256": "504ebf8cb49bed030841df65f36ec1b79c03545f1efdf8df706cc9cf806bb6af"
     },
     {
       "path": "src/scene/preview.js",
@@ -269,7 +281,7 @@
     },
     {
       "path": "src/scene/scene-ops.js",
-      "sha256": "44b8b1e651c233405f9a57fb28afc1cd48905370e6383173c108f5577ac5df4e"
+      "sha256": "b7e297e769409c9b083933b00e09ad23f91a372623cb9a0d44eb9c634ec1880e"
     },
     {
       "path": "src/scene-catalog.js",
@@ -281,11 +293,11 @@
     },
     {
       "path": "src/storage.js",
-      "sha256": "a788a68aad9b857f5af440975e22fdea118fe65aad6d10ae0f1f1914954fe8a8"
+      "sha256": "dc7469bd1dd00333a54b72459cfa07a763d56aa195cb4f2bd9e89e75d41cb88f"
     },
     {
       "path": "src/surface/bundle-extras.js",
-      "sha256": "f51c750ca9ba326e27458e76f56e2b1194bf0d91c1a66ae8add951392e2f754e"
+      "sha256": "6ec64ea1de81d0bcfb796b4c8130565df1d2018eac2be6ffd2d1b53c7656ad4c"
     },
     {
       "path": "src/surface/geometry.js",
@@ -297,23 +309,23 @@
     },
     {
       "path": "src/surface/mcp-tools.js",
-      "sha256": "ce85f627b4a6a5abd00fb7caa1bdfb83b726b73f374365a8691a98e973f03b3d"
+      "sha256": "8482723d6c2f8a981b6b2ed369489f881c98eb856de84f6557c3a2b6c3db957a"
     },
     {
       "path": "src/surface/refresh.js",
-      "sha256": "f7f1290c4e8b59a690c439259767ebf9a536182c8ab42d781877be58137f9c11"
+      "sha256": "e24dea3a813373637f1bbe1f83d67a7fcb9207c53aba5e2d7e373f93b2fd7b6b"
     },
     {
       "path": "src/surface/service.js",
-      "sha256": "0e89fd01ba14a444d88e09718e3340e661404574e21da1f9c1a27f718ced7d1b"
+      "sha256": "c7a2c9ca9820a124cd007c455763014ab6f36e3ec86a3a70177e39391b2fbf10"
     },
     {
       "path": "src/surface/store.js",
-      "sha256": "d4366772f797cf6b80d5c3890ac592f2100bdb08ed8358d179bbe41a984e0628"
+      "sha256": "331c577a091ec8fa0a7045424b55212fdab63a1c093c4d1431799896310aec98"
     },
     {
       "path": "src/surface/widget-source.js",
-      "sha256": "d44ac1a2ebb79fe65b851264a7b704865e129d2dbf8def2dbe77e4101de7928e"
+      "sha256": "79789a77142f97856eb4263dbde2ade26916c1bb115fa1e1814715b9f7f67dd4"
     },
     {
       "path": "src/tunnel.js",
@@ -325,7 +337,7 @@
     },
     {
       "path": "src/workspace.js",
-      "sha256": "ef67c9153159eb4acd9be0eff776b1593062422a541bbd94a44d71bbfec23fb4"
+      "sha256": "1ec0bf3f23405dfd396ff40d81d2e04db76aab9acf741da1d1febecf635ff574"
     },
     {
       "path": "src/zip.js",
@@ -337,19 +349,19 @@
     },
     {
       "path": "public/number-line.html",
-      "sha256": "25c2236417cfa7ff37044c0ad47d596c81c39e05e8af06da82c255690b7d2026"
+      "sha256": "297204b57e71a23886a4f4642aa4769254504f889e5cc16a837a070d5ee577f1"
     },
     {
       "path": "public/visual-evidence.html",
-      "sha256": "097d6a4a0d3bedbbae40106b3bd909c5e52ed21157afd326b035e0d5a999750d"
+      "sha256": "f2f3da4e8caa0f8f6c5ce3d098b8a1a397a7b456cc816b4d9f21986501be26b9"
     },
     {
       "path": "public/visual-surface.html",
-      "sha256": "472c9783aff17eb8fbee2f3b20a25d8e68fd3f1287cb58343a16cb18cb8bd5a7"
+      "sha256": "00fd92d074a789dcdf7feb4cba6ac689594a5a934b509040e5e061c84bcc868b"
     },
     {
       "path": "public/workbench.js",
-      "sha256": "daa982b5d83552f5f653e9876852fb748aab5a0440ce79d21f10f2e40f293983"
+      "sha256": "39d10849bc6fca935a888b1db6a6258df2f459f2d620a2d4cbef33c4862c5d20"
     },
     {
       "path": "cas-service/estampes_cas/__init__.py",
@@ -377,7 +389,7 @@
     },
     {
       "path": "cas-service/estampes_cas/ops.py",
-      "sha256": "b9d490f35846362f2ab4d39b28dbe004319614e44299c681e8499b07eedd10c3"
+      "sha256": "ab6266424921f8fd9d37987d3637b68ceca6eed6bec4b1a37c590395dc1842e5"
     },
     {
       "path": "cas-service/estampes_cas/parser.py",
@@ -389,7 +401,7 @@
     },
     {
       "path": "cas-service/estampes_cas/serialize.py",
-      "sha256": "4d834c8c760a2e0e7c8fd5944beacca7ea3add0928cdd01ee51371aa4d421a92"
+      "sha256": "947a8a0c68537133a26870de13482915bf4b91bf6507f6dd11dfda213feb98dd"
     },
     {
       "path": "cas-service/estampes_cas/server.py",
@@ -458,6 +470,726 @@
       "files": [
         "src/modules/router.js"
       ]
+    },
+    {
+      "date": "2026-11-18",
+      "authorizedBy": "User explicitly authorized (2026-11-18 thread 修復第三方模組驗收問題並審查擴充相容性, decision card) adding src/modules/lifecycle.js and public/module-store.html to authorizedIntegrationSeams",
+      "reason": "#195: asking again for the same pending plan returns it, so a reloaded Store widget keeps the administrator's approval; the Store's approve command no longer assumes Docker; other legacy source fingerprints stay intact",
+      "files": [
+        "src/modules/lifecycle.js",
+        "public/module-store.html"
+      ]
+    },
+    {
+      "date": "2026-11-18",
+      "authorizedBy": "User approved the UVA Phase 4A plan (2026-11-18, 「照你說的做」), which lists amendment records for sealed files touched by each 4A PR, graph/index.js included",
+      "reason": "UVA Phase 4A-3: the graph module reads axes and function plots through the plot context adapter (src/modules/plot-context.js) instead of the raw object list; capabilities, parser and sampler unchanged",
+      "files": [
+        "src/builtin-modules/graph/index.js"
+      ],
+      "previousSha256": "457d58cd294e3917a93c0f75fec165c87cbd43d8f1ab77a6650b5ab54f340307"
+    },
+    {
+      "date": "2026-11-19",
+      "authorizedBy": "User explicitly authorized (2026-11-19 thread 修復第三方模組驗收問題並審查擴充相容性) adding these three files to authorizedIntegrationSeams",
+      "reason": "Wording only: schema messages say '1 character'/'1 item', and the admin approve and access-key hints no longer assume Docker; other legacy source fingerprints stay intact",
+      "files": [
+        "src/modules/admin.js",
+        "src/oauth.js",
+        "src/modules/json-schema.js"
+      ]
+    },
+    {
+      "date": "2026-11-19",
+      "authorizedBy": "User chose 「另開 PR 修復」 on 2026-11-19 (thread UVA Phase 4A) for the module audit read race",
+      "reason": "Fix: read() awaits the pending appends before reading audit.jsonl, so entries recorded just before a read are not missed (intermittent tests/packages.test.js failure); nothing else in the file changes",
+      "files": [
+        "src/modules/audit.js"
+      ],
+      "previousSha256": "e27cd0b122f64500c5f23ac635ed47fd906904a2a1779df21878d9355c2d48e9"
+    },
+    {
+      "date": "2026-11-19",
+      "authorizedBy": "User approved the UVA Phase 4A plan (2026-11-18, 「照你說的做」), which lists amendment records for sealed files touched by each 4A PR, and asked to continue 4A-4 (「直接開4A」)",
+      "reason": "UVA Phase 4A-4: the surface tools take a Graph document id (gph:) as the canvas, so the calculator panel opens beside a Graph and plots onto it; only the id pattern changes",
+      "files": [
+        "src/surface/mcp-tools.js"
+      ],
+      "previousSha256": "ce85f627b4a6a5abd00fb7caa1bdfb83b726b73f374365a8691a98e973f03b3d"
+    },
+    {
+      "date": "2026-11-19",
+      "authorizedBy": "User approved the UVA Phase 4A plan (2026-11-18, 「照你說的做」), which lists amendment records for sealed files touched by each 4A PR, and asked to continue 4A-4 (「直接開4A」)",
+      "reason": "UVA Phase 4A-4: a new blank canvas is a Graph document by default; only the newCanvas description changes to say so",
+      "files": [
+        "src/modules/mcp-tools.js"
+      ],
+      "previousSha256": "266fa89865dabcc9c9591e9f84ee3171f33f33f17fddfa16705b033f3ebcce8c"
+    },
+    {
+      "date": "2026-11-19",
+      "authorizedBy": "User accepted the i18n RFC recommendations D1–D10 (2026-11-18, 「照建議」), including D9's phased string extraction, and started Phase 1 once UVA 4A was done (2026-11-19, 「4A完成」)",
+      "reason": "i18n Phase 1-4: permission descriptions come from the zh-TW and en catalogs; the zh/en fields, risk levels and ids are unchanged",
+      "files": [
+        "src/modules/permissions.js"
+      ],
+      "previousSha256": "945dcef25bdd4b552c3d058882fa1f736484922eac8688a5a894583fe0c71544"
+    },
+    {
+      "date": "2026-11-19",
+      "authorizedBy": "User accepted the i18n RFC recommendations D1–D10 (2026-11-18, 「照建議」), including D9's phased string extraction, and started Phase 1 once UVA 4A was done (2026-11-19, 「4A完成」)",
+      "reason": "i18n Phase 1-4: an i18n-ignore marker on the stale-calculator note, which names a zh-TW button for the model (class T3, Phase 2); no behaviour change",
+      "files": [
+        "src/surface/bundle-extras.js"
+      ],
+      "previousSha256": "f51c750ca9ba326e27458e76f56e2b1194bf0d91c1a66ae8add951392e2f754e"
+    },
+    {
+      "date": "2026-11-19",
+      "authorizedBy": "User accepted the i18n RFC recommendations D1–D10 (2026-11-18, 「照建議」), including D9's phased string extraction, and started Phase 1 once UVA 4A was done (2026-11-19, 「4A完成」)",
+      "reason": "i18n Phase 1-4b: the legacy number-line widget's text comes from the catalog (data-i18n markers and t()), lang from the served locale; the ui/message text sent as the user's words (class T2) is fenced for Phase 3; the zh-TW text shown is unchanged",
+      "files": [
+        "public/number-line.html"
+      ],
+      "previousSha256": "25c2236417cfa7ff37044c0ad47d596c81c39e05e8af06da82c255690b7d2026"
+    },
+    {
+      "date": "2026-11-19",
+      "authorizedBy": "User accepted the i18n RFC recommendations D1–D10 (2026-11-18, 「照建議」), including D9's phased string extraction, and started Phase 1 once UVA 4A was done (2026-11-19, 「4A完成」)",
+      "reason": "i18n Phase 1-4b: the legacy evidence viewer's text comes from the catalog (data-i18n markers and t()), lang from the served locale; the zh-TW text shown is unchanged",
+      "files": [
+        "public/visual-evidence.html"
+      ],
+      "previousSha256": "097d6a4a0d3bedbbae40106b3bd909c5e52ed21157afd326b035e0d5a999750d"
+    },
+    {
+      "date": "2026-11-19",
+      "authorizedBy": "User accepted the i18n RFC recommendations D1–D10 (2026-11-18, 「照建議」) and asked to start Phase 2 (2026-11-19, 「好」)",
+      "reason": "i18n Phase 2-2: pass the host's locale from ui/initialize to the i18n runtime (i18nHost) so the widget follows the chat app's language; no other change",
+      "files": [
+        "public/number-line.html"
+      ],
+      "previousSha256": "75a55af922736fae8e0d4d93776d3d25fdfecd5af25a55fbceed2cdcb4cc66cc"
+    },
+    {
+      "date": "2026-11-19",
+      "authorizedBy": "User accepted the i18n RFC recommendations D1–D10 (2026-11-18, 「照建議」) and asked to start Phase 2 (2026-11-19, 「好」)",
+      "reason": "i18n Phase 2-2: pass the host's locale from ui/initialize to the i18n runtime (i18nHost) so the widget follows the chat app's language; no other change",
+      "files": [
+        "public/visual-evidence.html"
+      ],
+      "previousSha256": "3574a7914592c186e04f92bcdc9e45f6d7be5e2acb731c97eb2a6d74cb08e88b"
+    },
+    {
+      "date": "2026-11-19",
+      "authorizedBy": "User accepted the i18n RFC recommendations D1–D10 (2026-11-18, 「照建議」) and asked to start Phase 2 (2026-11-19, 「好」)",
+      "reason": "i18n Phase 2-3: the evidence view titles become a lookup table read in the current language (i18nMap), so a language change in the widget also renames them. No behaviour change in the pinned zh-TW locale.",
+      "files": [
+        "public/visual-evidence.html"
+      ],
+      "previousSha256": "64bac2fe73cec1fc19615ee087b3abafd1d870425c579b472b26379e94e58470"
+    },
+    {
+      "date": "2026-11-19",
+      "authorizedBy": "User accepted the i18n RFC recommendations D1–D10 (2026-11-18, 「照建議」) and asked to start Phase 3 (2026-11-19, 「來」)",
+      "reason": "i18n Phase 3-2: the message the number line posts as the person becomes a sentence in their language plus an English block for the assistant (RFC D4); the pointed value and annotation payload are unchanged",
+      "files": [
+        "public/number-line.html"
+      ],
+      "previousSha256": "530f110b3acdd86cc33a66d50ba02af8b28ab840d48b40935e787027b37a0abf"
+    },
+    {
+      "date": "2026-11-20",
+      "authorizedBy": "User asked to close #228 and do the Graph panel work in UVA Phase 4B in this thread (2026-11-20, 「不然先告訴負責＃228的agent關閉分支 由你這邊4b實作」), after asking whether 4B could start (「i18n完成檢查是否能進入4b」)",
+      "reason": "UVA Phase 4B-1 (from #228): opening the Graph module's graph panel brings the canvas panel forward instead of adding an empty window; empty graph windows saved by older versions are dropped",
+      "files": [
+        "src/surface/service.js"
+      ],
+      "previousSha256": "0e89fd01ba14a444d88e09718e3340e661404574e21da1f9c1a27f718ced7d1b"
+    },
+    {
+      "date": "2026-11-23",
+      "authorizedBy": "User chose document-resident derived bindings by decision card on 2026-11-23 (「存進 UVA 文件,同步時保留」), in the 5B thread",
+      "reason": "UVA 5B-2a: a canvas carries derived bindings next to its links; a copy starts without them",
+      "files": [
+        "src/storage.js",
+        "src/workspace.js"
+      ]
+    },
+    {
+      "date": "2026-11-23",
+      "authorizedBy": "User chose the producer contract (v2 manifest derives.refresh, output fields, two tools) by decision card on 2026-11-23 (「A 清單欄位加兩個工具(建議)」), and agreed that modules broadcast source changes, in the 5B thread",
+      "reason": "5B-2b-2: modules declare derives.refresh and may report derived objects and broadcasts",
+      "files": [
+        "src/modules/manifest.js",
+        "src/modules/mcp-tools.js",
+        "src/modules/router.js"
+      ]
+    },
+    {
+      "date": "2026-11-23",
+      "authorizedBy": "User chose module/2 for built-in modules by decision card on 2026-11-23 (「A 計算機升級成 v2 模組(建議)」) and the core index for broadcasts (「A 核心記索引(建議)」), in the 5B thread",
+      "reason": "5B-2b-3a: built-in modules may use a module/2 manifest; a broadcast reaches every document the core's index lists for that module",
+      "files": [
+        "src/modules/index.js",
+        "src/modules/manifest.js",
+        "src/modules/mcp-tools.js",
+        "src/modules/registry.js",
+        "src/modules/router.js"
+      ]
+    },
+    {
+      "date": "2026-11-23",
+      "authorizedBy": "User chose to upgrade the calculator to a module/2 module by decision card on 2026-11-23 (「A 計算機升級成 v2 模組(建議)」), in the 5B thread",
+      "reason": "5B-2b-3b: the calculator is a module/2 built-in with derives.refresh (refresh_plot), derived output and broadcast; the derives check allows a canvas-or-new maker",
+      "files": [
+        "src/builtin-modules/cas/index.js",
+        "src/modules/manifest.js"
+      ]
+    },
+    {
+      "date": "2026-11-23",
+      "authorizedBy": "User chose preview plus one-time token for overwriting a person's edit by decision card on 2026-11-24 (「A 預覽加憑證(建議)」), in the 5B thread",
+      "reason": "5B-3a: a preview (dry run) of a derived refresh and a one-time token that overwrite must carry; the derived flow state lives on the host",
+      "files": [
+        "src/modules/index.js",
+        "src/modules/mcp-tools.js",
+        "src/modules/router.js"
+      ]
+    },
+    {
+      "date": "2026-11-23",
+      "authorizedBy": "User approved the 5B design on a decision card (2026-11-21) and told the 5B thread to continue with 5B-3 on 2026-11-24 (「繼續」); the unresolved-on-import default was announced to the user, who did not object",
+      "reason": "UVA 5B-3b: bundle import reads each set's derived bindings, keeps those whose object arrives with them, and brings them in as unresolved",
+      "files": [
+        "src/bundle.js"
+      ],
+      "previousSha256": "42c26061e3d1e60086185a2c5fce4dedc2371e650e85b0d3548e5b9bfeb5b73c"
+    },
+    {
+      "date": "2026-11-23",
+      "authorizedBy": "User approved the 5B design on a decision card (2026-11-21), chose preview plus one-time token for overwrite (2026-11-24), and said 「好」 to the widget buttons as the next step (2026-11-24)",
+      "reason": "UVA 5B-3c: the objects panel shows a derived object's state and offers update, preview, overwrite (after a preview), reattach and stop-following",
+      "files": [
+        "public/visual-surface.html"
+      ],
+      "previousSha256": "472c9783aff17eb8fbee2f3b20a25d8e68fd3f1287cb58343a16cb18cb8bd5a7"
+    },
+    {
+      "date": "2026-11-23",
+      "authorizedBy": "User said 「好」 to the widget buttons as the next step (2026-11-24); Codex review findings fixed",
+      "reason": "UVA 5B-3c: review fixes (overwrite only for a conflict; bindings read again by the page)",
+      "files": [
+        "public/visual-surface.html"
+      ],
+      "previousSha256": "5d8c7457e0a8c6da477d4dae34ebb30fa4ab49fce7786833bc7d525701e1d9e9"
+    },
+    {
+      "date": "2026-11-23",
+      "authorizedBy": "User said 「好」 to the widget buttons as the next step (2026-11-24); Codex review findings fixed",
+      "reason": "UVA 5B-3c: review fixes (keep the last binding list and retry on failure; do not rebuild the panel over unapplied typing)",
+      "files": [
+        "public/visual-surface.html"
+      ],
+      "previousSha256": "5c26a623c701aa2ae74f535c11b59317b2c734196fcb5f7ffb66ba1b28f7eda1"
+    },
+    {
+      "date": "2026-11-23",
+      "authorizedBy": "User said 「好」 to the widget buttons as the next step (2026-11-24); Codex review findings fixed",
+      "reason": "UVA 5B-3c: review fixes (clear the refresh timer on dispose; show the whole preview the server returned)",
+      "files": [
+        "public/visual-surface.html"
+      ],
+      "previousSha256": "5b0f9d7738cce20acde795299250877b8bf00bf68146521bf2e14a836881e1cf"
+    },
+    {
+      "date": "2026-11-23",
+      "authorizedBy": "User said 「好」 to the widget buttons as the next step (2026-11-24); Codex review finding fixed",
+      "reason": "UVA 5B-3c: review fix (a removed binding shows again when its object is restored, so it can be linked again)",
+      "files": [
+        "public/visual-surface.html"
+      ],
+      "previousSha256": "73a78142c53bd0012338c38f7850c869caa679521a43ccc691afdd57db2b0276"
+    },
+    {
+      "date": "2026-11-23",
+      "authorizedBy": "User chose option A (adopt when opened) on a decision card on 2026-11-24, after approving the 5B design on 2026-11-21",
+      "reason": "UVA 5B-4a: derives.adopt lets a module name objects it made before bindings existed; the core records them as bindings when the document is opened",
+      "files": [
+        "src/builtin-modules/cas/index.js",
+        "src/modules/manifest.js",
+        "src/modules/router.js"
+      ]
+    },
+    {
+      "date": "2026-11-23",
+      "authorizedBy": "user 授權全域自動合併 / UVA 5B-4 (「繼續」)",
+      "reason": "5B-4a review: roll back an unsaved adoption; keep bound through notebook import",
+      "files": [
+        "src/cas/notebooks.js",
+        "src/modules/router.js"
+      ]
+    },
+    {
+      "date": "2026-11-23",
+      "authorizedBy": "user 授權全域自動合併 / UVA 5B-4",
+      "reason": "5B-4a review: capacity counts only new bindings; adoption finalization failure propagates",
+      "files": [
+        "src/modules/router.js"
+      ],
+      "previousSha256": "efa038a1ed9ff2c0270379939878d326626d5fba973783ff88e27a4ded3d3b34"
+    },
+    {
+      "date": "2026-11-23",
+      "authorizedBy": "user 授權全域自動合併 / UVA 5B-4",
+      "reason": "5B-4a review: adoption only of objects the module made",
+      "files": [
+        "src/modules/router.js"
+      ],
+      "previousSha256": "a5f3e40b01e89ac595107051499ff7cd1e16c9c7e04958f3dfe164d658faefaa"
+    },
+    {
+      "date": "2026-11-23",
+      "authorizedBy": "user 授權全域自動合併 / UVA 5B-4",
+      "reason": "5B-4a review: adoption batches drain after a finalization retry",
+      "files": [
+        "src/modules/router.js"
+      ],
+      "previousSha256": "bd2edcbadd09eea004abffd469381e0d5e39fa67893ec9cdeb5002caf0b0be0d"
+    },
+    {
+      "date": "2026-11-23",
+      "authorizedBy": "user 授權全域自動合併 / UVA 5B-4",
+      "reason": "5B-4a review: adopt a plot for its latest draw",
+      "files": [
+        "src/builtin-modules/cas/index.js"
+      ],
+      "previousSha256": "c6d6ccf3258c02f3f1d5fdc2f029b597836243becdd628945090a5ba0014d4f2"
+    },
+    {
+      "date": "2026-11-23",
+      "authorizedBy": "user 「開始」 5B-4b, 授權全域自動合併",
+      "reason": "5B-4b-1: refresh_links/autoRefresh redraw plots through the core's derived refresh",
+      "files": [
+        "src/surface/refresh.js"
+      ],
+      "previousSha256": "f7f1290c4e8b59a690c439259767ebf9a536182c8ab42d781877be58137f9c11"
+    },
+    {
+      "date": "2026-11-23",
+      "authorizedBy": "user 「開始」 5B-4b, 授權全域自動合併",
+      "reason": "5B-4b-1 review: keep plot domain, no starvation, complete binding list",
+      "files": [
+        "src/builtin-modules/cas/index.js",
+        "src/surface/refresh.js"
+      ]
+    },
+    {
+      "date": "2026-11-23",
+      "authorizedBy": "user 「開始」 5B-4b, 授權全域自動合併",
+      "reason": "5B-4b-1 review: reconcile stale links into bindings; retry error bindings",
+      "files": [
+        "src/surface/refresh.js"
+      ],
+      "previousSha256": "dde911e0d7bc37c707dbb0ebbf0f6e438bd687b66fb17a385537b0788ec69334"
+    },
+    {
+      "date": "2026-11-23",
+      "authorizedBy": "user 「開始」 5B-4b, 授權全域自動合併",
+      "reason": "5B-4b-1 review: waiting plots only; deletion from notebook record",
+      "files": [
+        "src/surface/refresh.js"
+      ],
+      "previousSha256": "6c9b6a7a4fe38512af280afe50660469be0486f95a036d523cb7c912bb840133"
+    },
+    {
+      "date": "2026-11-23",
+      "authorizedBy": "user 「開始」 5B-4b, 授權全域自動合併",
+      "reason": "5B-4b-1 review: paused documents do not use the refresh budget",
+      "files": [
+        "src/surface/refresh.js"
+      ],
+      "previousSha256": "228822219de0b0b56e4c7152d7d19b2c428d6929bb4a3732c31a4a8bf50735ac"
+    },
+    {
+      "date": "2026-11-23",
+      "authorizedBy": "Curium (「開始」 5B-4b-2, 「好」)",
+      "reason": "5B-4b-2: calculator links drop their own status",
+      "files": [
+        "src/builtin-modules/cas/index.js",
+        "src/cas/notebooks.js",
+        "src/surface/refresh.js"
+      ]
+    },
+    {
+      "date": "2026-11-23",
+      "authorizedBy": "Curium (「好」 5B-4b-2)",
+      "reason": "5B-4b-2: calculator links drop their own status (read from the cell)",
+      "files": [
+        "src/cas/notebooks.js",
+        "src/surface/refresh.js"
+      ]
+    },
+    {
+      "date": "2026-11-23",
+      "authorizedBy": "Curium (「可以繼續做有問題再問我沒有就繼續」)",
+      "reason": "5B-4b-3: server.js no longer names the calculator module (afterRunNote moved to surface/refresh.js)",
+      "files": [
+        "server.js",
+        "src/surface/refresh.js"
+      ]
+    },
+    {
+      "date": "2026-11-23",
+      "authorizedBy": "Curium (「好」 5C, 5C-1 starts without a decision)",
+      "reason": "5C-1: router discards a module's answer that arrives after the module or the refreshed object changed",
+      "files": [
+        "src/modules/router.js"
+      ],
+      "previousSha256": "006cbc2fac29796c8ae53c2ae2af18fda2ea97c388543bb50283ab2489deff57"
+    },
+    {
+      "date": "2026-11-23",
+      "authorizedBy": "Curium (「好」 5C; keep going unless a question)",
+      "reason": "5C-2: a recompute whose cell changed while it ran does not write its late answer",
+      "files": [
+        "src/builtin-modules/cas/index.js"
+      ],
+      "previousSha256": "20437bc64aa19d89406b618419dde9761463410109f8b6c24911e3812e849485"
+    },
+    {
+      "date": "2026-11-23",
+      "authorizedBy": "user decision card 2026-11-25: removable built-in module",
+      "reason": "174-2: CAS reaches Graph through manifest uses and ctx.use",
+      "files": [
+        "src/builtin-modules/cas/index.js",
+        "src/modules/manifest.js",
+        "src/modules/router.js"
+      ]
+    },
+    {
+      "date": "2026-11-23",
+      "authorizedBy": "user decision card 2026-11-25",
+      "reason": "174-2",
+      "files": [
+        "src/modules/router.js"
+      ],
+      "previousSha256": "91c99295fd8c61b73e97b71d9cd3706a1e4561aba31f6ef71a4b1fbcdf062a2c"
+    },
+    {
+      "date": "2026-11-23",
+      "authorizedBy": "user approval 2026-11-25 04:41 (#85 V1 may start)",
+      "reason": "#85 V1-1: models, writes and views in the module/2 manifest",
+      "files": [
+        "src/modules/manifest.js"
+      ],
+      "previousSha256": "3717729e9ca9b1504bdfa04622b78b61451ed6e8daa3d926218a049f11687592"
+    },
+    {
+      "date": "2026-11-23",
+      "authorizedBy": "Curium (2026-11-25, 12:56 Taipei: start V1 in small reversible PRs)",
+      "reason": "#85 V1-3: model changes in the router (output models, ctx.models), v2.models in the runtime manifest, models in the execute_module result, model store wired in the module host",
+      "files": [
+        "src/modules/index.js",
+        "src/modules/manifest.js",
+        "src/modules/mcp-tools.js",
+        "src/modules/router.js"
+      ]
+    },
+    {
+      "date": "2026-11-23",
+      "authorizedBy": "Curium (2026-11-25, 12:56 Taipei: start V1 in small reversible PRs)",
+      "reason": "#85 V1-3b: host read capabilities models.list/get in the router and discovery, instance index in the surface state",
+      "files": [
+        "src/modules/mcp-tools.js",
+        "src/modules/router.js",
+        "src/surface/mcp-tools.js"
+      ]
+    },
+    {
+      "date": "2026-11-23",
+      "authorizedBy": "Curium (2026-11-25, 12:56 Taipei: '174-4等85做完後繼續'; 05:44 UTC: finish everything)",
+      "reason": "#174-4: optional built-in module hooks init/health; the calculator's start-up and health wiring moved out of server.js",
+      "files": [
+        "server.js",
+        "src/builtin-modules/cas/index.js",
+        "src/modules/index.js"
+      ]
+    },
+    {
+      "date": "2026-11-23",
+      "authorizedBy": "Curium (2026-11-25 17:21 Taipei: '好繼續' to V2)",
+      "reason": "#85 V2-1: the declarative renderer's payload is validated against the view's reads, actions and the model schemas",
+      "files": [
+        "src/modules/manifest.js"
+      ],
+      "previousSha256": "1edc88fcb1d5b525406dab4c26f6e80bb9f0091ae94d35d62473e69c826de812"
+    },
+    {
+      "date": "2026-11-23",
+      "authorizedBy": "user: 好繼續 (#85 V2)",
+      "reason": "#85 V2-2/V2-3: module views offered and drawn on the surface",
+      "files": [
+        "src/modules/manifest.js",
+        "src/surface/mcp-tools.js",
+        "src/surface/service.js",
+        "src/surface/store.js",
+        "src/surface/widget-source.js",
+        "public/visual-surface.html",
+        "public/workbench.js"
+      ]
+    },
+    {
+      "date": "2026-11-23",
+      "authorizedBy": "user: 好繼續 (#85 V2)",
+      "reason": "#85 V2-2: surface service reads module model instances",
+      "files": [
+        "server.js"
+      ],
+      "previousSha256": "de203389f7af26d1f1b872824e1e14fa1b8b0b22b51a87615ffb3cca0ad3f41a"
+    },
+    {
+      "date": "2026-11-23",
+      "authorizedBy": "user: 繼續 (#85 V3; option C recommended, card pending)",
+      "reason": "#85 V3-C: module-view focus ring, touch targets, narrow-screen layout",
+      "files": [
+        "public/visual-surface.html"
+      ],
+      "previousSha256": "764e23ce9f0bc1c2e78c7b2dbe61e2f1bf224a252f6cc8775faa4fe8238f11b7"
+    },
+    {
+      "date": "2026-11-23",
+      "authorizedBy": "user: 都做 (#85 V3 A+B+C)",
+      "reason": "#85 V3-A: broadcast may accompany models",
+      "files": [
+        "src/modules/router.js"
+      ],
+      "previousSha256": "cf11a61d514eb8d4823e5ce2e4edbc40789c5216d2426c79904ea0c16d879288"
+    },
+    {
+      "date": "2026-11-23",
+      "authorizedBy": "user: 都做 (#85 V3 A+B+C)",
+      "reason": "#85 V3-B: bundles carry model instances",
+      "files": [
+        "server.js",
+        "src/bundle.js"
+      ]
+    },
+    {
+      "date": "2026-11-23",
+      "authorizedBy": "user: 好 (#86 F0/F1 started)",
+      "reason": "#86 F1-1: optional outputSchema, enforced in the router",
+      "files": [
+        "src/modules/manifest.js",
+        "src/modules/mcp-tools.js",
+        "src/modules/router.js"
+      ]
+    },
+    {
+      "date": "2026-11-23",
+      "authorizedBy": "user 2026-11-25 「做」 (start Flow F2, Flow View on the #85 view contract)",
+      "reason": "Register the built-in Flow module (org.estampes.flow) in the built-in module list (#86 F2)",
+      "files": [
+        "server.js",
+        "src/modules/index.js",
+        "src/modules/mcp-tools.js"
+      ]
+    },
+    {
+      "date": "2026-11-27",
+      "authorizedBy": "user decision card 2026-11-27 (授權加入) adding src/modules/permissions.js to authorizedIntegrationSeams",
+      "reason": "U3 sandboxed-web renderer: the new high-risk permission ui.sandboxed-frame is listed in src/modules/permissions.js; other legacy source fingerprints stay intact",
+      "files": [
+        "src/modules/permissions.js"
+      ]
+    },
+    {
+      "date": "2026-12-08",
+      "authorizedBy": "user decision card 2026-12-08 (授權加入整合縫) adding src/image-store.js to authorizedIntegrationSeams",
+      "reason": "downloadImage sent no User-Agent so Wikimedia answered 403 (#302); add a generic User-Agent header to image downloads; other legacy source fingerprints stay intact",
+      "files": [
+        "src/image-store.js"
+      ]
+    },
+    {
+      "date": "2026-12-08",
+      "authorizedBy": "User chose the decision card option \"授權並更新封存紀錄\" (2026-12-08, thread 修復模組共用 view id 衝突)",
+      "reason": "#305: surface panel instance ids were counted per module, so two modules declaring the same view id got the same instance id; the number is now the first one free across the whole surface",
+      "files": [
+        "src/surface/service.js"
+      ],
+      "previousSha256": "db6bbb71c448fd1ffd88d1e00d8ffe954da75a8d057723214ae4c1ff154c44fa"
+    },
+    {
+      "date": "2026-12-22",
+      "authorizedBy": "user decision card 2026-12-22 (合併，含封存例外) adding src/builtin-modules/graph/index.js to authorizedIntegrationSeams",
+      "reason": "#78: set_axes and plot_function accept quad for axes laid on a tilted picture; other legacy source fingerprints stay intact",
+      "files": [
+        "src/builtin-modules/graph/index.js"
+      ],
+      "previousSha256": "5e727dc6603c9ae42ff5b6697f4b883a525d57e188920ac042da04e4616f18eb"
+    },
+    {
+      "date": "2026-12-22",
+      "authorizedBy": "User chose the decision card option \"加例外並合併\" (2026-12-22, thread 改善 AI 試用回饋的卡點)",
+      "reason": "plot_result ignored the label it was given and wrote long formulas as custom labels that are never shortened; other legacy source fingerprints stay intact",
+      "files": [
+        "src/builtin-modules/cas/index.js"
+      ],
+      "previousSha256": "f5cf5f48622f400d608a26b1a0517b785b2aa648cd73791672babc4f424a0fbb"
+    },
+    {
+      "date": "2026-12-22",
+      "authorizedBy": "User chose the decision card option \"加例外並合併\" (2026-12-22, thread 改善 AI 試用回饋的卡點)",
+      "reason": "manage_surface_panels did not list the panels when refused, nor say which stored instance an opened module view shows; other legacy source fingerprints stay intact",
+      "files": [
+        "src/surface/mcp-tools.js"
+      ],
+      "previousSha256": "8482723d6c2f8a981b6b2ed369489f881c98eb856de84f6557c3a2b6c3db957a"
+    },
+    {
+      "date": "2026-12-22",
+      "authorizedBy": "User chose the decision card option \"加例外並合併\" (2026-12-22, thread 改善 AI 試用回饋的卡點)",
+      "reason": "one place resolves the panel a caller means by a module id or panel id alone; other legacy source fingerprints stay intact",
+      "files": [
+        "src/surface/service.js"
+      ],
+      "previousSha256": "c7a2c9ca9820a124cd007c455763014ab6f36e3ec86a3a70177e39391b2fbf10"
+    },
+    {
+      "date": "2026-12-22",
+      "authorizedBy": "user 「不要硬編碼」「全部繼續」, in the flow-chaining thread",
+      "reason": "#86: calculator steps with a declared outputSchema (compute, compute_number) so flow steps can pass results on",
+      "files": [
+        "src/builtin-modules/cas/index.js"
+      ],
+      "previousSha256": "f5cf5f48622f400d608a26b1a0517b785b2aa648cd73791672babc4f424a0fbb"
+    },
+    {
+      "date": "2026-12-22",
+      "authorizedBy": "user 「不要硬編碼」「全部繼續」, in the flow-chaining thread",
+      "reason": "#86 review fixes: a single solve solution gives a number; text is only passed on when it can be evaluated again",
+      "files": [
+        "src/builtin-modules/cas/index.js"
+      ],
+      "previousSha256": "63590f453dc818a5d66f01e24793773cf9e3eacd7c70c948dbfc2e97e6c8983a"
+    },
+    {
+      "date": "2026-12-22",
+      "authorizedBy": "user 「不要硬編碼」「全部繼續」, in the flow-chaining thread",
+      "reason": "#86 review fix: a solution set is not passed on as an expression",
+      "files": [
+        "src/builtin-modules/cas/index.js"
+      ],
+      "previousSha256": "699e7a72a18dbf0175c263dcd59933479a780a64371c187064766fe61ac09ecc"
+    },
+    {
+      "date": "2026-12-22",
+      "authorizedBy": "user 「不要硬編碼」「全部繼續」, in the flow-chaining thread",
+      "reason": "#86 review fixes: nothing is passed on from an undefined result; latex follows the single solution",
+      "files": [
+        "src/builtin-modules/cas/index.js"
+      ],
+      "previousSha256": "e516535f995c83437d855a9e3437cd912cd703e9e528f375aba38954dc7b7694"
+    },
+    {
+      "date": "2026-12-22",
+      "authorizedBy": "user 「不要硬編碼」「全部繼續」, in the flow-chaining thread",
+      "reason": "#86 review fix: no LaTeX output from compute, it does not round-trip",
+      "files": [
+        "src/builtin-modules/cas/index.js"
+      ],
+      "previousSha256": "2600102b689a9d5f70ae479f38f164319b1295729241ee14b51e51bf9e5a150c"
+    },
+    {
+      "date": "2026-12-22",
+      "authorizedBy": "user 「不要硬編碼」「全部繼續」, in the flow-chaining thread",
+      "reason": "PR #353 review: pass a Flow step's text only when reading it back gives the same expression.",
+      "files": [
+        "src/builtin-modules/cas/index.js"
+      ],
+      "previousSha256": "293dcfc44141c0b3527d571c65ee257777985ca01e6e0ef0aed3bc4b98553eca"
+    },
+    {
+      "date": "2026-12-22",
+      "authorizedBy": "user 「不要硬編碼」「全部繼續」, in the flow-chaining thread",
+      "reason": "PR #357 review: the deletions the core adds when a drawing step runs again do not count against a module's batch limit.",
+      "files": [
+        "src/scene/scene-ops.js"
+      ],
+      "previousSha256": "44b8b1e651c233405f9a57fb28afc1cd48905370e6383173c108f5577ac5df4e"
+    },
+    {
+      "date": "2026-12-22",
+      "authorizedBy": "user 「不要硬編碼」「全部繼續」, in the flow-chaining thread",
+      "reason": "PR #357 review: plot_function accepts the quad its axes already have, so a drawing step can run again.",
+      "files": [
+        "src/builtin-modules/graph/index.js"
+      ],
+      "previousSha256": "5e727dc6603c9ae42ff5b6697f4b883a525d57e188920ac042da04e4616f18eb"
+    },
+    {
+      "date": "2026-12-22",
+      "authorizedBy": "user 「不要硬編碼」「全部繼續」, in the flow-chaining thread",
+      "reason": "A working job is never pruned from the job list, so a flow step waiting for it cannot take it for gone and send the same work twice (#86).",
+      "files": [
+        "src/modules/jobs.js"
+      ],
+      "previousSha256": "e1982aa89a64af912956227809c2aec9e6525273ae503cd7245d8b5162db08f7"
+    },
+    {
+      "date": "2026-12-23",
+      "authorizedBy": "user 「全部繼續」 in the project chat, for the drawing batches",
+      "reason": "Canvas drawing batch 3: fill opacity, text style, draw order and groups, kept beside the props so older builds keep the objects.",
+      "files": [
+        "src/scene/objects.js"
+      ],
+      "previousSha256": "86ba234471565b06327f5653bf15430d28c070ebf7036dbd7f16970fc61ea4d6"
+    },
+    {
+      "date": "2026-12-23",
+      "authorizedBy": "user 「全部繼續」 in the project chat, for the drawing batches",
+      "reason": "Canvas drawing batch 3: fill opacity, text style, draw order and groups, kept beside the props so older builds keep the objects.",
+      "files": [
+        "src/scene/scene-ops.js"
+      ],
+      "previousSha256": "55bd002f8e7205dbceac4117723510c073b0bb0f377ef82e53f36eccd5565292"
+    },
+    {
+      "date": "2026-12-23",
+      "authorizedBy": "user 「全部繼續」 in the project chat, for the drawing batches",
+      "reason": "Canvas drawing batch 4: renderCanvas can also give the canvas as one self-contained SVG, for the download.",
+      "files": [
+        "src/scene/canvas-render.js"
+      ],
+      "previousSha256": "b5d39c3d0719706b1c90e0895db586b5f3ff9efdb0a191a62e4b533fe8ab9602"
+    },
+    {
+      "date": "2026-12-23",
+      "authorizedBy": "user's request to make log mean the same in the calculator and the graph, in the flow-chaining thread",
+      "reason": "The calculator's LaTeX writes the natural logarithm as \\ln, matching what it and the graph read; \\log is base 10 to both.",
+      "files": [
+        "cas-service/estampes_cas/ops.py"
+      ],
+      "previousSha256": "b9d490f35846362f2ab4d39b28dbe004319614e44299c681e8499b07eedd10c3"
+    },
+    {
+      "date": "2026-12-23",
+      "authorizedBy": "user's request to make log mean the same in the calculator and the graph, in the flow-chaining thread",
+      "reason": "The calculator's LaTeX writes the natural logarithm as \\ln, matching what it and the graph read; \\log is base 10 to both.",
+      "files": [
+        "cas-service/estampes_cas/serialize.py"
+      ],
+      "previousSha256": "4d834c8c760a2e0e7c8fd5944beacca7ea3add0928cdd01ee51371aa4d421a92"
+    },
+    {
+      "date": "2026-12-23",
+      "authorizedBy": "user 「全部繼續」, with the user's live-test report that evaluate does not substitute, in the flow-chaining thread",
+      "reason": "The calculator refuses subs on operations other than substitute instead of ignoring it.",
+      "files": [
+        "cas-service/estampes_cas/ops.py"
+      ],
+      "previousSha256": "d070de7b91d794c27c1f79b8d39a8e1ebdcf17678dedce06fdafbc703d102a13"
     }
   ]
 }

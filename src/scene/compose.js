@@ -2,6 +2,7 @@ import sharp from "sharp";
 import { applySceneOps, canvasObjects } from "./scene-ops.js";
 import { moduleLayer, canvasMarks } from "../canvas-state.js";
 import { serializeCanvas, restoreCanvas } from "../storage.js";
+import { defaultName } from "../i18n/names.js";
 
 const full={x:0,y:0,x2:1,y2:1};
 async function png(entry){
@@ -24,21 +25,22 @@ export async function composeCanvas(target, source=null, region=full){
   const create=(type,props,name)=>applySceneOps(target,[{op:"object.create",type,props}],{author:"user"},{layer:name}).created[0];
   try{
     if(targetBase){
-      const id=create("image",{png:targetBase,region:full,source:target.imageId},"原始圖片");
+      const id=create("image",{png:targetBase,region:full,source:target.imageId},defaultName("name.copy.original"));
       const layer=target.objects.get(id).layer;
       target.layers=[target.layers.find(l=>l.id===layer),...target.layers.filter(l=>l.id!==layer)];
       target.baseAsObject=true;
     }
     if(!source)return {created:[]};
     const layerMap=new Map(),idMap=new Map(),created=[];
-    const prefix="複本 "+(source.fileName||source.imageId)+" · ";
-    if(sourceBase)created.push(create("image",{png:sourceBase,region,source:source.imageId},prefix+"圖片"));
-    for(const l of sourceState.layers){const next=moduleLayer(target,prefix+l.name+" "+(target.objectSeq??0),l.module);Object.assign(next,{author:l.author,opacity:l.opacity,visible:l.visible,locked:l.locked});layerMap.set(l.id,next.id);}
+    const from=source.fileName||source.imageId,copyName=key=>defaultName(key,{source:from});
+    if(sourceBase)created.push(create("image",{png:sourceBase,region,source:source.imageId},copyName("name.copy.image")));
+    for(const l of sourceState.layers){const next=moduleLayer(target,defaultName("name.copy.layer",{source:from,layer:{name:l.name,...(l.nameKey?{nameKey:l.nameKey,nameParams:l.nameParams}:{})},n:target.objectSeq??0}),l.module);Object.assign(next,{author:l.author,opacity:l.opacity,visible:l.visible,locked:l.locked});layerMap.set(l.id,next.id);}
     for(const old of [...(sourceState.objects??[])].sort((a,b)=>(a.type==="axes-2d"?-1:0)-(b.type==="axes-2d"?-1:0))){
       if(old.visibility!=="public")continue;
       const p=structuredClone(old.props);
       if(p.frame)p.frame=idMap.get(p.frame);
       if(old.type==="axes-2d")p.region=rect(p.region??{x:.08,y:.07,x2:.96,y2:.9});
+      if(old.type==="axes-2d"&&p.quad)p.quad=p.quad.map(([x,y])=>{const q=point(x,y);return [q.x,q.y];});
       if(old.type==="image")p.region=rect(p.region);
       if(old.type==="shape"&&(p.space??"canvas")==="canvas"){
         if(p.x!==undefined)Object.assign(p,point(p.x,p.y));
@@ -46,7 +48,7 @@ export async function composeCanvas(target, source=null, region=full){
         if(p.points)p.points=p.points.map(([x,y])=>{const q=point(x,y);return [q.x,q.y];});
         if(p.r)p.r*=sx;
       }
-      const id=create(old.type,p,prefix+"物件"),next=target.objects.get(id);
+      const id=create(old.type,p,copyName("name.copy.object")),next=target.objects.get(id);
       if(layerMap.has(old.layer))next.layer=layerMap.get(old.layer);
       next.derivedFrom={image:source.imageId,object:old.id};idMap.set(old.id,id);created.push(id);
     }
@@ -56,7 +58,7 @@ export async function composeCanvas(target, source=null, region=full){
       Object.assign(m,point(old.x,old.y));
       if(old.x2!==undefined){const q=point(old.x2,old.y2);m.x2=q.x;m.y2=q.y;}
       if(old.points)m.points=old.points.map(q=>point(q.x,q.y));
-      m.layer=layerMap.get(old.layer)??moduleLayer(target,prefix+"標註").id;
+      m.layer=layerMap.get(old.layer)??moduleLayer(target,copyName("name.copy.marks")).id;
       m.derivedFrom={image:source.imageId,mark:old.id};
       if(m.evidence)m.evidence=m.evidence.map(e=>e.image===source.imageId&&e.region?{...e,image:target.imageId,region:[region.x+e.region[0]*sx,region.y+e.region[1]*sy,region.x+e.region[2]*sx,region.y+e.region[3]*sy]}:e);
       target.marks.set(m.id,m);

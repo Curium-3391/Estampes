@@ -5,11 +5,11 @@
   "nameI18n": {
     "zh-TW": "函數圖"
   },
-  "description": "Plot mathematical functions and data on cartesian axes. Plots stay editable: they keep the expression, domain and axes, so changing sin(x) to sin(2x) re-computes the curve.",
+  "description": "Plot functions, parametric and implicit curves, 3D surfaces and data. Plots stay editable: they keep their formulas, so changing sin(x) to sin(2x) re-computes the curve.",
   "descriptionI18n": {
-    "zh-TW": "在座標軸上畫數學函數與資料點。圖形保持可編輯：保留算式、定義域與座標軸，把 sin(x) 改成 sin(2x) 會重新計算曲線。"
+    "zh-TW": "畫函數、參數式曲線、隱函數曲線、3D 曲面與資料點。圖形保持可編輯：保留算式，把 sin(x) 改成 sin(2x) 會重新計算曲線。"
   },
-  "version": "1.0.0",
+  "version": "1.2.0",
   "publisher": {
     "name": "Estampes Project",
     "url": "https://github.com/Curium-3391/Estampes"
@@ -43,6 +43,22 @@
           "expression"
         ],
         "properties": {
+          "quad": {
+            "type": "array",
+            "minItems": 4,
+            "maxItems": 4,
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "minimum": -1,
+                "maximum": 2
+              },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "description": "Lay the axes on a tilted screen or chart: four image points (0..1) of the plot area in the order data (xMin,yMax), (xMax,yMax), (xMax,yMin), (xMin,yMin). calibrate_frame returns them as axes.quad together with the matching xRange and yRange"
+          },
           "expression": {
             "type": "string",
             "maxLength": 256,
@@ -134,7 +150,7 @@
       ],
       "profile": {
         "whenToUse": "Plot y = f(x) from a formula so the user can edit it later.",
-        "whenNotToUse": "Data without a formula, implicit curves, 3D or parametric plots.",
+        "whenNotToUse": "Data without a formula; implicit curves (plot_implicit), parametric curves (plot_parametric), 3D (plot_3d).",
         "inputLimits": "Expression up to 256 characters in x; one curve per call.",
         "cost": {
           "latency": "instant",
@@ -159,7 +175,7 @@
       "profileI18n": {
         "zh-TW": {
           "whenToUse": "用公式畫 y = f(x)，之後使用者可以再編輯。",
-          "whenNotToUse": "沒有公式的資料、隱函數、3D 或參數式曲線。",
+          "whenNotToUse": "沒有公式的資料；隱函數（用 plot_implicit）、參數式曲線（用 plot_parametric）、3D（用 plot_3d）。",
           "inputLimits": "算式最多 256 字元、變數 x；每次一條曲線。",
           "cost": {
             "latency": "instant",
@@ -184,12 +200,569 @@
       }
     },
     {
+      "id": "plot_parametric",
+      "title": "Plot a parametric curve",
+      "titleI18n": {
+        "zh-TW": "畫參數式曲線"
+      },
+      "description": "Plot the curve (x(t), y(t)), e.g. a circle, ellipse, spiral, cycloid, Lissajous figure or a polar curve r(t) as x = r(t) cos(t), y = r(t) sin(t). New axes use equal units on both axes and fit the curve. Expressions use t and the same operators and functions as plot_function.",
+      "target": "canvas-or-new",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "x",
+          "y"
+        ],
+        "properties": {
+          "x": {
+            "type": "string",
+            "maxLength": 256,
+            "description": "x(t), e.g. 3 cos(t)"
+          },
+          "y": {
+            "type": "string",
+            "maxLength": 256,
+            "description": "y(t), e.g. 2 sin(t)"
+          },
+          "tRange": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "[tmin, tmax]; default [0, 2π]"
+          },
+          "frame": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "id of the axes to draw on, when the canvas has several"
+          },
+          "color": {
+            "type": "string",
+            "enum": [
+              "blue",
+              "red",
+              "green",
+              "gold",
+              "magenta",
+              "cyan",
+              "black",
+              "gray"
+            ]
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "Custom legend text; empty hides it"
+          },
+          "labelMode": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "custom"
+            ],
+            "description": "auto follows the current expression; custom preserves label. Default custom when label is supplied, otherwise auto."
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "Title of NEW axes"
+          },
+          "xRange": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "x range of NEW axes; default fits the domain (±2π for trigonometric functions, else ±10)"
+          },
+          "yRange": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "y range of NEW axes; default fits the curve"
+          }
+        }
+      },
+      "examples": [
+        {
+          "description": "an ellipse",
+          "params": {
+            "x": "3 cos(t)",
+            "y": "2 sin(t)"
+          }
+        },
+        {
+          "description": "a spiral",
+          "params": {
+            "x": "t cos(t)",
+            "y": "t sin(t)",
+            "tRange": [
+              0,
+              18.84955592153876
+            ]
+          }
+        }
+      ],
+      "profile": {
+        "whenToUse": "Plot a curve given as x(t) and y(t), including polar curves.",
+        "whenNotToUse": "y = f(x) (use plot_function), an equation in x and y (use plot_implicit), 3D.",
+        "inputLimits": "Two expressions of up to 256 characters in t.",
+        "cost": {
+          "latency": "instant",
+          "resource": "Calculated on this server; at most a few thousand evaluations."
+        },
+        "dataFlow": {
+          "leavesServer": false,
+          "sends": "Nothing leaves the server."
+        },
+        "reliability": {
+          "kind": "exact",
+          "note": "Computed from the parsed expressions by adaptive sampling over t; jumps are not joined.",
+          "verify": "Look at the preview: check the ends and a few values of t."
+        },
+        "fallbacks": [
+          {
+            "when": "an expression is refused",
+            "then": "Rewrite it with the supported functions or plot sampled points with plot_points."
+          }
+        ]
+      },
+      "profileI18n": {
+        "zh-TW": {
+          "whenToUse": "畫以 x(t)、y(t) 表示的曲線，極座標曲線也可以。",
+          "whenNotToUse": "y = f(x)（用 plot_function）、x 與 y 的方程式（用 plot_implicit）、3D。",
+          "inputLimits": "兩個變數 t 的算式，各最多 256 字元。",
+          "cost": {
+            "latency": "instant",
+            "resource": "在這台伺服器計算，最多幾千次取樣。"
+          },
+          "dataFlow": {
+            "leavesServer": false,
+            "sends": "沒有任何資料離開伺服器。"
+          },
+          "reliability": {
+            "kind": "exact",
+            "note": "依解析後的算式沿 t 自適應取樣；跳躍處不會被連起來。",
+            "verify": "看預覽圖：檢查端點和幾個 t 值。"
+          },
+          "fallbacks": [
+            {
+              "when": "算式被拒絕",
+              "then": "改用支援的函數，或用 plot_points 畫取樣點。"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "plot_implicit",
+      "title": "Plot an implicit curve",
+      "titleI18n": {
+        "zh-TW": "畫隱函數曲線"
+      },
+      "description": "Plot the curve of an equation in x and y, e.g. x^2 + y^2 = 25, x*y = 1 or y^2 = x^3 - x; an expression without = means = 0. New axes use equal units on both axes and fit a closed curve, else span about ±10. The curve is traced where the two sides' difference changes sign, so a curve that only touches zero, such as (x - y)^2 = 0, is not found: write x - y = 0.",
+      "target": "canvas-or-new",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "equation"
+        ],
+        "properties": {
+          "equation": {
+            "type": "string",
+            "maxLength": 256,
+            "description": "e.g. x^2 + y^2 = 25"
+          },
+          "frame": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "id of the axes to draw on, when the canvas has several"
+          },
+          "color": {
+            "type": "string",
+            "enum": [
+              "blue",
+              "red",
+              "green",
+              "gold",
+              "magenta",
+              "cyan",
+              "black",
+              "gray"
+            ]
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "Custom legend text; empty hides it"
+          },
+          "labelMode": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "custom"
+            ],
+            "description": "auto follows the current expression; custom preserves label. Default custom when label is supplied, otherwise auto."
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "Title of NEW axes"
+          },
+          "xRange": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "x range of NEW axes; default fits the domain (±2π for trigonometric functions, else ±10)"
+          },
+          "yRange": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "y range of NEW axes; default fits the curve"
+          }
+        }
+      },
+      "examples": [
+        {
+          "description": "a circle",
+          "params": {
+            "equation": "x^2 + y^2 = 25"
+          }
+        },
+        {
+          "description": "an elliptic curve",
+          "params": {
+            "equation": "y^2 = x^3 - x",
+            "xRange": [
+              -3,
+              3
+            ],
+            "yRange": [
+              -3,
+              3
+            ]
+          }
+        }
+      ],
+      "profile": {
+        "whenToUse": "Plot a curve given by an equation in x and y that is not solved for y: conics, level curves.",
+        "whenNotToUse": "y = f(x) (use plot_function), x(t) and y(t) (use plot_parametric), inequalities, 3D.",
+        "inputLimits": "One equation of up to 256 characters in x and y.",
+        "cost": {
+          "latency": "instant",
+          "resource": "Calculated on this server; at most a few thousand evaluations."
+        },
+        "dataFlow": {
+          "leavesServer": false,
+          "sends": "Nothing leaves the server."
+        },
+        "reliability": {
+          "kind": "heuristic",
+          "note": "Traced on a 240 × 160 grid: very small loops and places where the curve only touches zero are missed.",
+          "verify": "Look at the preview and zoom the axes in where detail matters."
+        },
+        "fallbacks": [
+          {
+            "when": "part of the curve is missing",
+            "then": "Use set_axes to zoom in, or write the curve with plot_parametric."
+          }
+        ]
+      },
+      "profileI18n": {
+        "zh-TW": {
+          "whenToUse": "畫沒有解成 y 的 x、y 方程式曲線：圓錐曲線、等值線。",
+          "whenNotToUse": "y = f(x)（用 plot_function）、x(t) 與 y(t)（用 plot_parametric）、不等式、3D。",
+          "inputLimits": "一個變數 x、y 的方程式，最多 256 字元。",
+          "cost": {
+            "latency": "instant",
+            "resource": "在這台伺服器計算，最多幾千次取樣。"
+          },
+          "dataFlow": {
+            "leavesServer": false,
+            "sends": "沒有任何資料離開伺服器。"
+          },
+          "reliability": {
+            "kind": "heuristic",
+            "note": "在 240 × 160 的格點上追蹤：很小的迴圈和只碰到零的地方會漏掉。",
+            "verify": "看預覽圖，重要的細節把座標軸放大。"
+          },
+          "fallbacks": [
+            {
+              "when": "曲線缺了一部分",
+              "then": "用 set_axes 放大，或改用 plot_parametric 表示。"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "plot_3d",
+      "title": "Plot in 3D",
+      "titleI18n": {
+        "zh-TW": "畫 3D 圖"
+      },
+      "description": "Plot in three dimensions, seen from an angle the user can turn: a surface z = f(x, y) (give z), a parametric surface (x, y, z of u and v with uRange and vRange) or a space curve (x, y, z of t with tRange). Without a canvas a new blank canvas is created. It draws its own 3D box and does not use 2D axes.",
+      "target": "canvas-or-new",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "z"
+        ],
+        "properties": {
+          "z": {
+            "type": "string",
+            "maxLength": 256,
+            "description": "z = f(x, y), or z(u, v), or z(t)"
+          },
+          "x": {
+            "type": "string",
+            "maxLength": 256,
+            "description": "x(u, v) or x(t)"
+          },
+          "y": {
+            "type": "string",
+            "maxLength": 256,
+            "description": "y(u, v) or y(t)"
+          },
+          "xRange": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "surface z = f(x, y): default [-5, 5]"
+          },
+          "yRange": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "surface z = f(x, y): default [-5, 5]"
+          },
+          "uRange": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "parametric surface; default [0, 2π]"
+          },
+          "vRange": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "parametric surface; default [0, π]"
+          },
+          "tRange": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "space curve; default [0, 2π]"
+          },
+          "zRange": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "[zmin, zmax]; default fits the values"
+          },
+          "azimuth": {
+            "type": "number",
+            "minimum": -360,
+            "maximum": 360,
+            "description": "view angle around the z axis in degrees; default -60"
+          },
+          "elevation": {
+            "type": "number",
+            "minimum": -90,
+            "maximum": 90,
+            "description": "view angle above the x-y plane in degrees; default 30"
+          },
+          "samples": {
+            "type": "integer",
+            "minimum": 6,
+            "maximum": 22,
+            "description": "faces per side of a surface; default 16"
+          },
+          "region": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "x",
+              "y",
+              "x2",
+              "y2"
+            ],
+            "properties": {
+              "x": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "y": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "x2": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "y2": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              }
+            },
+            "description": "part of the canvas the plot occupies"
+          },
+          "color": {
+            "type": "string",
+            "enum": [
+              "blue",
+              "red",
+              "green",
+              "gold",
+              "magenta",
+              "cyan",
+              "black",
+              "gray"
+            ]
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "custom legend; empty hides it"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 80
+          }
+        }
+      },
+      "examples": [
+        {
+          "description": "a saddle",
+          "params": {
+            "z": "x^2/5 - y^2/5"
+          }
+        },
+        {
+          "description": "a helix",
+          "params": {
+            "x": "cos(t)",
+            "y": "sin(t)",
+            "z": "t/6",
+            "tRange": [
+              0,
+              25.132741228718345
+            ]
+          }
+        },
+        {
+          "description": "a torus",
+          "params": {
+            "x": "(3+cos(v))cos(u)",
+            "y": "(3+cos(v))sin(u)",
+            "z": "sin(v)",
+            "uRange": [
+              0,
+              6.283185307179586
+            ],
+            "vRange": [
+              0,
+              6.283185307179586
+            ]
+          }
+        }
+      ],
+      "profile": {
+        "whenToUse": "Plot in three dimensions: a surface z = f(x, y), a parametric surface (sphere, torus) or a space curve (helix).",
+        "whenNotToUse": "Curves in a plane (plot_function, plot_parametric, plot_implicit), 3D implicit surfaces, 3D data points.",
+        "inputLimits": "Expressions up to 256 characters; one surface or curve per call.",
+        "cost": {
+          "latency": "instant",
+          "resource": "Calculated on this server; at most a few thousand evaluations."
+        },
+        "dataFlow": {
+          "leavesServer": false,
+          "sends": "Nothing leaves the server."
+        },
+        "reliability": {
+          "kind": "heuristic",
+          "note": "A faceted drawing: faces are painted far to near, so surfaces that cut through themselves can overlap wrongly, and detail finer than a face is missed.",
+          "verify": "Look at the preview from two angles."
+        },
+        "fallbacks": [
+          {
+            "when": "the shape is hard to read",
+            "then": "Turn it with update_plot azimuth/elevation."
+          }
+        ]
+      },
+      "profileI18n": {
+        "zh-TW": {
+          "whenToUse": "畫 3D：曲面 z = f(x, y)、參數曲面（球、環面）或空間曲線（螺旋線）。",
+          "whenNotToUse": "平面上的曲線（plot_function、plot_parametric、plot_implicit）、3D 隱函數曲面、3D 資料點。",
+          "inputLimits": "算式最多 256 字元；每次一個曲面或一條曲線。",
+          "cost": {
+            "latency": "instant",
+            "resource": "在這台伺服器計算，最多幾千次取樣。"
+          },
+          "dataFlow": {
+            "leavesServer": false,
+            "sends": "沒有任何資料離開伺服器。"
+          },
+          "reliability": {
+            "kind": "heuristic",
+            "note": "以小面拼成並由遠到近繪製，自我相交的曲面可能疊錯，比一個小面還細的細節會漏掉。",
+            "verify": "從兩個角度看預覽圖。"
+          },
+          "fallbacks": [
+            {
+              "when": "形狀看不清楚",
+              "then": "用 update_plot 的 azimuth／elevation 轉動。"
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "update_plot",
       "title": "Change a plot",
       "titleI18n": {
         "zh-TW": "修改函數圖"
       },
-      "description": "Change an existing function plot: a new expression, domain, colour or label. The curve is re-computed; the object keeps its id.",
+      "description": "Change an existing plot: a new expression and domain (function), x, y and tRange (parametric), equation (implicit) or the formula, ranges and view angles (3D: azimuth, elevation turn it), colour or label. The curve is re-computed; the object keeps its id.",
       "target": "canvas",
       "inputSchema": {
         "type": "object",
@@ -239,6 +812,98 @@
               "custom"
             ],
             "description": "Set auto to resume formula labels; setting label alone selects custom."
+          },
+          "equation": {
+            "type": "string",
+            "maxLength": 256,
+            "description": "implicit plots: the new equation"
+          },
+          "x": {
+            "type": "string",
+            "maxLength": 256,
+            "description": "parametric plots: the new x(t)"
+          },
+          "y": {
+            "type": "string",
+            "maxLength": 256,
+            "description": "parametric plots: the new y(t)"
+          },
+          "tRange": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "parametric plots: [tmin, tmax]"
+          },
+          "z": {
+            "type": "string",
+            "maxLength": 256,
+            "description": "3D plots: the new z"
+          },
+          "xRange": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "3D surface: [xmin, xmax]"
+          },
+          "yRange": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "3D surface: [ymin, ymax]"
+          },
+          "uRange": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "3D parametric surface"
+          },
+          "vRange": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "3D parametric surface"
+          },
+          "zRange": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "3D plots: [zmin, zmax]; default fits the values"
+          },
+          "azimuth": {
+            "type": "number",
+            "minimum": -360,
+            "maximum": 360,
+            "description": "3D plots: view angle around the z axis in degrees; default -60"
+          },
+          "elevation": {
+            "type": "number",
+            "minimum": -90,
+            "maximum": 90,
+            "description": "3D plots: view angle above the x-y plane in degrees; default 30"
+          },
+          "samples": {
+            "type": "integer",
+            "minimum": 6,
+            "maximum": 22,
+            "description": "3D plots: faces per side of a surface; default 16"
           }
         }
       },
@@ -254,7 +919,7 @@
       "profile": {
         "whenToUse": "Change the formula, domain, colour or label of a plot you made.",
         "whenNotToUse": "Plots another module made, or a plot that was deleted.",
-        "inputLimits": "Refer to the plot by its object id.",
+        "inputLimits": "Refer to the plot by its object id; give the fields of its kind.",
         "cost": {
           "latency": "instant",
           "resource": "Calculated on this server; at most a few thousand evaluations."
@@ -314,6 +979,22 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "quad": {
+            "type": "array",
+            "minItems": 4,
+            "maxItems": 4,
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "minimum": -1,
+                "maximum": 2
+              },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "description": "Lay the axes on a tilted screen or chart: four image points (0..1) of the plot area in the order data (xMin,yMax), (xMax,yMax), (xMax,yMin), (xMin,yMin). calibrate_frame returns them as axes.quad together with the matching xRange and yRange"
+          },
           "object": {
             "type": "string",
             "maxLength": 64,
@@ -514,6 +1195,312 @@
               "then": "改用支援的函數（sin cos tan sqrt abs exp ln log floor min max），或用 plot_points 畫取樣點。"
             }
           ]
+        }
+      }
+    },
+    {
+      "id": "draw_circle",
+      "title": "Draw a circle",
+      "titleI18n": {
+        "zh-TW": "畫圓"
+      },
+      "description": "Draw one circle from its centre and radius. On axes (frame) it is a circle in the data; otherwise the radius is a fraction of the canvas width.",
+      "target": "canvas-or-new",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "cx",
+          "cy",
+          "radius"
+        ],
+        "properties": {
+          "cx": {
+            "type": "number",
+            "description": "centre x"
+          },
+          "cy": {
+            "type": "number",
+            "description": "centre y"
+          },
+          "radius": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "frame": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "id of the axes: coordinates are then axis units, y up; without it they are canvas fractions 0..1 from the top left"
+          },
+          "color": {
+            "type": "string",
+            "maxLength": 16,
+            "description": "gold (default), blue, red, green, yellow, magenta, cyan, white, black, gray, ink or #rrggbb"
+          },
+          "width": {
+            "type": "number",
+            "minimum": 0.2,
+            "maximum": 12
+          },
+          "dash": {
+            "type": "string",
+            "enum": [
+              "solid",
+              "dashed",
+              "dotted"
+            ]
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "text written beside the figure"
+          }
+        }
+      },
+      "profile": {
+        "whenToUse": "Draw a circle whose centre and radius are known, e.g. from calculated values.",
+        "whenNotToUse": "Marking something in a picture for review: use an annotation.",
+        "inputLimits": "Finite numbers; one figure per call.",
+        "cost": {
+          "latency": "instant",
+          "resource": "Calculated on this server."
+        },
+        "dataFlow": {
+          "leavesServer": false,
+          "sends": "Nothing leaves the server."
+        },
+        "reliability": {
+          "kind": "exact",
+          "note": "Draws exactly the coordinates given.",
+          "verify": "Look at the preview."
+        }
+      },
+      "profileI18n": {
+        "zh-TW": {
+          "whenToUse": "要畫圓心和半徑已知的圓，例如由計算結果得到。",
+          "whenNotToUse": "要在圖片上做供審閱的標記：請用標註。",
+          "inputLimits": "數值必須是有限的數字；每次畫一個圖形。",
+          "cost": {
+            "latency": "instant",
+            "resource": "在這台伺服器計算。"
+          },
+          "dataFlow": {
+            "leavesServer": false,
+            "sends": "沒有任何資料離開伺服器。"
+          },
+          "reliability": {
+            "kind": "exact",
+            "note": "完全依照給定的座標繪製。",
+            "verify": "看預覽圖。"
+          }
+        }
+      }
+    },
+    {
+      "id": "draw_point",
+      "title": "Draw a point",
+      "titleI18n": {
+        "zh-TW": "畫點"
+      },
+      "description": "Draw one point.",
+      "target": "canvas-or-new",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "x",
+          "y"
+        ],
+        "properties": {
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          },
+          "frame": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "id of the axes: coordinates are then axis units, y up; without it they are canvas fractions 0..1 from the top left"
+          },
+          "color": {
+            "type": "string",
+            "maxLength": 16,
+            "description": "gold (default), blue, red, green, yellow, magenta, cyan, white, black, gray, ink or #rrggbb"
+          },
+          "width": {
+            "type": "number",
+            "minimum": 0.2,
+            "maximum": 12
+          },
+          "dash": {
+            "type": "string",
+            "enum": [
+              "solid",
+              "dashed",
+              "dotted"
+            ]
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "text written beside the figure"
+          }
+        }
+      },
+      "profile": {
+        "whenToUse": "Draw a single point at known coordinates.",
+        "whenNotToUse": "Many data points: use plot_points.",
+        "inputLimits": "Finite numbers; one figure per call.",
+        "cost": {
+          "latency": "instant",
+          "resource": "Calculated on this server."
+        },
+        "dataFlow": {
+          "leavesServer": false,
+          "sends": "Nothing leaves the server."
+        },
+        "reliability": {
+          "kind": "exact",
+          "note": "Draws exactly the coordinates given.",
+          "verify": "Look at the preview."
+        }
+      },
+      "profileI18n": {
+        "zh-TW": {
+          "whenToUse": "在已知座標畫一個點。",
+          "whenNotToUse": "很多資料點：請用 plot_points。",
+          "inputLimits": "數值必須是有限的數字；每次畫一個圖形。",
+          "cost": {
+            "latency": "instant",
+            "resource": "在這台伺服器計算。"
+          },
+          "dataFlow": {
+            "leavesServer": false,
+            "sends": "沒有任何資料離開伺服器。"
+          },
+          "reliability": {
+            "kind": "exact",
+            "note": "完全依照給定的座標繪製。",
+            "verify": "看預覽圖。"
+          }
+        }
+      }
+    },
+    {
+      "id": "draw_line",
+      "title": "Draw a line or curve",
+      "titleI18n": {
+        "zh-TW": "畫線或曲線"
+      },
+      "description": "Draw a straight line from (x, y) to (x2, y2). Give c1x, c1y, c2x, c2y as well for a cubic Bézier curve with those control points.",
+      "target": "canvas-or-new",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "x",
+          "y",
+          "x2",
+          "y2"
+        ],
+        "properties": {
+          "x": {
+            "type": "number",
+            "description": "start x"
+          },
+          "y": {
+            "type": "number",
+            "description": "start y"
+          },
+          "x2": {
+            "type": "number",
+            "description": "end x"
+          },
+          "y2": {
+            "type": "number",
+            "description": "end y"
+          },
+          "c1x": {
+            "type": "number",
+            "description": "first control point x"
+          },
+          "c1y": {
+            "type": "number"
+          },
+          "c2x": {
+            "type": "number",
+            "description": "second control point x"
+          },
+          "c2y": {
+            "type": "number"
+          },
+          "frame": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "id of the axes: coordinates are then axis units, y up; without it they are canvas fractions 0..1 from the top left"
+          },
+          "color": {
+            "type": "string",
+            "maxLength": 16,
+            "description": "gold (default), blue, red, green, yellow, magenta, cyan, white, black, gray, ink or #rrggbb"
+          },
+          "width": {
+            "type": "number",
+            "minimum": 0.2,
+            "maximum": 12
+          },
+          "dash": {
+            "type": "string",
+            "enum": [
+              "solid",
+              "dashed",
+              "dotted"
+            ]
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "text written beside the figure"
+          }
+        }
+      },
+      "profile": {
+        "whenToUse": "Draw one segment or curve between known points.",
+        "whenNotToUse": "A function y = f(x): use plot_function.",
+        "inputLimits": "Finite numbers; one figure per call.",
+        "cost": {
+          "latency": "instant",
+          "resource": "Calculated on this server."
+        },
+        "dataFlow": {
+          "leavesServer": false,
+          "sends": "Nothing leaves the server."
+        },
+        "reliability": {
+          "kind": "exact",
+          "note": "Draws exactly the coordinates given.",
+          "verify": "Look at the preview."
+        }
+      },
+      "profileI18n": {
+        "zh-TW": {
+          "whenToUse": "在已知的點之間畫一段直線或曲線。",
+          "whenNotToUse": "函數 y = f(x)：請用 plot_function。",
+          "inputLimits": "數值必須是有限的數字；每次畫一個圖形。",
+          "cost": {
+            "latency": "instant",
+            "resource": "在這台伺服器計算。"
+          },
+          "dataFlow": {
+            "leavesServer": false,
+            "sends": "沒有任何資料離開伺服器。"
+          },
+          "reliability": {
+            "kind": "exact",
+            "note": "完全依照給定的座標繪製。",
+            "verify": "看預覽圖。"
+          }
         }
       }
     }

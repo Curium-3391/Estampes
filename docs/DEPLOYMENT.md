@@ -61,7 +61,17 @@ Repeat the pull and up commands to update. For a reproducible test, set `ESTAMPE
 
 `docker compose up -d` starts a second container, `cas`, which runs the SymPy calculator ([CAS](CAS.md)) with no network and a read-only filesystem; only Estampes can reach it, through a Unix socket on the `cas-run` volume. Stop it and only calculations stop working. `/healthz` reports whether it is available. Calculator limits are set on that container (see `.env.example`).
 
-PDF page rendering is optional: build with `docker compose build --build-arg ESTAMPES_WITH_PDF=1` (adds about 60 MB). See [PDF pages](IMAGE-PIPELINE.md#pdf-pages).
+PDF page rendering and OCR are optional. To include them, put `ESTAMPES_WITH_PDF=1` (adds about 60 MB, see [PDF pages](IMAGE-PIPELINE.md#pdf-pages)) or `ESTAMPES_WITH_OCR=1` (the `ocr` engine of `detect_features`, tesseract.js) in `.env` and run `docker compose up -d --build`. OCR downloads its English language data over the network when it runs; to keep it offline, mount a folder of uncompressed `.traineddata` files and point `ESTAMPES_OCR_LANG_PATH` at it.
+
+### Fonts for other languages
+
+Labels in server-side renders (`render_canvas`, PNG exports, verification crops) are drawn with the fonts inside the container. The image has **English and Traditional Chinese built in**: DejaVu (Latin, Greek, Cyrillic, basic Arabic/Hebrew) and Noto Sans CJK Regular, with Han characters defaulting to its Traditional Chinese glyphs. Japanese and Korean text also renders with that font, but Han characters use Traditional Chinese shapes. Other scripts (Thai, Devanagari and so on) need a font you add. The canvas in the browser is not affected: it uses the viewer's own fonts.
+
+1. Make a `fonts` folder next to `compose.yaml` and put font files in it (`.ttf`, `.otf` or `.ttc`). For example, a [Noto](https://notofonts.github.io/) font for the script you need (SIL Open Font License).
+2. In `compose.yaml`, uncomment `- ./fonts:/usr/local/share/fonts:ro` under the `estampes` volumes.
+3. Restart: `docker compose up -d`.
+
+Fonts are read when the server starts, so restart after adding or removing one. Only add fonts from sources you trust: the server parses them. Installing font packs from the module Store is planned (see the [multilingual RFC](rfc/i18n/README.md#71-extra-fonts-image-variant-mounted-folder-or-font-packs-in-the-store)).
 
 ### What is stored
 
@@ -140,7 +150,7 @@ After each deploy that changes tool definitions or widgets, refresh the connecto
 
 Claude reaches the server from Anthropic's cloud, so it needs the same public https address (a tunnel or reverse proxy; `localhost` does not work for claude.ai).
 
-**claude.ai, Claude Desktop and mobile (Free, Pro, Max):** open **Customize → Connectors → Add custom connector**, name it Estampes and paste `https://<host>/mcp` (without `?key=`). Leave the OAuth fields empty and press **Add**, then **Connect**. A sign-in page from your own server opens: type the access key (`docker compose exec estampes cat /data/access-key`) and press 允許. Claude receives a token; the key itself never leaves the page. Then enable Estampes from the **+** menu in a chat and allow the canvas the first time Claude asks. Connectors added on web or desktop appear on mobile too. Team and Enterprise owners add it under **Organization settings → Connectors → Add → Custom**.
+**claude.ai, Claude Desktop and mobile (Free, Pro, Max):** open **Customize → Connectors → Add custom connector**, name it Estampes and paste `https://<host>/mcp` (without `?key=`). In the dialog, keep what Claude detects for Estampes: **Authentication: Sign in now** and **OAuth client: Claude's public identity** (client ID metadata); leave *Request headers* empty. (Older dialogs just have OAuth fields to leave empty.) Press **Add**, then **Connect**. A sign-in page from your own server opens: type the access key (the `access-key` file in your storage folder; Docker: `docker compose exec estampes cat /data/access-key`) and press 允許. Claude receives a token; the key itself never leaves the page. Then enable Estampes from the **+** menu in a chat and allow the canvas the first time Claude asks. Connectors added on web or desktop appear on mobile too. Team and Enterprise owners add it under **Organization settings → Connectors → Add → Custom**.
 
 The old URL form `https://<host>/mcp?key=<key>` with no sign-in also connects, but Claude recommends against secrets in URLs; prefer the sign-in.
 
@@ -180,7 +190,12 @@ All optional. Docker reads them from `.env` (see `.env.example`); Heroku and Ren
 | `ESTAMPES_RATE_LIMIT_PER_MIN` | `120` | Requests per minute per client IP on `/mcp`; `0` disables. |
 | `ESTAMPES_CORS_ORIGINS` | `*` | Browser origins allowed by CORS (only browser tools such as MCP Inspector need it). |
 | `ESTAMPES_ADMIN_KEY` | generated in `<storage>/admin-key` | Administrator secret for approving module installs, updates and purges (`scripts/estampes-module.js approve`). Separate from the connector key; 32–256 letters, digits, `-` or `_`. See [Modules](MODULES.md). |
+| `ESTAMPES_NEW_CANVAS` | `graph` | What a new blank canvas is (a module run with `newCanvas`, or the calculator opened without a canvas). `graph`: a Graph document (`gph:`, a plain colour with vector axes, kept in the UVA store; a server without the store makes a blank image). `image`: the older blank image (`img:`). A caller can always ask for either with `newCanvas.kind`. |
+| `ESTAMPES_GRAPH_DOCUMENTS` | `on` | `readonly` turns Graph documents (`gph:`) read-only, the rollback for Graphs: no new Graph is made (a new blank canvas is an image, an explicit `newCanvas.kind: "graph"` or a bundle that carries a Graph is refused) and every change to an existing Graph or a copy of one is refused with `GRAPH_READ_ONLY`, nothing stored changes. Reading, `render_canvas` and bundle export still work. Set it back to `on` to edit Graphs again. |
+| `ESTAMPES_DEFAULT_LOCALE` | `en` | Interface language when the person has not picked one and the chat app does not report one: `en` or `zh-TW` (`zh-Hant`, `zh-HK` and `zh-MO` also mean zh-TW). Also the language of default names the server gives new layers, copies and workspaces. An unsupported value falls back to `en` with a warning in the log. **A deployment that used to show Chinese should set `zh-TW`; otherwise a chat app that reports no language gets English.** |
+| `ESTAMPES_LOCALE_FROM_HOST` | `1` | `0` ignores the language the chat app reports, so every view starts in `ESTAMPES_DEFAULT_LOCALE`. A language the person picks in the widget still applies. |
 | `ESTAMPES_MODULE_ALLOW_UNSIGNED` | `0` | `1` allows installing module packages without a signature (always shown as high risk). |
+| `ESTAMPES_MODULE_V2` | `on` | `off` (or `0`, `false`) refuses `estampes.module/2` packages: a new one is refused with a reason, and an installed one is marked failed at startup and not run. On by default; installing a package still needs a trusted signature, your consent and the administrator's approval. |
 | `ESTAMPES_MAX_RESULT_CHARS` | `145000` | Largest tool result in characters; model-facing images shrink to fit (Claude drops results above about 150,000). `0` turns it off. |
 | `ESTAMPES_LOG_FORMAT` | `text` | `json` for one JSON object per log line. |
 
@@ -195,7 +210,7 @@ Invalid values fall back to the default and are reported in the log at startup.
 
 ## Releasing a new version
 
-`package.json` `version` is the single source of truth. `/version`, the MCP server version, the version shown in the widgets and the versioned `ui://estampes/visual-surface-vXYZ.html` / `visual-evidence-vXYZ.html` URIs are all derived from it. To release, bump `version` (and run `npm install` to update the lockfile), then add the previous tag to `LEGACY_VISUAL_URIS` / `LEGACY_EVIDENCE_URIS` in `server.js` so saved conversations keep resolving. Pushing a `vX.Y.Z` tag publishes the matching multi-arch image. The full order, the pre-release check (`npm run release:check`), failure handling and rollback are in [Releasing](RELEASE.md).
+`package.json` `version` is the single source of truth. `/version`, the MCP server version, the version shown in the widgets and the versioned `ui://estampes/visual-surface-vXYZ.html` / `visual-evidence-vXYZ.html` URIs are all derived from it. Tool results point at these URIs (and the module store's) with a hash of the served HTML appended, so hosts that cache templates pick up a widget fix without a version bump; the plain versioned URIs stay registered. To release, bump `version` (and run `npm install` to update the lockfile), then add the previous tag to `LEGACY_VISUAL_URIS` / `LEGACY_EVIDENCE_URIS` in `server.js` so saved conversations keep resolving. Pushing a `vX.Y.Z` tag publishes the matching multi-arch image. The full order, the pre-release check (`npm run release:check`), failure handling and rollback are in [Releasing](RELEASE.md).
 
 ## Caveats
 

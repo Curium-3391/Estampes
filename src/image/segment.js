@@ -112,6 +112,26 @@ export function labelMask(mask, width, height) {
   return { labels, count };
 }
 
+// Watershed from given markers (marker-controlled): every marker floods its
+// surroundings in order of height, and two floods meet on the ridge between
+// them. `markers` holds a label > 0 on each seed pixel; `within` (optional
+// mask) is where the floods may go. 4-connected, so every region is one piece.
+export function seededWatershed(level, markers, width, height, { within = null } = {}) {
+  const n = width * height, labels = new Int32Array(n), queues = Array.from({ length: 256 }, () => []);
+  const flood = (p, from, at) => {
+    const x = p % width;
+    for (const q of [x > 0 ? p - 1 : -1, x < width - 1 ? p + 1 : -1, p - width, p + width]) {
+      if (q < 0 || q >= n || labels[q] || (within && !within[q])) continue;
+      labels[q] = from;
+      queues[Math.max(at, level[q])].push(q);
+    }
+  };
+  for (let i = 0; i < n; i++) if (markers[i] && (!within || within[i])) labels[i] = markers[i];
+  for (let i = 0; i < n; i++) if (markers[i] && labels[i]) flood(i, markers[i], 0);
+  for (let at = 0; at < 256; at++) for (let i = 0; i < queues[at].length; i++) flood(queues[at][i], labels[queues[at][i]], at);
+  return labels;
+}
+
 // Split touching objects in a mask by the shape of each blob: a watershed
 // of the distance transform, written as one descending sweep with
 // union-find. Every local maximum of the distance starts a basin. When two

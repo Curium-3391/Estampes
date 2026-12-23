@@ -35,11 +35,12 @@ Then refresh the connector and **start a new conversation**; an existing one kee
 ## 3. The canvas or widget looks broken
 
 1. Does the model answer with tool results but no widget appears? The host may not support MCP Apps; try ChatGPT web, and see [Compatibility](COMPATIBILITY.md).
-2. Blank or squashed canvas: resize the chat, or ask GPT to show the canvas again.
-3. An old widget after an upgrade: open a **new conversation** (the widget address contains the version).
-4. The image vanishes after zooming: ask GPT to show the canvas again; the widget reloads the image by its id.
-5. Marks missing: they are stored per image. Ask for the canvas of the same image; with storage off, they may have expired.
-6. Still wrong: open the browser console on the ChatGPT page and look for errors from the widget iframe; include them and your version (`/version`) in an issue.
+2. Claude desktop shows tool results but no widget: quit the app completely and start it again (seen twice in team testing; the cause is not known).
+3. Blank or squashed canvas: resize the chat, or ask GPT to show the canvas again.
+4. An old widget after an upgrade: open a **new conversation** (the widget address contains the version).
+5. The image vanishes after zooming: ask GPT to show the canvas again; the widget reloads the image by its id.
+6. Marks missing: they are stored per image. Ask for the canvas of the same image; with storage off, they may have expired.
+7. Still wrong: open the browser console on the ChatGPT page and look for errors from the widget iframe; include them and your version (`/version`) in an issue.
 
 ## 4. The calculator is unavailable
 

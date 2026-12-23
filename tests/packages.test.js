@@ -227,16 +227,17 @@ test("an update plan goes stale when a newer version is installed first", async 
   assert.equal(h.registry.record("org.example.callout").version, "1.2.0");
 });
 
-test("an install plan goes stale when the package is installed by another plan first", async () => {
+test("asking again for the same install returns the pending plan, and committing it twice installs once", async () => {
   const s = await setup();
   await s.put("callout-1", sign(v("1.0.0")));
   const h = await s.boot();
   const a = await h.lifecycle.prepare("install", "org.example.callout");
   const b = await h.lifecycle.prepare("install", "org.example.callout");
+  assert.equal(b.planId, a.planId);
   await writeApproval(s.storage, s.key, a.planId);
   await h.lifecycle.commit(a.planId, { consent: a.consent });
-  await writeApproval(s.storage, s.key, b.planId);
-  await assert.rejects(h.lifecycle.commit(b.planId, { consent: b.consent }), /installed after this plan/);
+  assert.equal((await h.lifecycle.commit(a.planId, { consent: a.consent })).repeated, true);
+  await assert.rejects(h.lifecycle.prepare("install", "org.example.callout"), /already installed/);
 });
 
 test("a failed rollback leaves the running version, lock and record unchanged", async () => {
@@ -435,4 +436,33 @@ test("environment secret names cannot collide between module ids", async () => {
   const secrets = createSecrets({ env: { [envName("org.example.a-b", "api_key")]: "one" } });
   assert.equal(await secrets.get("org.example.a-b", "api_key"), "one");
   assert.equal(await secrets.get("org.example.a.b", "api_key"), null);
+});
+
+test("#195: a reloaded Store asks for the same install again, gets the plan the administrator approved, and shows the localized name", async () => {
+  const s = await setup();
+  await s.put("callout-1", sign(v("1.0.0", { nameI18n: { "zh-TW": "標註框" } })));
+  const h = await s.boot();
+  assert.equal((await h.packages.available())[0].name, "標註框");
+  // Store widget presses Install; the administrator approves that plan on the server.
+  const first = await h.lifecycle.prepare("install", "org.example.callout", {}, { by: "store" });
+  assert.equal(h.lifecycle.publicPlan(first).name, "標註框");
+  await writeApproval(s.storage, s.key, first.planId);
+  // The widget reloads (its copy of the plan and consent are gone) and the person presses Install again.
+  const again = await h.lifecycle.prepare("install", "org.example.callout", {}, { by: "store" });
+  assert.equal(again.planId, first.planId);
+  const done = await h.lifecycle.commit(again.planId, { consent: again.consent });
+  assert.equal(done.result.state, "installed");
+  // Without an approval, the error names the plan id the administrator must approve.
+  const off = await h.lifecycle.prepare("uninstall", "org.example.callout", {}, { by: "store" });
+  assert.equal(off.name, "標註框");
+  const s2 = await setup(); await s2.put("c", sign(v("1.0.0"))); const h2 = await s2.boot();
+  const p2 = await h2.lifecycle.prepare("install", "org.example.callout", {}, { by: "store" });
+  await assert.rejects(h2.lifecycle.commit(p2.planId, { consent: p2.consent }), new RegExp("approve " + p2.planId));
+});
+
+test("cancelling stops a WebAssembly module's process", async () => {
+  const { wasmRuntime } = await import("../src/modules/runtimes/wasm.js");
+  const stop = new AbortController();
+  stop.abort();
+  await assert.rejects(wasmRuntime.run({ manifest: wasmManifest, runtime: { wasm: wasmBytes } }, wasmManifest.capabilities[0].id, {}, { signal: stop.signal }), /cancelled/);
 });

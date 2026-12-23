@@ -114,6 +114,24 @@ test("lifecycle: state survives a restart; disabling stops execution but keeps t
   assert.equal(canvasObjects(run.entry).length, 2);
 });
 
+test("lifecycle: asking again for the same pending change returns the same plan, so an approval is not wasted (#195)", async () => {
+  const { h } = await host();
+  const first = await h.lifecycle.prepare("enable", "org.estampes.graph", {}, { by: "store" });
+  // A reloaded Store widget asks again: same plan id and consent, no second plan.
+  const again = await h.lifecycle.prepare("enable", "org.estampes.graph", {}, { by: "store" });
+  assert.equal(again.planId, first.planId);
+  assert.equal(again.consent, first.consent);
+  assert.equal("fingerprint" in h.lifecycle.publicPlan(again), false);
+  // A different change is a different plan.
+  const other = await h.lifecycle.prepare("enable", "org.estampes.cas", {}, { by: "store" });
+  assert.notEqual(other.planId, first.planId);
+  // A committed plan is never handed out again.
+  await h.lifecycle.commit(first.planId, { consent: first.consent });
+  await assert.rejects(h.lifecycle.prepare("enable", "org.estampes.graph", {}, { by: "store" }), /already enabled/);
+  const off = await h.lifecycle.prepare("disable", "org.estampes.graph", {}, { by: "store" });
+  assert.notEqual(off.planId, first.planId);
+});
+
 test("router: sin(x) then sin(2x) on the same canvas, expected revision enforced, bad input explained", async () => {
   const { h } = await host();
   await enable(h);
@@ -152,11 +170,30 @@ test("graph: plot_points and set_axes on a canvas", async () => {
   assert.deepEqual(ax.scene.updated, ["o1"]);
 });
 
+test("graph: draw_circle, draw_point and draw_line draw one figure each", async () => {
+  const { h } = await host();
+  await enable(h);
+  const exec = (capability, params, canvas) => h.router.execute({ module: "org.estampes.graph", capability, canvas, params });
+  const circle = await exec("draw_circle", { cx: 0.5, cy: 0.5, radius: 0.2, label: "c" });
+  const id = circle.entry.imageId;
+  assert.deepEqual(canvasObjects(circle.entry).map((o) => [o.type, o.props.kind]), [["shape", "circle"], ["shape", "text"]]);
+  await exec("set_axes", { xRange: [-1, 1], yRange: [-1, 1] }, id);
+  const axes = canvasObjects((await exec("draw_point", { x: 0.1, y: 0.1 }, id)).entry).find((o) => o.type === "axes-2d").id;
+  await exec("draw_circle", { cx: 0, cy: 0, radius: 0.5, frame: axes }, id);
+  await exec("draw_line", { x: 0, y: 0, x2: 1, y2: 1, frame: axes, dash: "dashed" }, id);
+  const last = await exec("draw_line", { x: 0, y: 0, x2: 1, y2: 0, c1x: 0.2, c1y: 0.5, c2x: 0.8, c2y: 0.5, frame: axes }, id);
+  const shapes = canvasObjects(last.entry).filter((o) => o.type === "shape");
+  assert.deepEqual(shapes.map((o) => o.props.kind), ["circle", "text", "point", "polygon", "polyline", "polyline"]);
+  assert.ok(shapes.at(-1).props.points.length > 2);
+  await assert.rejects(exec("draw_line", { x: 0, y: 0, x2: 1, y2: 1, c1x: 0.5 }, id), /all of c1x/);
+});
+
 test("capability profile: network use must be declared, local work must not claim to leave, jobs are not instant, text must match", async () => {
   const { validateManifest } = await import("../src/modules/manifest.js");
   const astro = JSON.parse(await readFile(new URL("../src/builtin-modules/astrometry/manifest.json", import.meta.url), "utf8"));
-  const bad = (edit, pattern) => { const m = structuredClone(astro); edit(m); assert.throws(() => validateManifest(m), pattern); };
-  validateManifest(astro);
+  const asBuiltin = { v2: true, builtin: true };
+  const bad = (edit, pattern) => { const m = structuredClone(astro); edit(m); assert.throws(() => validateManifest(m, asBuiltin), pattern); };
+  validateManifest(astro, asBuiltin);
   bad((m) => { delete m.capabilities[0].profile; delete m.capabilities[0].profileI18n; }, /must say what it sends/);
   bad((m) => { m.capabilities[0].profile.dataFlow.leavesServer = false; }, /must say what it sends/);
   bad((m) => { m.capabilities[1].profile.dataFlow.leavesServer = true; delete m.capabilities[1].profileI18n; }, /no network\.request\.approved/);

@@ -5,7 +5,12 @@
 # and updates, only `docker compose down -v` deletes them. Back up both.
 services:
   estampes:
-    build: .
+    build:
+      context: .
+      # Optional extras, kept across rebuilds when set in .env (1 = include).
+      args:
+        ESTAMPES_WITH_PDF: "${ESTAMPES_WITH_PDF:-0}"
+        ESTAMPES_WITH_OCR: "${ESTAMPES_WITH_OCR:-0}"
     image: estampes:local
     container_name: estampes
     restart: unless-stopped
@@ -37,6 +42,11 @@ services:
       # out with scripts/uva-to-legacy.mjs.
       - uva-beta:/uva-beta
       - cas-run:/run/estampes-cas
+      # Extra fonts for labels in server-side renders (English and Traditional
+      # Chinese are built in; for other scripts put .ttf/.otf/.ttc files in
+      # ./fonts, uncomment, restart.
+      # See docs/DEPLOYMENT.md "Fonts for other languages".
+      # - ./fonts:/usr/local/share/fonts:ro
     # Least privilege: nothing but /data (and a small /tmp) is writable, no
     # Linux capabilities, no privilege escalation, bounded processes.
     read_only: true

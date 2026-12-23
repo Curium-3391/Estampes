@@ -50,7 +50,7 @@ test("MCP discovers tools, calls show_number_line, and reads its inline UI", { t
     assert.equal(version.visualGroundingMode,"coordinates-only-no-object-anchors");
     assert.equal(version.visualCanvasPresentation,"single-shared-ui");
     assert.equal(version.visualEvidencePresentation,"explicit-render-tool");
-    assert.equal(version.visualEvidenceResourceUri,"ui://estampes/visual-evidence-"+TAG+".html");
+    assert.match(version.visualEvidenceResourceUri,new RegExp("^ui://estampes/visual-evidence-"+TAG+"-[0-9a-f]{12}\\.html$"));
     assert.equal(version.visualEvidencePresentation,"explicit-render-tool");
     assert.equal(version.visualInputTool,"inspect_visual");
     assert.equal(version.visualInputFormat,"mcp-image-content-png");
@@ -59,14 +59,14 @@ test("MCP discovers tools, calls show_number_line, and reads its inline UI", { t
     assert.match(version.visualResourceUri,new RegExp("^ui://estampes/visual-surface-"+TAG+"-[0-9a-f]{12}\\.html$"));
     assert.equal(version.visualTool,"present_visual");
     assert.equal(version.visualValidationTool,"validate_visual_annotations");
-    assert.equal(version.uiResourceUri,"ui://estampes/number-line-v031.html");
+    assert.equal(version.uiResourceUri,"ui://estampes/number-line-v032.html");
     assert.equal(version.selectionTool,"record_number_line_selection");
     await client.connect(new StreamableHTTPClientTransport(new URL(base+"/mcp")));
     assert.equal(client.getProtocolEra(),"modern");
     const tools=await client.listTools();
     const number=tools.tools.find(t=>t.name==="show_number_line");
     assert.ok(number,"number-line tool missing");
-    assert.equal(number._meta?.ui?.resourceUri,"ui://estampes/number-line-v031.html");
+    assert.equal(number._meta?.ui?.resourceUri,"ui://estampes/number-line-v032.html");
     const result=await client.callTool({name:"show_number_line",arguments:{target:2}});
     assert.equal(result.structuredContent?.target,2);
     assert.equal(result.structuredContent?.x,0.75);
@@ -170,7 +170,7 @@ test("MCP discovers tools, calls show_number_line, and reads its inline UI", { t
     assert.equal(checked.structuredContent?.event?.schemaVersion,"0.2-draft");
     assert.equal(checked.structuredContent?.event?.image?.intrinsicSize?.unit,"svg-user-unit");
     assert.equal(checked.structuredContent?.event?.interaction?.replyTo?.messageId,null);
-    assert.match(checked.structuredContent?.chatMessage,/這次的目的/);
+    assert.match(checked.structuredContent?.chatMessage,/Intent: free-annotate\. Requested action: interpret-annotation/);
     const contextReply=await client.callTool({name:"validate_visual_annotations",arguments:{
       scene:"landscape",
       annotations:[userMarks[1]],
@@ -186,7 +186,16 @@ test("MCP discovers tools, calls show_number_line, and reads its inline UI", { t
     assert.equal(event?.interaction?.replyTo?.provenance,"user-entered");
     assert.equal(event?.annotations?.[0]?.arrowhead,"end");
     assert.match(contextReply.structuredContent?.chatMessage,/你指的是哪座山/);
-    assert.match(contextReply.structuredContent?.chatMessage,/尖端（x2,y2）/);
+    assert.match(contextReply.structuredContent?.chatMessage,/tip \(x2,y2\)/);
+    // The widget names its language in _meta: the sentence posted as the person
+    // follows it, the assistant block does not change.
+    const english=await client.callTool({name:"validate_visual_annotations",_meta:{"estampes/locale":"en-US"},arguments:{
+      scene:"landscape",annotations:[userMarks[1]],intent:"correct-assistant",note:"不是後面的山，是這棵樹",replyQuote:"你指的是哪座山？"}});
+    const [enSentence,enBlock]=english.structuredContent.chatMessage.split("\n\n--- Estampes annotation");
+    const [zhSentence,zhBlock]=contextReply.structuredContent.chatMessage.split("\n\n--- Estampes annotation");
+    assert.match(enSentence,/^I marked 1 place on the Estampes canvas: I am correcting what you pointed out before\.\nNote: 不是後面的山，是這棵樹\nAbout this earlier message: 你指的是哪座山？$/);
+    assert.match(zhSentence,/^我在 Estampes 畫布上標了 1 個地方：我要更正你先前的指認。/);
+    assert.equal(enBlock,zhBlock);
     // Some MCP clients represent schema rejection as a tool error result,
     // others raise a protocol error. Both are valid rejections.
     let rejected=false;
@@ -207,7 +216,7 @@ test("MCP discovers tools, calls show_number_line, and reads its inline UI", { t
     const renderTool=tools.tools.find(t=>t.name==="present_visual_evidence");
     assert.ok(renderTool,"legacy presenter must be in tool discovery");
     assert.match(renderTool.description,/LEGACY standalone/);
-    assert.equal(renderTool._meta?.ui?.resourceUri,"ui://estampes/visual-evidence-"+TAG+".html");
+    assert.match(renderTool._meta?.ui?.resourceUri,new RegExp("^ui://estampes/visual-evidence-"+TAG+"-[0-9a-f]{12}\\.html$"));
     const evidenceUi=await client.readResource({uri:"ui://estampes/visual-evidence-"+TAG+".html"});
     const evidenceHtml=evidenceUi.contents.find(c=>c.uri==="ui://estampes/visual-evidence-"+TAG+".html");
     assert.ok(evidenceHtml?.text?.includes("Estampes · Visual Evidence"));
@@ -255,8 +264,8 @@ test("MCP discovers tools, calls show_number_line, and reads its inline UI", { t
     }
     assert.match(visualHtml.text,/id="focus-choice"/);
     assert.match(visualHtml.text,/id="context-details"/);
-    const resource=await client.readResource({uri:"ui://estampes/number-line-v031.html"});
-    const html=resource.contents.find(c=>c.uri==="ui://estampes/number-line-v031.html");
+    const resource=await client.readResource({uri:"ui://estampes/number-line-v032.html"});
+    const html=resource.contents.find(c=>c.uri==="ui://estampes/number-line-v032.html");
     assert.ok(html?.text?.includes("Estampes · M0 Number Line"));
     assert.equal(html.mimeType,"text/html;profile=mcp-app");
     assert.ok(html.text.includes("v0.3.1"),"UI resource is stale");

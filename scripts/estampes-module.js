@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Administrator and author tool for Estampes modules. Run it where the
-// server's storage folder is (inside the container: docker compose exec
-// estampes node scripts/estampes-module.js ...). Nothing here talks to a
-// network; ESTAMPES_STORAGE_DIR (default /data) says where the server keeps modules.
+// server's storage folder is (with Docker, prefix every command with:
+// docker compose exec estampes). Only `fetch` and
+// `source add|sync` use the network (https, public addresses); ESTAMPES_STORAGE_DIR (default /data) says where the server keeps modules.
 //
 //   keygen <keyId> [dir]              new ed25519 signing key pair (author)
 //   pack <module.json> --out <file> [--key private.pem --key-id <id>]
@@ -39,9 +39,18 @@ import { createRegistry } from "../src/modules/registry.js";
 import { buildIndex, createSources } from "../src/modules/sources.js";
 import { createAudit } from "../src/modules/audit.js";
 
+// Same rule as the server (src/modules/packages.js): module/2 is on unless ESTAMPES_MODULE_V2 is off, 0, false or no.
+const moduleV2Enabled = () => !["off", "0", "false", "no"].includes(String(process.env.ESTAMPES_MODULE_V2 ?? "").trim().toLowerCase());
+
 const storage = process.env.ESTAMPES_STORAGE_DIR || "/data";
 const dir = join(storage, "modules");
 const [cmd, ...rest] = process.argv.slice(2);
+// `--help`, `-h`, `help` or no command: print the command list from the comment at the top of this file.
+if (!cmd || ["--help", "-h", "help"].includes(cmd)) {
+  const self = await readFile(new URL(import.meta.url), "utf8");
+  console.log(self.split("\n").slice(1).filter((l, i, all) => all.slice(0, i + 1).every((x) => x.startsWith("//"))).map((l) => l.replace(/^\/\/ ?/, "")).join("\n").trimEnd());
+  process.exit(0);
+}
 const flag = (name) => { const i = rest.indexOf("--" + name); return i >= 0 ? rest[i + 1] : undefined; };
 const flags = (name) => rest.flatMap((a, i) => (a === "--" + name && rest[i + 1] !== undefined ? [rest[i + 1]] : []));
 // Positional arguments: everything that is not a --flag or a flag's value.
@@ -131,7 +140,7 @@ try {
   } else if (cmd === "verify") {
     const bytes = await readFile(rest[0] ?? die("verify <package>"));
     const trusted = await trustedKeys();
-    const v = verifyBundle(bytes, { trusted: new Map([...trusted].map(([id, k]) => [id, { ...k, scopes: k.scopes ?? [] }])), allowUnsigned: process.env.ESTAMPES_MODULE_ALLOW_UNSIGNED === "1", coreVersion: version });
+    const v = verifyBundle(bytes, { trusted: new Map([...trusted].map(([id, k]) => [id, { ...k, scopes: k.scopes ?? [] }])), allowUnsigned: process.env.ESTAMPES_MODULE_ALLOW_UNSIGNED === "1", coreVersion: version, v2: moduleV2Enabled() });
     console.log("OK " + v.manifest.id + " " + v.manifest.version + "  digest " + v.digest + (v.signer ? "  signed by " + v.signer.publisher + " (" + v.signer.keyId + ")" : "  UNSIGNED"));
     v.warnings.forEach((w) => console.log("warning: " + w));
   } else if (cmd === "index") {
@@ -187,7 +196,7 @@ try {
   } else if (cmd === "inbox") {
     await ensureDirs(dir);
     const trusted = await trustedKeys();
-    const registry = createRegistry({ dir, coreVersion: version });
+    const registry = createRegistry({ dir, coreVersion: version, v2: moduleV2Enabled() });
     const packages = createPackages({ dir, registry, audit: createAudit(""), runtimes: {}, coreVersion: version, allowUnsigned: process.env.ESTAMPES_MODULE_ALLOW_UNSIGNED === "1" });
     await packages.loadKeys();
     const list = await packages.available();
@@ -235,7 +244,7 @@ try {
     console.log("Created " + join(target, "module.json") + ". Next: node scripts/estampes-module.js test " + join(target, "module.json"));
   } else if (cmd === "test") {
     const path = rest[0] ?? die("test <module.json>");
-    const manifest = validateManifest(JSON.parse(await readFile(path, "utf8")), { coreVersion: version });
+    const manifest = validateManifest(JSON.parse(await readFile(path, "utf8")), { coreVersion: version, v2: moduleV2Enabled() });
     let runtime = { kind: manifest.runtime.kind };
     if (manifest.runtime.kind === "wasm") {
       const file = join(path, "..", manifest.runtime.entry);
@@ -251,7 +260,7 @@ try {
   } else if (cmd === "try") {
     const [path, capId] = positional();
     if (!path || !capId) die("try <module.json> <capability> [--params '{json}' | --example <n>] [--image picture] [--out result.png]");
-    const manifest = validateManifest(JSON.parse(await readFile(path, "utf8")), { coreVersion: version });
+    const manifest = validateManifest(JSON.parse(await readFile(path, "utf8")), { coreVersion: version, v2: moduleV2Enabled() });
     const cap = manifest.capabilities.find((c) => c.id === capId) ?? die("no capability " + capId + " (has " + manifest.capabilities.map((c) => c.id).join(", ") + ")");
     let example = null, params;
     if (flag("example")) {
@@ -301,7 +310,7 @@ try {
     const [src] = rest; await ensureDirs(dir); await copyFile(src, join(dir, "inbox", basename(src)));
     console.log("Copied into the inbox.");
   } else {
-    console.log("Usage: node scripts/estampes-module.js <keygen|pack|verify|index|source|fetch|trust|inbox|copy|approve|secret|init|test|try> ...  (see the comment at the top of this file)");
+    console.log("Usage: node scripts/estampes-module.js <keygen|pack|verify|index|source|fetch|trust|inbox|copy|approve|secret|init|test|try> ...  (--help lists every command with its arguments)");
     process.exitCode = cmd ? 1 : 0;
   }
 } catch (error) { die(String(error?.message || error)); }

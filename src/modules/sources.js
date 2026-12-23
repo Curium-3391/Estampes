@@ -66,14 +66,17 @@ export function fingerprintOf(publicKeyPem) {
   return "sha256:" + sha256(createPublicKey(publicKeyPem).export({ type: "spki", format: "der" }));
 }
 
+// module/2 is on unless ESTAMPES_MODULE_V2 is off, 0, false or no (same rule as packages.js).
+const moduleV2Default = () => !["off", "0", "false", "no"].includes(String(process.env.ESTAMPES_MODULE_V2 ?? "").trim().toLowerCase());
+
 // ---- Publisher side ----------------------------------------------------------
 // Builds and signs an index for packages that the same key signed.
-export function buildIndex({ publisher, keyId, privateKeyPem, scopes, packages, generatedAt = new Date().toISOString() }) {
+export function buildIndex({ publisher, keyId, privateKeyPem, scopes, packages, generatedAt = new Date().toISOString(), moduleV2 = moduleV2Default() }) {
   const publicKey = createPublicKey(createPrivateKey(privateKeyPem)).export({ type: "spki", format: "pem" });
   const trusted = new Map([[keyId, { keyId, publicKey, publisher: publisher.name, scopes }]]);
   const entries = packages.map(({ bytes, file }) => {
     let v;
-    try { v = verifyBundle(bytes, { trusted }); } catch (error) { throw new SourceError(file + ": " + error.message); }
+    try { v = verifyBundle(bytes, { trusted, v2: moduleV2 }); } catch (error) { throw new SourceError(file + ": " + error.message); }
     if (!v.signer) throw new SourceError(file + ": not signed");
     return { id: v.manifest.id, version: v.manifest.version, file, digest: v.digest, bytes: bytes.length };
   });
@@ -171,7 +174,7 @@ async function atomicWrite(path, data) {
   await rename(tmp, path);
 }
 
-export function createSources({ dir, coreVersion, transport, allowUnsigned = false }) {
+export function createSources({ dir, coreVersion, transport, allowUnsigned = false, moduleV2 }) {
   const sourcesFile = join(dir, "sources.json"), keysFile = join(dir, "trusted-keys.json"), inbox = join(dir, "inbox");
   const list = async () => { const s = await readJson(sourcesFile, []); return Array.isArray(s) ? s : []; };
   const keys = async () => { const k = await readJson(keysFile, []); return Array.isArray(k) ? k : []; };
@@ -231,10 +234,9 @@ export function createSources({ dir, coreVersion, transport, allowUnsigned = fal
       const trusted = await trustedMap();
       const results = [];
       for (const src of sources) {
-        let index, location;
+        let index;
         try {
           const fetched = await fetchIndex(src.url);
-          location = fetched.location;
           ({ index } = verifyIndex(fetched.bytes, { fingerprint: src.fingerprint }));
         } catch (error) { results.push({ source: src.name, error: String(error?.message || error) }); continue; }
         const newest = new Map();
@@ -242,11 +244,14 @@ export function createSources({ dir, coreVersion, transport, allowUnsigned = fal
           if (!inScope(p.id, src.scopes)) { results.push({ source: src.name, id: p.id, version: p.version, error: "outside the scopes this server accepted from " + src.name + " (" + src.scopes.join(", ") + ")" }); continue; }
           if (!newest.has(p.id) || compareVersions(p.version, newest.get(p.id).version) > 0) newest.set(p.id, p);
         }
+        // File names in the index resolve against the URL the source was added
+        // with, not the address the index was finally served from: a GitHub
+        // Release redirects to a storage host whose path has no sibling files.
         for (const p of newest.values()) {
           try {
-            const { bytes } = await fetchBytes(p.file, { base: location, maxBytes: MAX_PACKAGE_BYTES, transport });
+            const { bytes } = await fetchBytes(p.file, { base: src.url, maxBytes: MAX_PACKAGE_BYTES, transport });
             if (bytes.length !== p.bytes) throw new SourceError("size " + bytes.length + " does not match the index (" + p.bytes + ")");
-            const v = verifyBundle(bytes, { trusted, allowUnsigned: false, coreVersion });
+            const v = verifyBundle(bytes, { trusted, allowUnsigned: false, coreVersion, v2: moduleV2 ?? moduleV2Default() });
             if (v.signer?.keyId !== src.keyId) throw new SourceError("not signed by the source's key " + src.keyId);
             if (v.digest !== p.digest || v.manifest.id !== p.id || v.manifest.version !== p.version) throw new SourceError("does not match its index entry (id, version or digest)");
             results.push({ source: src.name, id: p.id, version: p.version, file: await place(bytes, v.manifest) });
@@ -262,7 +267,7 @@ export function createSources({ dir, coreVersion, transport, allowUnsigned = fal
       const { bytes } = await fetchBytes(url, { maxBytes: MAX_PACKAGE_BYTES, transport });
       if (pinned && sha256(bytes) !== pinned.toLowerCase()) throw new SourceError("the file's sha256 is " + sha256(bytes) + ", not " + pinned);
       let v;
-      try { v = verifyBundle(bytes, { trusted: await trustedMap(), allowUnsigned, coreVersion }); }
+      try { v = verifyBundle(bytes, { trusted: await trustedMap(), allowUnsigned, coreVersion, v2: moduleV2 ?? moduleV2Default() }); }
       catch (error) {
         const keyId = (() => { try { return JSON.parse(bytes.toString("utf8")).signature?.keyId; } catch { return undefined; } })();
         throw new SourceError(String(error?.message || error) + (keyId && /does not trust/.test(String(error?.message)) ? ". Add the publisher's source (source add) or trust the key (trust " + keyId + " <public.pem> <publisher> <scope>) first." : ""));

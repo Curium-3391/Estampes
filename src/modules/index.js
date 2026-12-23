@@ -6,6 +6,8 @@ import { createAudit } from "./audit.js";
 import { createRegistry } from "./registry.js";
 import { createLifecycle } from "./lifecycle.js";
 import { createRouter } from "./router.js";
+import { createDerivedIndex } from "../documents/derived-index.js";
+import { newDerivedState } from "./derived-flow.js";
 import { builtinRuntime } from "./runtimes/builtin.js";
 import { declarativeRuntime } from "./runtimes/declarative.js";
 import { wasmRuntime } from "./runtimes/wasm.js";
@@ -17,8 +19,9 @@ import { createAdmin } from "./admin.js";
 import * as graph from "../builtin-modules/graph/index.js";
 import * as astrometry from "../builtin-modules/astrometry/index.js";
 import * as cas from "../builtin-modules/cas/index.js";
+import * as flow from "../builtin-modules/flow/index.js";
 
-export const BUILTIN_MODULES = [graph, astrometry, cas];
+export const BUILTIN_MODULES = [graph, astrometry, cas, flow];
 
 // canvases: { ensure(imageId), create(options), save(entry, history) }
 // adminKey: from admin.js; without it (and without storage) changes that
@@ -42,6 +45,26 @@ export async function createModuleHost({ storageDir = "", coreVersion, canvases,
   }
   host.packages = packages;
   host.lifecycle = createLifecycle({ registry, audit, admin, actions: packages?.actions ?? {} });
-  host.router = createRouter({ registry, audit, canvases, runtimes, jobs, egress, readSource });
+  const derivedIndex = createDerivedIndex({ file: dir ? join(dir, "derived-index.json") : "" });
+  await derivedIndex.load();
+  host.derivedIndex = derivedIndex;
+  host.derivedState = newDerivedState();
+  // Optional hooks of built-in modules (#174-4): `init(context)` once, after the host exists; `health()` for /healthz under `healthKey`.
+  // A hook that throws never stops the host or another module: init errors are logged to the audit, a failed health reads as unavailable.
+  host.initBuiltins = async (context) => {
+    for (const b of builtins) {
+      if (typeof b.init !== "function") continue;
+      try { await b.init(context); } catch (error) { audit.record({ kind: "builtin.init-failed", module: b.manifest.id, error: String(error?.message || error).slice(0, 300) }); }
+    }
+  };
+  host.health = async () => {
+    const out = {};
+    for (const b of builtins) {
+      if (typeof b.health !== "function" || typeof b.healthKey !== "string") continue;
+      out[b.healthKey] = await Promise.resolve(b.health()).catch((error) => ({ available: false, reason: String(error?.message || error).slice(0, 200) }));
+    }
+    return out;
+  };
+  host.router = createRouter({ registry, audit, canvases, runtimes, jobs, egress, readSource, derivedIndex, models: () => host.models ?? null });
   return host;
 }

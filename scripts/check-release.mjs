@@ -24,6 +24,16 @@ if (lock.packages?.[""]?.version !== version) bad(`package-lock.json packages[""
 
 if (tag !== undefined && tag !== `v${version}`) bad(`tag "${tag}" does not match package.json version (expected v${version})`);
 
+// The MCP Registry entry (server.json) must describe this release's image.
+try {
+  const reg = JSON.parse(read("server.json"));
+  if (reg.version !== version) bad(`server.json version is ${reg.version}, expected ${version}`);
+  for (const pkg of reg.packages ?? []) {
+    if (pkg.registryType === "oci" && !String(pkg.identifier).endsWith(`:${version}`)) bad(`server.json OCI identifier ${pkg.identifier} does not end with :${version}`);
+  }
+  if (!/^LABEL io\.modelcontextprotocol\.server\.name="([^"]+)"$/m.test(read("Dockerfile")) || read("Dockerfile").match(/^LABEL io\.modelcontextprotocol\.server\.name="([^"]+)"$/m)[1] !== reg.name) bad("Dockerfile label io.modelcontextprotocol.server.name must equal server.json name");
+} catch (e) { bad(`server.json: ${e.message}`); }
+
 const headings = [...read("CHANGELOG.md").matchAll(/^## (\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)\b/gm)].map((m) => m[1]);
 if (headings[0] !== version) bad(`CHANGELOG.md: the newest "## X.Y.Z" heading is ${headings[0] ?? "missing"}, expected ${version}`);
 const uriTag = (v) => "v" + v.replace(/\./g, "");

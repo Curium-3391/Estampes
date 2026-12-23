@@ -22,6 +22,7 @@
 // as a workspace without converting anything (legacy adapter); a change that
 // adds to one creates a new workspace that links its sets, and the original
 // canvas keeps working as before.
+import { canvasBackground } from "./visual/background.js";
 import { randomBytes, createHash } from "node:crypto";
 import { canvasMarks, canvasLayers, setKeyOf, workspaceLinks, linksOf, pairLinks } from "./canvas-state.js";
 import {
@@ -29,7 +30,9 @@ import {
 } from "./storage.js";
 import { serializeObjects, restoreObjects } from "./scene/scene-ops.js";
 import { protocolMark } from "./protocol.js";
+import { isGraphId } from "./visual/graph-docs.js";
 import { verificationOf } from "./assessment.js";
+import { defaultName, asNamed, cleanNameFields } from "./i18n/names.js";
 
 export const WORKSPACE_PROTOCOL = "estampes.workspace/1";
 export const MAX_ITEMS = 24;
@@ -57,8 +60,8 @@ const serial = (job) => { const next = chain.then(job, job); chain = next.catch(
 function makeFork(base, setId, data) {
   const fork = Object.create(base);
   Object.assign(fork, {
-    baseAsObject:false, markHistory:{past:[],future:[]}, textHistory:{past:[],future:[]}, layerHistory:{past:[],future:[]}, deletedObjectBatches:[], setId, setKey: base.imageId + "#" + setId, marks: new Map(), layers: [], userEdits: [], rejections: [],
-    pairLinks: new Map(), gestureDecisions: [], objects: undefined, lastViews: undefined, lastCheck: undefined, derivedFrom: undefined,
+    baseAsObject:false, background: canvasBackground(base), markHistory:{past:[],future:[]}, textHistory:{past:[],future:[]}, layerHistory:{past:[],future:[]}, deletedObjectBatches:[], setId, setKey: base.imageId + "#" + setId, marks: new Map(), layers: [], userEdits: [], rejections: [],
+    pairLinks: new Map(), gestureDecisions: [], derived: [], objects: undefined, lastViews: undefined, lastCheck: undefined, derivedFrom: undefined,
   });
   if (data) restoreCanvas(fork, data);
   return fork;
@@ -66,8 +69,9 @@ function makeFork(base, setId, data) {
 
 export function parseSetKey(key) {
   const [imageId, setId, extra] = String(key ?? "").split("#");
-  if (!IMAGE_ID.test(imageId) || extra !== undefined || (setId !== undefined && !SET_ID.test(setId))) {
-    throw new Error("Not an annotation set: " + JSON.stringify(key) + " (an imageId, or imageId#c<hex> for a copy)");
+  // A Graph document (gph:) is a canvas of its own, and gph:<hex>#c<hex> a copy of it (UVA Phase 4A-4b).
+  if (!(IMAGE_ID.test(imageId) || isGraphId(imageId)) || extra !== undefined || (setId !== undefined && !SET_ID.test(setId))) {
+    throw new Error("Not an annotation set: " + JSON.stringify(key) + " (an imageId or a Graph id, or imageId#c<hex> for a copy)");
   }
   return { imageId, setId };
 }
@@ -95,6 +99,8 @@ function copySet(entry) {
   const from = setKeyOf(entry);
   fork.marks = new Map(canvasMarks(entry).map((m) => [m.id, { ...clone(m), derivedFrom: { set: from, mark: m.id } }]));
   fork.baseAsObject=!!entry.baseAsObject;
+  // The colour is copied, not inherited: the copy stays as it is when the original changes.
+  fork.background = canvasBackground(entry);
   fork.layers = clone(entry.layers ?? []);
   fork.rejections = clone(entry.rejections ?? []);
   fork.gestureDecisions = clone(entry.gestureDecisions ?? []);
@@ -131,8 +137,10 @@ export async function resolveRef(ref) {
   const text = String(ref ?? "").trim();
   if (WORKSPACE_ID.test(text)) return { ref: text, doc: await loadWorkspace(text), legacy: false };
   const ids = text.split("+").map((s) => s.trim());
+  if (ids.length === 1 && isGraphId(ids[0])) return { ref: ids[0], doc: await legacyWorkspace(ids[0]), legacy: true };
+  if (ids.length === 2 && ids.some(isGraphId)) throw new Error("A paired view needs two images; a Graph (gph:) cannot be one side of a pair yet. Put it in a workspace with the image instead");
   if (!ids.length || ids.length > 2 || !ids.every((s) => IMAGE_ID.test(s))) {
-    throw new Error("Not a workspace or canvas: " + JSON.stringify(ref) + " (use ws:<id>, an imageId, or imageId+pairImageId)");
+    throw new Error("Not a workspace or canvas: " + JSON.stringify(ref) + " (use ws:<id>, an imageId or Graph id, or imageId+pairImageId)");
   }
   if (ids[0] === ids[1]) throw new Error("A paired view needs two different images");
   return { ref: ids.join("+"), doc: await legacyWorkspace(ids[0], ids[1]), legacy: true };
@@ -144,7 +152,7 @@ export async function legacyWorkspace(imageId, pairImageId) {
   if (pairImageId) items.push({ id: "wi-2", asset: pairImageId, set: pairImageId });
   for (const it of items) await ensureSet(it.set);
   const doc = { protocol: WORKSPACE_PROTOCOL, id: null, legacy: { imageId, ...(pairImageId ? { pairImageId } : {}) },
-    name: pairImageId ? "對照 " + imageId + " + " + pairImageId : "畫布 " + imageId, revision: 0, layout: "auto", items, nextItem: items.length + 1 };
+    ...(pairImageId ? defaultName("name.workspace.pair", { left: imageId, right: pairImageId }) : defaultName("name.workspace.canvas", { imageId })), revision: 0, layout: "auto", items, nextItem: items.length + 1 };
   await layoutAll(doc);
   return doc;
 }
@@ -207,10 +215,16 @@ export async function inspectWorkspace(doc) {
 const strip = (doc) => { const { undo: _u, keys: _k, ...rest } = doc; return clone(rest); };
 
 function newDoc(name) {
-  return { protocol: WORKSPACE_PROTOCOL, id: "ws:" + hex(8), name: cleanName(name) || "工作區", revision: 0, layout: "auto",
+  return { protocol: WORKSPACE_PROTOCOL, id: "ws:" + hex(8), ...workspaceName(name), revision: 0, layout: "auto",
     createdAt: now(), updatedAt: now(), items: [], nextItem: 1, undo: [], keys: [] };
 }
 const cleanName = (s) => String(s ?? "").trim().slice(0, NAME_MAX);
+// A workspace name: typed text, or a default name record (text plus key) that is kept whole.
+function workspaceName(name) {
+  const named = asNamed(name), text = cleanName(named.name);
+  if (!text) return defaultName("name.workspace.default");
+  return text === named.name ? { name: text, ...cleanNameFields(named) } : { name: text };
+}
 const cleanLabel = (s) => String(s ?? "").trim().slice(0, LABEL_MAX);
 
 function addItem(doc, { asset, set, label, placement }) {
@@ -341,7 +355,7 @@ export function editWorkspace(id, { add = [], remove = [], arrange = [], order, 
       }
       next.items = order.map((o) => next.items.find((it) => it.id === o));
     }
-    if (name !== undefined) next.name = cleanName(name) || next.name;
+    if (name !== undefined) { const typed = cleanName(name); if (typed && typed !== next.name) { next.name = typed; delete next.nameKey; delete next.nameParams; } }
     if (autoLayout) next.layout = "auto";
     if (next.layout === "auto") await layoutAll(next);
     const result = { workspaceId: id, added, removed: remove, skipped };
@@ -478,7 +492,7 @@ export function commitTransfer({ previewId, key, ...direct }) {
     // Work on copies: the live documents change only when everything worked.
     if (tgt && !tgt.legacy) { before.set(tgt.doc.id, strip(tgt.doc)); target = clone(tgt.doc); }
     else {
-      target = newDoc(args.name || (tgt ? tgt.doc.name : src.doc.name + "（拆出）"));
+      target = newDoc(args.name || (tgt ? { name: tgt.doc.name, ...cleanNameFields(tgt.doc) } : defaultName("name.workspace.split", { name: { name: src.doc.name, ...cleanNameFields(src.doc) } })));
       before.set(target.id, null);
       for (const it of tgt?.doc.items ?? []) addItem(target, { asset: it.asset, set: it.set, label: it.label });
     }
@@ -603,7 +617,7 @@ export async function workspaceDocument(doc, { history = 0 } = {}) {
     if (!assets.has(entry.imageId)) assets.set(entry.imageId, await assetInfo(entry));
     sets.push(defined({
       key: item.set, asset: entry.imageId, derivedFrom: entry.derivedFrom,
-      layers: canvasLayers(entry).map((l, order) => defined({ id: l.id, author: l.author, name: l.name, order, count: l.count, locked: l.locked ? true : undefined, visible: l.visible, opacity: l.opacity })),
+      layers: canvasLayers(entry).map((l, order) => defined({ id: l.id, author: l.author, name: l.name, nameKey: l.nameKey, nameParams: l.nameParams, order, count: l.count, locked: l.locked ? true : undefined, visible: l.visible, opacity: l.opacity })),
       marks: canvasMarks(entry).map((m) => defined({ ...protocolMark(m, entry.imageId), derivedFrom: m.derivedFrom })),
       rejections: listOrNone(entry.rejections), objects: entry.objects?.size ? serializeObjects(entry) : undefined,
     }));
@@ -615,7 +629,7 @@ export async function workspaceDocument(doc, { history = 0 } = {}) {
   }));
   return defined({
     protocol: WORKSPACE_PROTOCOL, coordinateSystem: "normalized-top-left", id: doc.id ?? undefined, legacy: doc.legacy,
-    name: doc.name, revision: doc.revision, layout: doc.layout, createdAt: doc.createdAt, updatedAt: doc.updatedAt,
+    name: doc.name, nameKey: doc.nameKey, nameParams: doc.nameParams, revision: doc.revision, layout: doc.layout, createdAt: doc.createdAt, updatedAt: doc.updatedAt,
     items: doc.items.map((it) => defined({ id: it.id, asset: it.asset, set: it.set, label: it.label, placement: it.placement })),
     assets: [...assets.values()], sets, links,
     layerBindings: items.map(({ item, entry }) => ({ item: item.id, set: item.set, layers: canvasLayers(entry).map((l) => l.id) })),
@@ -657,6 +671,8 @@ async function findByProvenance(bundleId) {
   return null;
 }
 
+// The workspace an earlier import of this bundle made, or null.
+export const bundleWorkspace = (bundleId) => findByProvenance(bundleId);
 export const getWorkspace = (id) => loadWorkspace(id);
 // Tests start from an empty registry.
 export function clearWorkspaces() { workspaces.clear(); forks.clear(); previews.clear(); keyIndex.clear(); }

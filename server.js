@@ -18,25 +18,30 @@ import {
 import { INTENTS, buildAnnotationEvent, formatAnnotationChatMessage } from "./src/interaction-protocol.js";
 import { GESTURE_VERDICTS, gestureGroups, recordGestureDecision } from "./src/gesture-groups.js";
 import { createVisualEvidence } from "./src/visual-input.js";
-import {
-  applyCanvasChanges, canvasMarks, canvasLayers, snapshotCanvas, storeUserMarks, importMarks, shownLinks,
+import { drawingLayer,
+  applyCanvasChanges, canvasMarks, canvasLayers, publicMarks, publicLayers, scratchMarks, snapshotCanvas, storeUserMarks, importMarks, shownLinks,
   applyPairChanges, pairLinks, reviewLink, reviewFinding, applyWorkspaceChanges, workspaceLinks, reviewWorkspaceLink, LINK_CONFIDENCE, LINK_REVIEW, editCanvas, takeUserEdits, LAYER_NAME_MAX,
   undoCanvasEdit, redoCanvasEdit, canvasHistory, setKeyOf,
 } from "./src/canvas-state.js";
 import { CONFIDENCE, EVIDENCE_KINDS, evidenceCount, verificationOf, needsReview, rejectionText } from "./src/assessment.js";
 import { renderVerification, inkReport } from "./src/mark-render.js";
-import { exportMarksSvg, parseMarksFile } from "./src/marks-file.js";
+import { fitText, fitReport } from "./src/fit-report.js";
+import { overlayGridRuled } from "./src/grid-ruler.js";
+import { exportMarksSvg, parseMarksFile, fileLayers } from "./src/marks-file.js";
+import { cleanNameFields } from "./src/i18n/names.js";
 import { downloadImage, entrySharp, MAX_DOWNLOAD_BYTES } from "./src/image-store.js";
 import { exportBundle, importBundle } from "./src/bundle.js";
 import { config, configWarnings, log } from "./src/config.js";
 import { VISUAL_PROTOCOL, canvasDocument } from "./src/protocol.js";
 import { watchQuickTunnel } from "./src/tunnel.js";
 import { SERVER_INSTRUCTIONS, withErrorProvenance } from "./src/tool-guidance.js";
+import { annotationsFor } from "./src/tool-annotations.js";
 import { resolveAccessKey, sameSecret, clientIp, exportSignature, exportAllowed } from "./src/security.js";
 import {
   WORKSPACE_PROTOCOL, MAX_ITEMS, getWorkspace, ensureSet, createWorkspace, editWorkspace, previewTransfer, commitTransfer, undoChange, resolveRef, workspaceDocument, workspaceItems,
 } from "./src/workspace.js";
-import { readSource, intakeImage as intakeImageFile, ensureImage as ensureImageFile, saveCanvas as saveCanvasFile, saveDerived, saveDocument, loadDocument, checkStorage, flushStorage, sweepStorage, readHistory, readCommandLog, useRecords, useCanvasStore } from "./src/storage.js";
+import { cleanAnchorFields } from "./src/visual/world-anchors.js";
+import { createGraphCanvas, useGraphPolicy, assertGraphWritable, readSource, intakeImage as intakeImageFile, ensureImage as ensureImageFile, saveCanvas as saveCanvasFile, saveDerived, saveDocument, loadDocument, checkStorage, flushStorage, sweepStorage, readHistory, readCommandLog, useRecords, useCanvasStore } from "./src/storage.js";
 import { renderView, analysisFor, rememberView, findView, frameFromView, SAMPLING_MODES, OUTPUT_FORMATS, VIEW_API, MAX_DELIVERY_SIDE } from "./src/image/view.js";
 import { scale as scaleMatrix, roundMatrix, apply as applyMatrix } from "./src/image/transform.js";
 import { registerPair, compareView, MODELS as REGISTER_MODELS } from "./src/image/register.js";
@@ -44,6 +49,8 @@ import { measureQuality, clippingMap } from "./src/image/quality.js";
 import { runEngine, listEngines } from "./src/image/engines.js";
 import { pdfAvailable, renderPdfPage, pdfInfo, isPdf, MAX_DPI } from "./src/image/pdf.js";
 import { calibrate, measure, toSpacePixels, spaceToNormalized, defaultSigma, UNITS } from "./src/image/measure.js";
+import { fitFrame, mapFramePoints, axesPlacement, FRAME_MODELS, MAX_PAIRS, MAX_FRAMES_PER_IMAGE } from "./src/visual/frames.js";
+import { traceSamples, fitTrace, curvePoints, doublesBack, FIT_MODELS } from "./src/visual/trace.js";
 import {
   overlayGrid, previewImage, cellCenter, rowLabel, displayImage, widgetImage, compactForDisplay, regionTile,
 } from "./src/image-ops.js";
@@ -64,32 +71,59 @@ const intakeImage = (bytes, options) => intakeImageFile(bytes, options);
 let recordStore = null;
 import { registerUvaTools } from "./src/uva/mcp-tools.js";
 import { createRecordStore } from "./src/uva/record-store.js";
+import { createModelStore } from "./src/models/store.js";
+import { createFlowStore } from "./src/flow/store.js";
+import { regionSetPicture, regionAt, LABEL_REGIONS } from "./src/regions/picture.js";
+import { createRegionStore, summarize as summarizeRegionSet, regionsFromDetections, withoutRejected, REGION_LIMITS } from "./src/regions/store.js";
+import { createFlowService } from "./src/flow/service.js";
 import { createModuleHost } from "./src/modules/index.js";
 import { resolveAdminKey } from "./src/modules/admin.js";
 import sharp from "sharp";
 import { fitResult } from "./src/result-budget.js";
+import { checkImage } from "./src/check-preview.js";
 import { createHash, randomBytes } from "node:crypto";
 import { createOAuth, readBody } from "./src/oauth.js";
-import { registerModuleTools } from "./src/modules/mcp-tools.js";
+import { localeFromAcceptLanguage, matchLocale } from "./src/i18n/index.js";
+import { registerModuleTools, inBackground } from "./src/modules/mcp-tools.js";
 import { registerTextTools } from "./src/visual/text-tools.js";
 import { registerLayerTools } from "./src/visual/layer-tools.js";
 import { renderCanvas, canvasReadRequest, canvasRevision } from "./src/scene/canvas-render.js";
 import { createRevisionTracker, classifyChange, MAX_POLLED_DOCUMENTS } from "./src/visual/document-revisions.js";
 import { COMMAND_ID, commandHash, judgeCommand, commandRecords, createCommandGate } from "./src/visual/commands.js";
 import { composeCanvas } from "./src/scene/compose.js";
-import { createBlankCanvas } from "./src/scene/blank-canvas.js";
-import { createCasClient } from "./src/cas/client.js";
-import { createNotebooks } from "./src/cas/notebooks.js";
+import { createBlankCanvas, BACKGROUNDS } from "./src/scene/blank-canvas.js";
+import { backgroundPayload, visibleEntry } from "./src/visual/background.js";
 import { createSurfaceStore } from "./src/surface/store.js";
 import { createSurfaceService } from "./src/surface/service.js";
-import { inlineWorkbench } from "./src/surface/widget-source.js";
+import { inlineWorkbench, withSizeReport } from "./src/surface/widget-source.js";
 import { collectBundleExtras, installBundleExtras } from "./src/surface/bundle-extras.js";
-import { autoRefresh } from "./src/surface/refresh.js";
+import { collectModels, installModels } from "./src/models/bundle-extras.js";
+import { afterRunNote } from "./src/surface/refresh.js";
 import { registerSurfaceTools } from "./src/surface/mcp-tools.js";
-import { configure as configureCas, casStatus, notebookStore } from "./src/builtin-modules/cas/index.js";
-import { widgetObjects, renderedObjects, compactObject } from "./src/scene/scene-ops.js";
+import { casClient, notebookStore } from "./src/builtin-modules/cas/index.js";
+import { widgetObjects, renderedObjects, compactObject, applySceneOps, sceneRevision } from "./src/scene/scene-ops.js";
+import { renderPreview } from "./src/scene/preview.js";
+import { ShapeInputSchema, MAX_SHAPES_PER_CALL, drawOperations } from "./src/scene/draw.js";
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
+
+// #116 A2d: region sets travel in a bundle with the images they are about.
+async function bundleRegionSets(imageIds) {
+  return moduleHost.regions ? moduleHost.regions.exportSets(imageIds) : [];
+}
+async function installRegionSets(sets, bundleId, retry = false) {
+  const out = { restored: 0, existing: 0, notes: [] };
+  if (!sets?.length) return out;
+  if (!moduleHost.regions) { out.notes.push(sets.length + " region set(s) in the bundle were left out: this server has no durable region storage."); return out; }
+  for (const set of sets) {
+    try {
+      const done = await moduleHost.regions.restore({ retry, source: { imageId: set.imageId, sourceAssetSha256: set.sourceAssetSha256, ...set.view }, regions: set.regions, nextRegion: set.nextRegion, rejected: set.rejected,
+        provenance: { ...(set.provenance && typeof set.provenance === "object" && JSON.stringify(set.provenance).length < 4096 ? set.provenance : { engine: "unknown" }), importedFrom: { bundleId, regionSetId: set.id } } });
+      out[done.existed ? "existing" : "restored"]++;
+    } catch (error) { out.notes.push("Region set " + set.id + " was not imported: " + String(error?.message || error)); }
+  }
+  return out;
+}
 // package.json is the single source of truth for the release version.
 // Widget HTML uses __ESTAMPES_VERSION__ and versioned ui:// URIs derive from
 // it, so a release bump only touches package.json.
@@ -103,31 +137,39 @@ const BUILD_VERSION = "m" + VERSION;
 let seenOrigin = "", tunnelOrigin = "";
 const publicUrl = () => config.publicUrl || tunnelOrigin || seenOrigin;
 const URI_TAG = "v" + VERSION.replace(/\./g, "");
-const WIDGET = "ui://estampes/number-line-v031.html";
-const LEGACY_WIDGET = "ui://estampes/number-line.html";
+const WIDGET = "ui://estampes/number-line-v032.html";
+const LEGACY_WIDGETS = ["ui://estampes/number-line.html", "ui://estampes/number-line-v031.html"];
 const VISUAL_BASE_URI = "ui://estampes/visual-surface-" + URI_TAG + ".html";
-const EVIDENCE_URI = "ui://estampes/visual-evidence-" + URI_TAG + ".html";
+const EVIDENCE_BASE_URI = "ui://estampes/visual-evidence-" + URI_TAG + ".html";
+const STORE_BASE_URI = "ui://estampes/module-store-" + URI_TAG + ".html";
 // Older URIs stay resolvable for saved ChatGPT conversations. They serve the
 // current HTML on purpose: the host caches templates by URI, so a stale URI
 // must still get a working widget, not a 404.
-const LEGACY_VISUAL_URIS = ["v040","v041","v042","v043","v046","v047","v048","v050","v051","v052","v053","v054","v055","v056","v057","v058","v059","v060","v070","v071","v080","v090","v0100","v0101","v0110","v0120","v0130","v0140","v0150","v0160","v0170","v0180","v0190","v0191","v0192","v0193","v0194","v0195","v0196","v0197","v0198","v0200"]
+const LEGACY_VISUAL_URIS = ["v040","v041","v042","v043","v046","v047","v048","v050","v051","v052","v053","v054","v055","v056","v057","v058","v059","v060","v070","v071","v080","v090","v0100","v0101","v0110","v0120","v0130","v0140","v0150","v0160","v0170","v0180","v0190","v0191","v0192","v0193","v0194","v0195","v0196","v0197","v0198","v0200","v0201"]
   .map(tag => "ui://estampes/visual-surface-" + tag + ".html")
   .filter(uri => uri !== VISUAL_BASE_URI);
-const LEGACY_EVIDENCE_URIS = ["v045","v047","v048","v050","v051","v052","v053","v054","v055","v056","v057","v058","v059","v060","v070","v071","v080","v090","v0100","v0101","v0110","v0120","v0130","v0140","v0150","v0160","v0170","v0180","v0190","v0191","v0192","v0193","v0194","v0195","v0196","v0197","v0198","v0200"]
+const LEGACY_EVIDENCE_URIS = ["v045","v047","v048","v050","v051","v052","v053","v054","v055","v056","v057","v058","v059","v060","v070","v071","v080","v090","v0100","v0101","v0110","v0120","v0130","v0140","v0150","v0160","v0170","v0180","v0190","v0191","v0192","v0193","v0194","v0195","v0196","v0197","v0198","v0200","v0201"]
   .map(tag => "ui://estampes/visual-evidence-" + tag + ".html")
-  .filter(uri => uri !== EVIDENCE_URI);
+  .filter(uri => uri !== EVIDENCE_BASE_URI)
+  .concat(EVIDENCE_BASE_URI);
+// Server icon (128px PNG), served unauthenticated at /icon.png and /favicon.ico. serverInfo.icons points
+// at that URL rather than inlining a data: URI, because the SDK copies serverInfo into every tool result.
+const ICON_PNG = readFileSync(join(ROOT, "public", "estampes-icon.png"));
+const serverIcons = () => publicUrl() ? [{ src: publicUrl() + "/icon.png", mimeType: "image/png", sizes: ["128x128"] }] : undefined;
 const loadWidget = (file) =>
   inlineWorkbench(readFileSync(join(ROOT, "public", file), "utf8").replaceAll("__ESTAMPES_VERSION__", VERSION));
-const STORE_URI = "ui://estampes/module-store-" + URI_TAG + ".html";
-const html = loadWidget("number-line.html");
-const storeHtml = loadWidget("module-store.html");
-const evidenceHtml = loadWidget("visual-evidence.html");
+const html = withSizeReport(loadWidget("number-line.html"));
+const storeHtml = withSizeReport(loadWidget("module-store.html"));
+const evidenceHtml = withSizeReport(loadWidget("visual-evidence.html"));
 const visualHtml = loadWidget("visual-surface.html");
 // The host caches templates by URI, so a widget fix shipped without a version
 // bump would never reach ChatGPT. The canvas URI therefore also carries a hash
 // of the HTML actually served (which depends on config, e.g. the UVA Beta).
 // The plain versioned URI stays registered for conversations that saved it.
-const VISUAL_URI = "ui://estampes/visual-surface-" + URI_TAG + "-" + createHash("sha256").update(visualHtml).digest("hex").slice(0, 12) + ".html";
+const hashed = (base, content) => base.replace(/\.html$/, "-" + createHash("sha256").update(content).digest("hex").slice(0, 12) + ".html");
+const VISUAL_URI = hashed(VISUAL_BASE_URI, visualHtml);
+const STORE_URI = hashed(STORE_BASE_URI, storeHtml);
+const EVIDENCE_URI = hashed(EVIDENCE_BASE_URI, evidenceHtml);
 LEGACY_VISUAL_URIS.push(VISUAL_BASE_URI);
 const SceneSchema = z.enum(["landscape", "shapes", "formula"]);
 const Point01 = z.number().finite().min(0).max(1);
@@ -200,7 +242,15 @@ const ClaimFields = {
 // never exposed as an object-position catalog to the model.
 // Model coordinates may be crop pixels when coordinateFrame is given; they
 // are converted and then checked against 0..1 of the full image.
-const ModelCoord = z.number().finite().min(0).max(100000);
+// Negative only in axis units (anchor world, UVA Phase 4B-3); a canvas mark is
+// checked against 0..1 after conversion as before.
+const ModelCoord = z.number().finite().min(-1e6).max(1e6);
+const AnchorInput = z.object({
+  space: z.enum(["world", "function-x", "document"]).describe("world = follow the axes: x/y (and x2/y2, points) are in AXIS UNITS, e.g. the point (2, 4) on y = x^2, and the mark moves with the data when the axes range changes. function-x = follow a function plot: coordinates in AXIS UNITS too, the mark's first point is put ON the curve at x (y is ignored for it), and the mark moves along when the formula, domain or axes change. document (default) = stay at this place on the canvas, coordinates 0..1"),
+  frame: z.string().min(1).max(64).optional().describe("world: id of the axes-2d object (default: the canvas's only axes)"),
+  plot: z.string().min(1).max(64).optional().describe("function-x: id of the function-plot object (default: the canvas's only plot)"),
+  x: z.number().finite().optional().describe("function-x: the x on the curve to follow (default: the first point's x)"),
+}).strict();
 const ModelAnnotationSchema = z.object({
   id: z.string().min(1).max(64).describe("Stable id; re-using an id edits that mark"),
   type: z.enum(MARK_TYPES),
@@ -219,9 +269,11 @@ const ModelAnnotationSchema = z.object({
   side: z.enum(["left", "right"]).optional().describe("Paired view only: the image this mark is on (default left); coordinates are normalized to that image"),
   item: WorkspaceItemId.optional().describe("Workspace only: the item (image) this mark is on (default the first); coordinates are normalized to that image"),
   ifMatch: z.string().regex(/^[0-9a-f]{12}$/).optional().describe("The mark's etag from your last read (get_visual_state / get_workspace_state / a previous result). If the mark changed since then (another conversation or the user edited it), the whole call is refused with CONFLICT instead of overwriting; read again and retry. Recommended whenever you edit an existing mark."),
+  anchor: AnchorInput.optional().describe("Graph only: what the mark is attached to. Omit to keep it as it is (new marks: document)"),
   ...ClaimFields,
 }).strict().superRefine(checkGeometry);
-const ModelAnnotationsSchema=z.array(ModelAnnotationSchema).max(12);
+const MAX_MODEL_MARKS = 40;
+const ModelAnnotationsSchema=z.array(ModelAnnotationSchema).max(MAX_MODEL_MARKS);
 const LinkSchema = z.object({
   id: z.string().min(1).max(64).describe("Stable link id; re-using it edits the link"),
   left: z.string().min(1).max(64).describe("Id of the mark on the LEFT image"),
@@ -265,10 +317,9 @@ async function readMarksFile(entry, file) {
   const marks = data.marks.map((m) => {
     const parsed = VisualAnnotationSchema.safeParse(m);
     if (!parsed.success) throw new Error("Invalid mark in marks file: " + (m?.id ?? "?"));
-    return { ...parsed.data, author: m.author === "user" ? "user" : "assistant" };
+    return { ...parsed.data, ...cleanAnchorFields(m), author: m.author === "user" ? "user" : "assistant" };
   });
-  const layers = data.layers.filter((l) => /^L\d{1,6}$/.test(l?.id) && ["user", "assistant"].includes(l.author))
-    .map((l) => ({ id: l.id, author: l.author, name: String(l.name ?? "").slice(0, 40) }));
+  const layers = fileLayers(data);
   return { marks, options: { layers, replayUser: replayUserAnnotation, resolve: resolveCoordinateAnnotation } };
 }
 
@@ -280,7 +331,14 @@ const RegionSchema = z.object({
   x: Point01, y: Point01, x2: Point01, y2: Point01,
 }).describe("Normalized source-image box (top-left origin). Omit for the whole image.");
 const documentRevisions = createRevisionTracker();
-const ImageIdSchema = z.string().regex(/^img:[0-9a-f]{16}$/).describe("imageId returned by load_image");
+// Pixel tools read an image (img:). A Graph document (gph:, UVA Phase 4A-2)
+// has no pixels: those tools refuse it and name render_canvas instead. Canvas
+// tools (marks, layers, objects, rendering) take either.
+// Said after a region set is saved, so the assistant does not report that the set cannot be seen or reviewed.
+const REVIEW_HINT = "No marks are drawn. For the person to review it, call present_visual with this imageId and tell them to open the \"Region sets\" section under the image, where they can confirm, reject or reshape regions.";
+const ImageIdSchema = z.string().regex(/^img:[0-9a-f]{16}$/, { message: "Expected an image id (img:<16 hex>). A Graph (gph:) has no pixels to read: use render_canvas to see it" }).describe("imageId returned by load_image");
+const CanvasIdSchema = z.string().regex(/^(img|gph):[0-9a-f]{16}$/).describe("The canvas: an image's imageId (img:) or a Graph document (gph:)");
+const SeedsSchema = z.array(z.array(z.number().min(0).max(1)).length(2)).min(1).max(1000).describe("Points [x,y] (0..1 of the image), one in EVERY grain or cell of the area (a neighbour without a seed is swallowed by the regions around it): the regions engine then returns one region per seed, in this order, bounded where neighbouring floods meet. For separate objects on a plain background, params within \"foreground\" allows seeding only some. Source pixels only");
 const DerivedViewIdSchema = z.string().regex(/^dv:[0-9a-f]{16}$/).describe("derivedViewId returned by process_image");
 // A coordinateFrame naming a derived view becomes that view's exact
 // derived -> normalized matrix; the older region form passes through.
@@ -312,7 +370,7 @@ const OutputSpecSchema = z.object({
   maxLongSide: z.number().int().min(64).max(MAX_DELIVERY_SIDE).optional().describe("Delivered long side in px (default 1600)"),
   quality: z.number().int().min(40).max(100).optional().describe("JPEG quality (default 88)"),
 }).describe("Delivery size and codec of the returned image");
-const OpSchema = z.discriminatedUnion("op", [
+const PixelOps = [
   z.object({ op: z.literal("grayscale") }),
   z.object({ op: z.literal("normalize") }).describe("Stretch contrast to the full range"),
   z.object({ op: z.literal("clahe"), tile: z.number().int().min(8).max(256).optional(),
@@ -336,6 +394,15 @@ const OpSchema = z.discriminatedUnion("op", [
   z.object({ op: z.literal("morphology"), operation: z.enum(["erode", "dilate", "open", "close"]), radius: z.number().int().min(1).max(20).optional(),
     shape: z.enum(["square", "disk"]).optional() }).describe("Clean or join binary strokes; radius is in analysis pixels (see sourcePixelsPerOutputPixel)"),
   z.object({ op: z.literal("canny"), sigma: z.number().min(0).max(5).optional(), low: z.number().min(0.01).max(1).optional(), high: z.number().min(0.01).max(1).optional() }).describe("Thin single-pixel edges with hysteresis; thresholds are fractions of the strongest gradient in the crop"),
+  z.object({ op: z.literal("optical_density") }).describe("-log10 of each colour (0 white, 255 black): absorption, as in stained sections, adds up instead of multiplying"),
+  z.object({ op: z.literal("distance_transform"), foreground: z.enum(["light", "dark"]).optional() }).describe("After threshold: each foreground pixel becomes its distance to the background in analysis pixels (255 = 255 or more)"),
+];
+const Foreground = z.enum(["light", "dark"]).optional();
+PixelOps.push(z.object({ op: z.literal("fill_holes"), foreground: Foreground }).describe("After threshold: fill every enclosed hole in the objects"));
+const OpSchema = z.discriminatedUnion("op", [...PixelOps,
+  z.object({ op: z.literal("mask_combine"), operation: z.enum(["and", "or", "subtract", "xor"]), foreground: Foreground,
+    with: z.array(z.discriminatedUnion("op", PixelOps)).min(1).max(6).describe("Operators that make the second mask, run on the same crop the chain started from") })
+    .describe("Combine this black and white image (the first mask) with a second one; subtract removes the second from the first. Light is the object unless foreground says dark"),
 ]);
 const Pt01 = z.object({ x: z.number().finite(), y: z.number().finite() });
 const GeometrySchema = z.array(z.discriminatedUnion("op", [
@@ -348,6 +415,13 @@ const GeometrySchema = z.array(z.discriminatedUnion("op", [
     fill: z.enum(["white", "black"]).optional() }).describe("Rectify a tilted flat surface (page, board, screen) to a top-down view"),
   z.object({ op: z.literal("mask"), polygon: z.array(Pt01).min(3).max(64).describe("0..1 of the FULL image"), fill: z.enum(["white", "black"]).optional() }).describe("Keep only the inside of a polygon so background does not disturb the result"),
 ])).max(6);
+
+// The verification image plus a numeric FIT CHECK of the new boxes (src/fit-report.js).
+async function verificationWithFit(entry, marks, ids) {
+  const check = await renderVerification(entry, marks, ids);
+  const fit = await fitReport(entry, marks, ids).catch(() => []);
+  return fit.length ? { ...check, fit } : check;
+}
 
 // What the widget needs to explain the verification image to the user.
 const CheckSummarySchema = z.object({
@@ -383,7 +457,7 @@ function compactMark(m) {
     ...(m.color ? { color: m.color } : {}), ...(m.size ? { size: m.size } : {}), ...(m.pen ? { pen: m.pen } : {}),
   };
 }
-const LayerSchema = z.object({ id: z.string(), author: z.enum(["user", "assistant"]), name: z.string(), count: z.number().int(),
+const LayerSchema = z.object({ id: z.string(), author: z.enum(["user", "assistant"]), name: z.string(), nameKey: z.string().optional(), nameParams: z.record(z.string(), z.unknown()).optional(), count: z.number().int(),
   module: z.string().optional(), visible: z.boolean().optional(), locked: z.boolean().optional(), opacity: z.number().optional(), side: z.string().regex(/^(left|right|wi-\d{1,4})$/).optional() });
 const compactLink = (l) => ({ id: l.id, left: l.left, right: l.right, ...(l.label ? { label: l.label } : {}),
   ...(l.note ? { note: l.note } : {}), confidence: l.confidence, ...(l.review ? { review: l.review } : {}), claim: claimSummary(l) });
@@ -393,7 +467,7 @@ const widgetLink = (l) => ({ ...compactLink(l), evidence: l.evidence ?? [], ambi
 const STATE_TEXT = {
   "user-confirmed": "USER CONFIRMED", "user-rejected": "USER REJECTED (do not rely on it)",
   "independently-verified": "VERIFIED by a tool", unverified: "UNVERIFIED",
-  "stale-confirmation": "STALE CONFIRMATION (an end was moved after the user confirmed; do not rely on it until they confirm again)",
+  "stale-confirmation": "STALE CONFIRMATION (what it is about changed after the user confirmed: an end was moved, or the curve the mark is pinned to was re-defined; do not rely on it until they confirm again)",
 };
 const claimTag = (c) => {
   const n = evidenceCount(c), state = verificationOf(c);
@@ -437,15 +511,18 @@ const EDIT_TEXT = {
     (e.before.note !== e.after.note ? ", note " + JSON.stringify(e.before.note) + " -> " + JSON.stringify(e.after.note) : "") : "") +
     " (the user's wording now stands; do not overwrite it with your old text unless they ask)",
   "restyle-mark": (e) => "restyled or relabelled their mark " + e.id + (e.label ? " " + JSON.stringify(e.label) : ""),
+  "anchor-mark": (e) => (e.anchor === "document" ? "detached " : "attached ") + (e.author === "assistant" ? "YOUR" : "their") + " mark " + e.id + (e.label ? " " + JSON.stringify(e.label) : "") +
+    (e.anchor === "world" ? " to the axes (it now follows the data when the axes range changes)" : e.anchor === "function-x" ? " to the curve " + e.plot + " (it now follows that function when its formula, domain or axes change)" : " from the axes (it now stays at its place on the canvas)"),
   "undo-edit": (e) => "undid their last change to mark " + e.id + " (" + e.steps.join("+") + "); it is back as it was before",
   "redo-edit": (e) => "redid their change to mark " + e.id + " (" + e.steps.join("+") + ")",
   "edit-object": (e) => "edited object " + e.id + (e.props ? " to " + JSON.stringify(e.props) : ""),
   "remove-object": (e) => "deleted object " + e.id,
+  "draw-object": (e) => "drew shape " + e.id,
 };
 // Scene objects added by modules (function plots, axes, shapes).
 const objectsText = (entry) => {
   const list = renderedObjects(entry);
-  return list.length ? ". Scene objects (from modules; change them with execute_module): " + JSON.stringify(list.map(compactObject)) : "";
+  return list.length ? ". Scene objects (change shapes you drew with present_visual shapes/removeShapes, a module's objects with execute_module): " + JSON.stringify(list.map(compactObject)) : "";
 };
 const userEditsText = (edits) => edits.length
   ? ". USER EDITS since your last look (trust these over your memory): " + edits.map((e) => (e.side ? e.side + " image: " : "") + (EDIT_TEXT[e.kind]?.(e) ?? e.kind)).join("; ")
@@ -453,10 +530,15 @@ const userEditsText = (edits) => edits.length
 // With an access key the links are signed, so an image hash alone is not
 // enough to download a picture.
 const exportLink = (hex, file) => publicUrl() + "/export/" + hex + "/" + file + (ACCESS_KEY ? "?sig=" + exportSignature(ACCESS_KEY, hex, file) : "");
-const exportLinks = (imageId) => publicUrl() ? {
-  image: exportLink(imageId.slice(4), "image.jpg"),
-  marks: exportLink(imageId.slice(4), "marks.svg"),
-} : undefined;
+// Download links serve the canvas as it is seen (PNG, SVG: picture, figures and marks), and for an image also its
+// working copy and its marks alone. A Graph has no image; its id is random, so it names the download like a content hash.
+const exportLinks = (imageId) => {
+  const name = publicUrl() && (/^img:/.test(imageId) ? imageId.slice(4) : /^gph:/.test(imageId) ? "gph-" + imageId.slice(4) : null);
+  return name ? { png: exportLink(name, "canvas.png"), svg: exportLink(name, "canvas.svg"),
+    ...(/^img:/.test(imageId) ? { image: exportLink(name, "image.jpg"), marks: exportLink(name, "marks.svg") } : {}) } : undefined;
+};
+
+const ExportLinksSchema = z.object({ png: z.string(), svg: z.string(), image: z.string().optional(), marks: z.string().optional() });
 
 // Render logs show what each call costs: text the model reads, images the
 // model sees, and bytes only the widget gets.
@@ -471,20 +553,25 @@ function logSizes(tool, result, { appOnly = false } = {}) {
 
 // Both images of a paired view with their marks tagged by side.
 const pairMarks = (left, right) => [
-  ...canvasMarks(left).map((m) => ({ ...m, side: "left" })),
-  ...canvasMarks(right).map((m) => ({ ...m, side: "right" })),
+  ...publicMarks(left).map((m) => ({ ...m, side: "left" })),
+  ...publicMarks(right).map((m) => ({ ...m, side: "right" })),
 ];
 const pairLayers = (left, right) => [
-  ...canvasLayers(left).map((l) => ({ ...l, side: "left" })),
-  ...canvasLayers(right).map((l) => ({ ...l, side: "right" })),
+  ...publicLayers(left).map((l) => ({ ...l, side: "left" })),
+  ...publicLayers(right).map((l) => ({ ...l, side: "right" })),
 ];
 // Widget pixels per tool result (see widgetImage): a whole result must stay
 // under the strictest host's cap (claude.ai, about 150,000 characters).
 // Canvas uploads in progress (upload_visual_image), by uploadId.
 const uploads = new Map();
 const INLINE_IMAGE_CHARS = 80_000;
+const MAX_OBJECT_SHARE = 0.5;
 const INLINE_TOTAL_CHARS = 90_000;
-const metaImage = (img) => ({ mimeType: img.mimeType, data: img.data, width: img.width, height: img.height, ...(img.full ? {} : { preview: true }) });
+const metaImage = (img) => img.background ? { background: img.background, width: img.width, height: img.height }
+  : ({ mimeType: img.mimeType, data: img.data, width: img.width, height: img.height, ...(img.full ? {} : { preview: true }) });
+// The canvas base as it travels to the widget: image pixels, or for a solid
+// background (UVA Phase 4A) only its colour and size, never an image.
+const shownBase = async (entry, maxChars) => backgroundPayload(entry) ?? widgetImage(entry, maxChars);
 
 // Image layers (add_image_layer, a promoted base image, a copied canvas) keep
 // their full PNG inline in the scene, up to 8 MB. Inside a tool result that
@@ -528,6 +615,38 @@ async function objectPreview(href, ref, maxChars) {
     if (objectPreviews.size > 64) objectPreviews.delete(objectPreviews.keys().next().value);
   }
   return objectPreviews.get(key);
+}
+// The canvas document goes out twice (text and structured). When drawn shapes would push it past the host's result
+// limit, their long point lists are left out (and said so) rather than failing the whole read.
+// A canvas with a few hundred marks does not fit one tool result (src/result-budget.js
+// would refuse it whole), so marks travel in parts. The widget gets `marksPaged`, the
+// arguments for load_visual_canvas part:"marks", instead of the list; the model gets
+// as many as fit and reads the rest with get_visual_state.
+const marksRoom = (share) => (config.maxResultChars > 0 ? Math.max(4000, Math.floor(config.maxResultChars * share)) : Infinity);
+const inlineMarksRoom = () => marksRoom(0.25);
+function marksFrom(list, offset, room) {
+  let end = Math.min(offset, list.length), size = 0;
+  while (end < list.length && (end === offset || size + JSON.stringify(list[end]).length + 1 <= room)) size += JSON.stringify(list[end++]).length + 1;
+  return { marks: list.slice(offset, end), ...(end < list.length ? { next: end } : {}) };
+}
+function deferMarks(structured, args, room = inlineMarksRoom()) {
+  if (JSON.stringify(structured.annotations).length <= room) return structured;
+  const { annotations: _annotations, ...rest } = structured;
+  return { ...rest, marksPaged: args };
+}
+const widgetMarks = (marks) => (JSON.stringify(marks).length <= inlineMarksRoom() ? { "estampes/annotations": marks } : {});
+// The marks a presentation lists for the model, this call's first.
+function listMarks(marks, first = []) {
+  const all = marks.map(compactMark), room = marksRoom(0.2);
+  if (JSON.stringify(all).length <= room) return { list: all, note: "" };
+  const lead = new Set(first);
+  const { marks: list } = marksFrom([...all.filter((m) => lead.has(m.id)), ...all.filter((m) => !lead.has(m.id))], 0, room);
+  return { list, note: " (" + (all.length - list.length) + " of " + all.length + " marks not listed here; read them with get_visual_state)" };
+}
+function fitShapePoints(doc) {
+  if (!(config.maxResultChars > 0) || !doc.objects?.length || JSON.stringify(doc).length * 2.2 <= config.maxResultChars) return doc;
+  return { ...doc, objects: doc.objects.map((o) => o.type === "shape" && o.props?.points?.length > 8
+    ? { ...o, props: { ...o.props, points: { omitted: true, count: o.props.points.length, read: "render_canvas" } } } : o) };
 }
 async function budgetObjectPixels(result) {
   if (!result || typeof result !== "object") return result;
@@ -603,14 +722,15 @@ async function presentPair({ left, right, annotations, findings, remove, reset, 
   for (const side of ["left", "right"]) {
     const entry = sides[side], own = canvasMarks(entry);
     const drawn = changed.filter((id) => annotations.some((a) => a.id === id && (a.side ?? "left") === side));
-    if (verify && drawn.length) checks.push({ side, check: await renderVerification(entry, own, drawn) });
+    if (verify && drawn.length) checks.push({ side, check: await verificationWithFit(visibleEntry(entry), own, drawn) });
     ink.push(...inkReport(own.filter((m) => drawn.includes(m.id)), entry).map((i) => ({ ...i, side })));
   }
   const pending = linkList.filter(needsReview);
-  const [shownLeft, shownRight] = [await widgetImage(left, INLINE_IMAGE_CHARS / 2), await widgetImage(right, INLINE_IMAGE_CHARS / 2)];
+  const [shownLeft, shownRight] = [await shownBase(left, INLINE_IMAGE_CHARS / 2), await shownBase(right, INLINE_IMAGE_CHARS / 2)];
+  const listed = listMarks(marks, changed.map((c) => c.id));
   const text = "Paired view: LEFT " + left.imageId + " (" + left.width + "x" + left.height + " px), RIGHT " + right.imageId +
     " (" + right.width + "x" + right.height + " px), side by side, not overlaid. Coordinates are normalized to each mark's own image. " +
-    marks.length + " marks (side, id, rounded box): " + JSON.stringify(marks.map(compactMark)) +
+    marks.length + " marks (side, id, rounded box): " + JSON.stringify(listed.list) + listed.note +
     (layers.length ? ". Layers: " + layerText(layers) : "") + userEditsText(edits) +
     ". LINKS (" + linkList.length + ", your record of which left and right marks are the same thing):\n" + (linkTable(linkList, byId) || "(none yet)") +
     (pending.length ? "\n" + pending.length + " link(s) are UNVERIFIED and wait for the user's review in the canvas. Your confidence does not verify them: treat them as candidates, not facts, until the user confirms them." : "") +
@@ -619,13 +739,13 @@ async function presentPair({ left, right, annotations, findings, remove, reset, 
     (ink.length ? ". Ink in image px: " + ink.map((i) => i.side + ":" + i.id + " " + i.pen + "/" + i.size + " " + i.px + "px" + (i.warn ? " WARNING " + i.warn : "")).join("; ") : "") +
     checks.map(({ side, check }) => ". VERIFICATION image for the " + side.toUpperCase() + " image follows: crop " + JSON.stringify(check.region) + ", " +
       (check.layout === "side-by-side" ? "left half" : "top") + " = original pixels, other half = with marks numbered " +
-      check.numbers.map((n) => n.n + "=" + n.id).join(", ") + "; check each mark sits on its target and fix it (same id) if not").join("");
+      check.numbers.map((n) => n.n + "=" + n.id).join(", ") + "; check each mark sits on its target and fix it (same id) if not" + fitText(check.fit)).join("");
   return logSizes("present_visual", {
     content: [{ type: "text", text }, ...checks.map(({ check }) => pixelsBlock(check))],
     structuredContent: {
       kind: "estampes.visual_surface", protocol: VISUAL_PROTOCOL, imageId: left.imageId, width: left.width, height: left.height, views: [],
       pair: { imageId: right.imageId, width: right.width, height: right.height, ...(exportLinks(right.imageId) ? { exports: exportLinks(right.imageId) } : {}) },
-      marks: marks.map(compactMark), layers, links: linkList.map(compactLink), coordinateSystem: "normalized-top-left",
+      marks: listed.list, layers, links: linkList.map(compactLink), coordinateSystem: "normalized-top-left",
       ...(exportLinks(left.imageId) ? { exports: exportLinks(left.imageId) } : {}),
     },
     _meta: {
@@ -633,7 +753,7 @@ async function presentPair({ left, right, annotations, findings, remove, reset, 
       "estampes/image": metaImage(shownLeft),
       "estampes/pairImage": metaImage(shownRight),
       "estampes/views": [],
-      "estampes/annotations": marks,
+      ...widgetMarks(marks),
     },
   });
 }
@@ -641,8 +761,8 @@ async function presentPair({ left, right, annotations, findings, remove, reset, 
 // ---- Workspace view: N images, each with its own marks --------------------
 // The widget gets every item's placement; pixels go in _meta when they are
 // small enough, else the widget fetches each image with load_visual_canvas.
-const wsMarks = (items) => items.flatMap(({ id, entry }) => canvasMarks(entry).map((m) => ({ ...m, side: id })));
-const wsLayers = (items) => items.flatMap(({ id, entry }) => canvasLayers(entry).map((l) => ({ ...l, side: id })));
+const wsMarks = (items) => items.flatMap(({ id, entry }) => publicMarks(entry).map((m) => ({ ...m, side: id })));
+const wsLayers = (items) => items.flatMap(({ id, entry }) => publicLayers(entry).map((l) => ({ ...l, side: id })));
 const wsItemInfo = ({ item, entry }) => ({ id: item.id, imageId: entry.imageId, set: item.set, width: entry.width, height: entry.height,
   placement: item.placement, ...(item.label ? { label: item.label } : {}), ...(entry.setId ? { copy: true } : {}) });
 const wsLinkTable = (links, items) => links.map((l) => {
@@ -657,7 +777,7 @@ async function wsPixels(items) {
   // fetches every image itself instead.
   if (each < 8000) return [];
   for (const { id, entry } of items) {
-    const shown = await widgetImage(entry, each);
+    const shown = await shownBase(entry, each);
     out.push({ id, objects:widgetObjects(entry),baseAsObject:!!entry.baseAsObject, ...metaImage(shown) });
   }
   return out;
@@ -694,14 +814,15 @@ async function presentWorkspace(workspaceId, { annotations, findings, remove, re
     const drawn = changed.filter((c) => c.item === id && annotations.some((a) => a.id === c.id && (a.item ?? items[0].id) === id)).map((c) => c.id);
     if (!drawn.length) continue;
     const own = canvasMarks(entry);
-    if (verify) checks.push({ item: id, check: await renderVerification(entry, own, drawn) });
+    if (verify) checks.push({ item: id, check: await verificationWithFit(visibleEntry(entry), own, drawn) });
     ink.push(...inkReport(own.filter((m) => drawn.includes(m.id)), entry).map((i) => ({ ...i, item: id })));
   }
   const pending = linkList.filter(needsReview);
   const info = items.map(wsItemInfo);
+  const listed = listMarks(marks, changed.map((c) => c.id));
   const text = "Workspace " + workspaceId + " " + JSON.stringify(doc.name) + " revision " + doc.revision + ": " + items.length + " images side by side, never overlaid: " +
     info.map((i) => i.id + " = " + i.imageId + (i.copy ? " (a copy of its canvas)" : "") + " " + i.width + "x" + i.height + (i.label ? " " + JSON.stringify(i.label) : "")).join("; ") +
-    ". Each mark belongs to one item (`item`, here as side) and its coordinates are normalized to THAT image. " + marks.length + " marks: " + JSON.stringify(marks.map(compactMark)) +
+    ". Each mark belongs to one item (`item`, here as side) and its coordinates are normalized to THAT image. " + marks.length + " marks: " + JSON.stringify(listed.list) + listed.note +
     (layerList.length ? ". Layers: " + layerText(layerList) : "") + userEditsText(edits) +
     ". LINKS (" + linkList.length + "):\n" + (wsLinkTable(linkList, items) || "(none yet)") +
     (pending.length ? "\n" + pending.length + " link(s) are UNVERIFIED and wait for the user's review in the canvas; treat them as candidates." : "") +
@@ -710,33 +831,49 @@ async function presentWorkspace(workspaceId, { annotations, findings, remove, re
     (ink.length ? ". Ink in image px: " + ink.map((i) => i.item + ":" + i.id + " " + i.pen + "/" + i.size + " " + i.px + "px" + (i.warn ? " WARNING " + i.warn : "")).join("; ") : "") +
     checks.map(({ item, check }) => ". VERIFICATION image for item " + item + " follows: crop " + JSON.stringify(check.region) + ", " +
       (check.layout === "side-by-side" ? "left half" : "top") + " = original pixels, other half = with marks numbered " +
-      check.numbers.map((n) => n.n + "=" + n.id).join(", ") + "; check each mark sits on its target and fix it (same id and item) if not").join("");
+      check.numbers.map((n) => n.n + "=" + n.id).join(", ") + "; check each mark sits on its target and fix it (same id and item) if not" + fitText(check.fit)).join("");
   const first = items[0].entry;
   return logSizes("present_visual", {
     content: [{ type: "text", text }, ...checks.map(({ check }) => pixelsBlock(check))],
     structuredContent: {
       kind: "estampes.visual_surface", protocol: VISUAL_PROTOCOL, imageId: first.imageId, width: first.width, height: first.height, views: [],
-      workspace: { id: workspaceId, name: doc.name, revision: doc.revision, items: info },
-      marks: marks.map(compactMark), layers: layerList, links: linkList.map((l) => ({ ...compactLink({ ...l, left: l.from, right: l.to }), fromItem: l.fromItem, toItem: l.toItem })),
+      workspace: { id: workspaceId, name: doc.name, ...cleanNameFields(doc), revision: doc.revision, items: info },
+      marks: listed.list, layers: layerList, links: linkList.map((l) => ({ ...compactLink({ ...l, left: l.from, right: l.to }), fromItem: l.fromItem, toItem: l.toItem })),
       coordinateSystem: "normalized-top-left",
     },
-    _meta: { "estampes/links": linkList.map(wsWidgetLink), "estampes/items": await wsPixels(items), "estampes/views": [], "estampes/annotations": marks },
+    _meta: { "estampes/links": linkList.map(wsWidgetLink), "estampes/items": await wsPixels(items), "estampes/views": [], ...widgetMarks(marks) },
   });
 }
 
 // Every edit that carries a command id takes a turn here (user edits are few; this keeps check-then-apply
 // atomic). Module level on purpose: makeServer runs once per HTTP request, and the gate must be shared by all.
 const commandTurn = createCommandGate();
+// Which canvas card is the newest (per canvas). A chat host keeps every card a tool ever opened; an older one folds itself away when the poll
+// reports a newer number. In memory only: after a restart the epoch differs and nothing folds until there is a new card.
+const latestCard = new Map();
+let cardCount = 0;
+const opensCanvasCard = (cfg) => cfg._meta?.ui?.resourceUri === VISUAL_URI && !cfg._meta.ui.visibility;
+function stampCard(result) {
+  const s = result?.structuredContent;
+  if (result?.isError || s?.kind !== "estampes.visual_surface" || !s.imageId || s.pair || s.workspace || result._meta?.["estampes/presentation"] === "background") return result;
+  latestCard.delete(s.imageId);
+  latestCard.set(s.imageId, ++cardCount);
+  if (latestCard.size > 500) latestCard.delete(latestCard.keys().next().value);
+  return { ...result, _meta: { ...(result._meta ?? {}), "estampes/card": { documentId: s.imageId, epoch: documentRevisions.epoch, n: cardCount } } };
+}
 function makeServer() {
-  const server = new McpServer({ name: "estampes", version: VERSION }, { instructions: SERVER_INSTRUCTIONS });
+  const server = new McpServer({ name: "estampes", title: "Estampes", version: VERSION, icons: serverIcons() }, { instructions: SERVER_INSTRUCTIONS });
   // Every tool result goes through the host size cap (src/result-budget.js);
   // errors also say which tool replied (src/tool-guidance.js, #87).
   const register = server.registerTool.bind(server);
-  server.registerTool = (name, cfg, handler) => register(name, cfg, async (...args) => {
+  server.registerTool = (name, cfg, handler) => register(name, { ...cfg, annotations: annotationsFor(name) }, async (...args) => {
     let result;
     // A thrown error becomes the same error result the SDK would make, plus the note.
     try { result = await handler(...args); } catch (error) { if (error?.name === "ProtocolError") throw error; return withErrorProvenance(name, { isError: true, content: [{ type: "text", text: error instanceof Error ? error.message : String(error) }] }); }
-    return withErrorProvenance(name, await fitResult(await budgetObjectPixels(result), config.maxResultChars));
+    const out = await fitResult(await budgetObjectPixels(result), config.maxResultChars);
+    // A call the widget makes itself (a module view running its action) opens no card, so it must not fold the one that made it.
+    const fromWidget = args.at(-1)?.mcpReq?._meta?.["estampes/widget"] === true;
+    return withErrorProvenance(name, opensCanvasCard(cfg) && !fromWidget ? stampCard(out) : out);
   });
 
   registerAppResource(
@@ -749,17 +886,17 @@ function makeServer() {
     })
   );
 
-  // Keep the old address resolvable for preexisting conversations.
+  // Keep the old addresses resolvable for preexisting conversations.
   // Newly discovered tools point only to the versioned WIDGET URI.
-  registerAppResource(
-    server,
-    "Estampes number line (legacy)",
-    LEGACY_WIDGET,
-    { mimeType: RESOURCE_MIME_TYPE },
-    async () => ({
-      contents: [{ uri: LEGACY_WIDGET, mimeType: RESOURCE_MIME_TYPE, text: html }],
-    })
-  );
+  for (const uri of LEGACY_WIDGETS) {
+    registerAppResource(
+      server,
+      "Estampes number line (legacy " + uri.split("/").at(-1) + ")",
+      uri,
+      { mimeType: RESOURCE_MIME_TYPE },
+      async () => ({ contents: [{ uri, mimeType: RESOURCE_MIME_TYPE, text: html }] })
+    );
+  }
 
   registerAppTool(
     server,
@@ -776,7 +913,6 @@ function makeServer() {
         target: z.number(),
         x: z.number(),
       }),
-      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
       _meta: { ui: { resourceUri: WIDGET } },
     },
     async ({ target }) => ({
@@ -811,11 +947,6 @@ function makeServer() {
         x: z.number(),
         y: z.number(),
       }),
-      annotations: {
-        readOnlyHint: true,
-        destructiveHint: false,
-        openWorldHint: false,
-      },
       // App-only actions must not advertise a widget of their own to ChatGPT.
       // The UI is rendered exclusively by show_number_line.
       _meta: { ui: { visibility: ["app"] } },
@@ -859,46 +990,30 @@ function makeServer() {
   }
 
   const ViewSchema = z.object({
-    label: z.string().min(1).max(24).describe("Short tab name, e.g. 增強對比 or 二值化"),
+    label: z.string().min(1).max(24).describe("Short tab name, e.g. 增強對比 or 二值化"), // model-facing (T3) example name; i18n-ignore
     ops: z.array(OpSchema).max(8).default([]),
     region: RegionSchema.optional(),
     geometry: GeometrySchema.optional(),
     sampling: SamplingSchema.optional().describe("As in process_image; native shows real source pixels in the tab"),
   });
 
-  registerAppTool(
-    server,
-    "present_visual",
-    {
-      title: "Present a shared visual canvas",
-      description:
-        "CANONICAL shared visual canvas the user sees in chat. Users will not name tools: when they ask to show, point out, circle, box, trace or draw on a photo, call this yourself. " +
-        "Whenever YOU ask the user to point at, circle or mark something, call this in the same turn so they have a canvas to draw on (imageId re-opens it with every mark); never ask without one. Also call it when the user asks for the canvas/drawing board again. Do not call it for text-only follow-ups. " +
-        "Pass the attached file as `image` (or `imageUrl`) to load and show it in ONE call, or imageId from an earlier Estampes call; `scene` is only for bundled SVG demos. " +
-        "Marks PERSIST per photo with stable ids: the user's submitted marks and your earlier marks are kept automatically. `annotations` adds marks or edits one by re-using its id; `remove` deletes ids; `reset` clears all; `findings` attaches note/status to any mark, including the user's (never redraw a user's mark). Ids starting 'user-' and bare labels like 'YOU 3' belong to the user's marks; your own labels may refer to them, e.g. 'YOU 3 → C105'. " +
-        "Marks are grouped in LAYERS the user can show, hide, rename, reorder, fade or LOCK: never change or remove marks in a locked layer (findings are still allowed). The user can also move, restyle or delete marks by hand; results list these USER EDITS once, so trust them over your memory. get_visual_state returns the whole canvas as JSON when you need to recall it without redrawing. Each user submission and each of your calls that adds marks becomes one layer. Give `layer` a short name for what this call draws (e.g. '第一輪', '第二次檢查'); re-using a name of one of your layers adds to it, which keeps related marks together over a long session. " +
-        "Put your answer ON the mark: `note` (e.g. the text or value you read) and `status:'inspected'` only after you looked at those pixels. " +
-        "If you read positions off a process_image output, pass `coordinateFrame` = {derivedViewId} of that output and its pixel coordinates; Estampes converts them exactly. For overlay_grid use its cellCenters, or coordinateFrame {region (plus width/height for pixels)}. " +
-        "The result includes a VERIFICATION image: the same crop of the real photo without and with your marks (numbered). Check that the marks sit on the right pixels before telling the user it is done; fix with the same id if not. " +
-        "The widget opens on the ORIGINAL image; your marks are GOLD and the user's marks BLUE, and the user can draw marks and send them back. " +
-        "Choose color, size and pen YOURSELF; never ask the user. pen = precise points, outlines and paths; highlighter = translucent band to cover an area or follow a feature without hiding it. Sizes fine < thin < medium (default) < thick: a line must be narrower than the thing it follows (a fine trace, a pen stroke, a crack), thick only for large regions. " +
-        "The result lists each changed mark's ink width in image pixels with warnings, and the verification image draws ink at its real width: if ink hides its target or is too faint, redraw the same id with another size or pen. " +
-        "Mark types: point, rect, arrow (head = target) and polyline (`points`, up to 128 ordered vertices; `smooth` for a freehand curve, `closed` to circle something) for paths such as traces, wires, roads, outlines, handwriting strokes or loose circles. A rotated or perspective box (a tilted label, a screen or sign seen at an angle) is a quadrilateral: a polyline with `closed: true` and its 4 corners in order (not a rect, which is always axis-aligned); follow only what is visible in zoomed process_image output, and say where a path is hidden. " +
-        "`marksFile`: an Estampes marks SVG the user exported earlier and attached again; its marks are restored onto this image. The result has download links (`exports`) for the image and a layered marks SVG; give them when the user wants to save or export. " +
-        "PAIRED VIEW: to compare two DIFFERENT images side by side (a schematic and a board photo, a map and an aerial photo, a drawing and the object), pass the second as `pairImage`/`pairImageUrl`/`pairImageId`: it shows on the RIGHT, the first image on the LEFT. The images are never overlaid. Each annotation takes `side` (left|right, default left) with coordinates normalized to that image; ids are unique across both. `links` records that a left mark and a right mark are the same thing (same part, net, pin, building...), with your `confidence`. Every result lists all links as a table: use it to remember and reason about earlier matches, and trust USER CONFIRMED / USER REJECTED over your own guess. " +
-        "CLAIMS AND EVIDENCE: a note on a mark and a link are claims. Give `evidence` for them: each item says what you see (`says`), what kind of clue it is, and the `region` (full-image 0..1, `side` in a paired view) where the user can zoom in to check it; list what is unresolved in `ambiguities`. Your evidence is recorded as your own observation: a claim stays UNVERIFIED until the user confirms it in the canvas or a tool's evidence backs it, whatever your confidence, so call such claims candidates, not facts. A claim the user REJECTED is remembered for that place even if its marks are deleted; repeating it without new evidence is refused. " +
-        "WORKSPACE: for THREE OR MORE images, or to combine canvases, use create_workspace / merge_workspaces and then pass `workspaceId` here: every image keeps its own marks; each annotation, finding and evidence names its `item` (wi-1, wi-2…, default the first) with coordinates normalized to that image, links are { id, fromItem, from, toItem, to }, and remove entries may be 'wi-2:markId'. Never stitch images into one picture to show them together. " +
-        "Optional `views` (real images only, max 3) add extra tabs with processed versions (e.g. clahe+sharpen, threshold, a zoomed region) that the user can switch to; only add them when they help the user see something. " +
-        "Coordinates are normalized to the full image, top-left origin. For small or ambiguous targets, zoom with process_image or overlay_grid (imageId from this call's result) before marking; coordinates alone are not evidence of recognition. " +
-        "Do NOT also call present_visual_evidence for the same task.",
-      inputSchema: z.object({
+  const presentShape = {
         image: ChatFileSchema.optional().describe("Image file from the conversation; loads and shows it in one call"),
         imageUrl: z.string().url().max(2048).optional().describe("Public https URL of an image"),
-        imageId: ImageIdSchema.optional(),
-        upload: z.boolean().optional().describe("Open an empty canvas where the user picks or photographs an image on their device. Use it when the user wants to show you a picture but no image file reaches this tool (no `image` parameter in this app, or the attachment is not passed to tools)."),
+        imageId: CanvasIdSchema.optional(),
+        blank: z.object({
+          width: z.number().int().min(200).max(4096).optional(), height: z.number().int().min(200).max(4096).optional(),
+          background: z.enum(Object.keys(BACKGROUNDS)).optional(), title: z.string().max(80).optional(),
+          kind: z.enum(["image", "graph"]).optional().describe("graph: a Graph document (gph:) on a plain colour; image: a blank image (img:)"),
+          color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional().describe("Background colour of a graph (#rrggbb, default white)"),
+        }).strict().refine((o) => o.kind === "graph" ? o.background === undefined : o.color === undefined, "background is for an image canvas, color for a graph")
+          .optional().describe("Open a NEW BLANK canvas (a plain drawing sheet, 1600x1000 by default) with no picture at all, and show it. Use it when the user asks for a blank/empty canvas or drawing board, or wants to sketch, plot or write without a photo. `blank: {}` is enough; you may draw on it in the same call with `shapes` or `annotations`. Not for showing a picture: that is `upload` or `image`."),
+        upload: z.boolean().optional().describe("Opens the IMAGE UPLOAD page: a canvas with a pick-or-photograph-an-image button and nothing else. Use it ONLY when the user wants to show you a picture and no image file reaches this tool (no `image` parameter in this app, or the attachment is not passed to tools). It is NOT a blank drawing canvas: for that use `blank`."),
         scene: SceneSchema.optional().describe("Bundled demo scene; use only when there is no real image"),
         marksFile: ChatFileSchema.optional().describe("Estampes marks SVG (exported earlier) attached by the user; restores its marks"),
         annotations: ModelAnnotationsSchema.default([]),
+        shapes: z.array(ShapeInputSchema).max(MAX_SHAPES_PER_CALL).default([]).describe("Figures to DRAW (not annotations): lines, curves, circles, filled shapes and lettering, with no label, note or review. Coordinates are 0..1 of the canvas, or axis units with `frame`. Drawn in order, under this call's marks"),
+        removeShapes: z.array(z.string().regex(/^o\d{1,6}$/)).max(MAX_SHAPES_PER_CALL).default([]).describe("Ids of shapes you drew to delete (`reset` does not remove shapes)"),
         views: z.array(ViewSchema).max(3).default([]).describe("Optional processed views shown as extra tabs; the original stays the default view"),
         priorUserAnnotations: z.array(VisualAnnotationSchema).max(18).default([]).describe(
           "Rarely needed for photos (marks persist). Only marks the user actually drew; replayed provenance is not authenticated."
@@ -912,7 +1027,7 @@ function makeServer() {
         workspaceId: z.string().regex(/^ws:[0-9a-f]{16}$/).optional().describe("Show a WORKSPACE (several images, see create_workspace); annotations, findings and links then name their `item`"),
         links: z.array(z.union([LinkSchema, WorkspaceLinkSchema])).max(30).default([]).describe("Paired view: { id, left, right }; workspace: { id, fromItem, from, toItem, to }"),
         removeLinks: z.array(z.string().max(64)).max(30).default([]).describe("Link ids to delete"),
-        layer: z.string().trim().min(1).max(40).optional().describe("Name of the layer for this call's new marks; an existing name of yours adds to that layer, and edited marks move into it"),
+        layer: z.string().trim().min(1).max(40).optional().describe("Name of the layer for this call's new marks and shapes; an existing name of yours adds to that layer, and edited marks move into it"),
         coordinateFrame: z.object({
           derivedViewId: DerivedViewIdSchema.optional().describe("The process_image result you read the coordinates from; exact for any crop or zoom"),
           units: z.enum(["pixels", "normalized"]).optional().describe("With derivedViewId: pixels of that output (default) or 0..1 of it"),
@@ -924,34 +1039,26 @@ function makeServer() {
         }).refine((f) => Boolean(f.derivedViewId) !== Boolean(f.region), { message: "coordinateFrame needs exactly one of derivedViewId or region" })
           .optional().describe("Coordinates in `annotations` (of that side) are in a processed output: give its derivedViewId, or (older form) its region with 0..1 coordinates or pixels of a width×height output of it"),
         verify: z.boolean().default(true).describe("Return the verification image of changed marks"),
+        scratch: z.boolean().default(false).describe("Single canvas only: the new marks are your private working marks in a scratch layer. The user does not see them (not in the canvas, public render, export or bundle) and the canvas is not reopened; you get them in this result and in render_canvas with includeScratch. Update them by re-using their ids; publish or discard them with manage_scratch_objects markIds. Existing public marks are not changed by a scratch call."),
         dryRun: z.boolean().default(false).describe("Single canvas only: check this call without saving it. Every refusal (locked layer, stale ifMatch, invalid mark) is reported exactly as in a real call; if nothing is refused, the result lists what WOULD change and the canvas stays as it is. Safe for tests and for asking 'may I edit this?'."),
-      }),
-      outputSchema: z.object({
-        kind: z.literal("estampes.visual_surface"),
-        protocol: z.literal(VISUAL_PROTOCOL).optional(),
-        scene: SceneSchema.optional(),
-        imageId: z.string().optional(),
-        width: z.number().optional(),
-        height: z.number().optional(),
-        views: z.array(z.object({ label: z.string(), region: RegionSchema, derivedViewId: z.string().optional() })).optional(),
-        annotations: VisualAnnotationsSchema.optional(),
-        marks: z.array(z.record(z.string(), z.unknown())).optional(),
-        layers: z.array(LayerSchema).optional(),
-        check: CheckSummarySchema.optional(),
-        exports: z.object({ image: z.string(), marks: z.string() }).optional(),
-        pair: z.object({ imageId: z.string(), width: z.number(), height: z.number(),
-          exports: z.object({ image: z.string(), marks: z.string() }).optional() }).optional(),
-        workspace: z.object({ id: z.string(), name: z.string(), revision: z.number(), items: z.array(z.record(z.string(), z.unknown())) }).optional(),
-        links: z.array(z.record(z.string(), z.unknown())).optional(),
-        awaitingUpload: z.boolean().optional(),
-        coordinateSystem: z.literal("normalized-top-left"),
-      }),
-      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
-      _meta: { ui: { resourceUri: VISUAL_URI }, "openai/fileParams": ["image", "marksFile", "pairImage"] },
-    },
-    async ({ image, imageUrl, imageId, scene, marksFile, annotations, views, priorUserAnnotations, findings, remove, reset, layer, coordinateFrame, verify,
-      pairImage, pairImageUrl, pairImageId, links, removeLinks, workspaceId, upload, dryRun }) => {
+      };
+  const presentVisual = async ({ image, imageUrl, imageId, scene, marksFile, annotations, views, priorUserAnnotations, findings, remove, reset, layer, coordinateFrame, verify,
+      pairImage, pairImageUrl, pairImageId, links, removeLinks, workspaceId, upload, blank, dryRun, scratch = false, quiet = false, shapes = [], removeShapes = [] }) => {
       try {
+        const drawing = shapes.length + removeShapes.length > 0;
+        if (drawing && (upload || scene || workspaceId || pairImage || pairImageUrl || pairImageId)) {
+          throw new Error("shapes and removeShapes work on one image or Graph canvas, not on a workspace, a paired view, a scene or an upload canvas");
+        }
+        if (scratch && (workspaceId || pairImage || pairImageUrl || pairImageId || scene || marksFile || links.length || removeLinks.length || reset || priorUserAnnotations.length)) {
+          throw new Error("scratch works on one image or Graph canvas and does not take a workspace, a paired view, a scene, a marks file, links, reset or priorUserAnnotations");
+        }
+        if (blank) {
+          if ([image, imageUrl, imageId, scene, workspaceId, pairImage, pairImageUrl, pairImageId, marksFile].some(Boolean) || upload) {
+            throw new Error("blank opens a new empty canvas; it takes no image, imageId, scene, workspace, upload or marksFile");
+          }
+          if (dryRun) throw new Error("dryRun works on an existing canvas, not on blank");
+          imageId = (await newCanvas(blank)).imageId;
+        }
         if (dryRun && (workspaceId || upload || pairImage || pairImageUrl || pairImageId || scene)) {
           throw new Error("dryRun works on one image's canvas (imageId, image or imageUrl), not on a workspace, a paired view, a scene or an upload canvas");
         }
@@ -960,7 +1067,7 @@ function makeServer() {
             throw new Error("upload opens an empty canvas; it takes no image, scene, workspace or marks");
           }
           return {
-            content: [{ type: "text", text: "Opened an empty Estampes canvas with a 選擇圖片／拍照 (pick or photograph an image) button. " +
+            content: [{ type: "text", text: "Opened an empty Estampes canvas with a 選擇圖片／拍照 (pick or photograph an image) button. " + // model-facing (T3) text naming a zh-TW UI label; Phase 2. i18n-ignore
               "When the user adds a picture, the canvas reports its imageId in the conversation; then use that imageId with present_visual, inspect_image or process_image. Nothing is loaded yet." }],
             structuredContent: { kind: "estampes.visual_surface", awaitingUpload: true, coordinateSystem: "normalized-top-left" },
           };
@@ -983,6 +1090,8 @@ function makeServer() {
           throw new Error("links, removeLinks and side:'right' need a paired view (pairImage, pairImageUrl or pairImageId)");
         }
         if (paired && (scene || views.length || marksFile)) throw new Error("A paired view needs two real images and does not take scene, views or marksFile");
+        if (views.length && imageId && !/^img:/.test(imageId)) throw new Error("views are processed images of a photo's pixels; a Graph (gph:) has none. Use render_canvas to see a Graph");
+        if (paired && imageId && !/^img:/.test(imageId)) throw new Error("A paired view needs two images; a Graph (gph:) cannot be one side of a pair yet. Show the Graph alone with imageId");
         if (image || imageUrl) imageId = (await loadImageInput({ image, imageUrl })).imageId;
         if (paired) {
           if (pairImage || pairImageUrl) pairImageId = (await loadImageInput({ image: pairImage, imageUrl: pairImageUrl })).imageId;
@@ -1014,31 +1123,48 @@ function makeServer() {
         // A marks file and this call's changes land together or not at all.
         const parsedFile = marksFile ? await readMarksFile(entry, marksFile) : null;
         const restore = snapshotCanvas(entry);
-        let imported = [], changed;
+        let imported = [], changed, drawn_ = null, undoShapes = () => {};
         const refused = [];
         try {
           if (parsedFile) imported = importMarks(entry, parsedFile.marks, parsedFile.options);
           changed = applyCanvasChanges(entry, {
-            annotations, findings, remove, reset, layer, frame: coordinateFrame, refused,
+            annotations, findings, remove, reset, layer, scratch, frame: coordinateFrame, refused,
             priorUser: priorUserAnnotations.map((m, i) => {
               try { return replayUserAnnotation(m); } catch (error) { throw new Error("present_visual priorUserAnnotations[" + i + "] (mark " + JSON.stringify(m.id) + "): " + error.message); }
             }),
             resolve: resolveCoordinateAnnotation,
           });
-        } catch (error) { restore(); throw error; }
+          if (drawing) {
+            const saved = { objects: new Map(entry.objects ?? []), seq: entry.objectSeq, rev: entry.sceneRevision, deleted: entry.deletedObjectBatches };
+            undoShapes = () => { entry.objects = saved.objects; entry.objectSeq = saved.seq; entry.sceneRevision = saved.rev; entry.deletedObjectBatches = saved.deleted; entry.objectRender = null; };
+            const ops = drawOperations(shapes, removeShapes, { aspect: entry.height / entry.width, existing: (id) => entry.objects?.get(id), visibility: scratch ? "scratch" : "public" });
+            const into = ops.some((op) => op.op === "object.create") ? drawingLayer(entry, layer, scratch) : null;
+            drawn_ = applySceneOps(entry, ops, { author: "assistant" }, { into, maxOps: ops.length });
+            // The card carries every shape's geometry; a drawing that no card could show is refused while it can still be undone.
+            const size = JSON.stringify(widgetObjects(entry)).length, room = Math.floor(config.maxResultChars * MAX_OBJECT_SHARE);
+            if (room > 0 && drawn_.created.length + drawn_.updated.length && size > room) {
+              throw new Error("the drawing is too large for the canvas card (" + size + " characters of shape geometry, limit " + room + "): draw fewer or simpler shapes (circle, line and rect are the smallest)");
+            }
+          }
+        } catch (error) { restore(); undoShapes(); throw error; }
         // dryRun: everything above was checked for real; undo it and report.
         const preview = dryRun ? { changed: [...changed], imported: [...imported] } : null;
-        if (dryRun) { restore(); changed = []; imported = []; }
+        if (dryRun) { restore(); undoShapes(); changed = []; imported = []; }
+        const drew = preview || !drawn_ ? [] : [...drawn_.created, ...drawn_.updated];
+        const erased = preview || !drawn_ ? [] : drawn_.deleted;
         const edits = dryRun ? [] : takeUserEdits(entry);
-        if (!dryRun && (imported.length || changed.length || remove.length || reset || edits.length)) {
-          await saveCanvas(entry, { tool: "present_visual", changed: [...imported, ...changed], removed: remove, ...(reset ? { note: "reset" } : {}) });
+        if (!dryRun && (imported.length || changed.length || remove.length || reset || edits.length || drew.length || erased.length)) {
+          await saveCanvas(entry, { tool: "present_visual", changed: [...imported, ...changed, ...drew], removed: [...remove, ...erased], ...(reset ? { note: "reset" } : {}) });
         }
-        const resolved = canvasMarks(entry), layers = canvasLayers(entry);
+        const allMarks = canvasMarks(entry), resolved = publicMarks(entry), layers = publicLayers(entry), scratchNow = scratchMarks(entry);
         const drawn = changed.filter(id => annotations.some(a => a.id === id));
-        const check = verify && drawn.length ? await renderVerification(entry, resolved, drawn) : null;
-        const ink = inkReport(resolved.filter(m => drawn.includes(m.id)), entry);
+        const check = verify && drawn.length ? await verificationWithFit(visibleEntry(entry), allMarks, drawn) : null;
+        const ink = inkReport(allMarks.filter(m => drawn.includes(m.id)), entry);
+        // The model checks a drawing on a picture of the whole canvas; marks have their own verification crop.
+        const sketch = verify && drew.length && !check ? await renderPreview(entry, { scratch }) : null;
         const exports = exportLinks(imageId);
-        const shown = await widgetImage(entry, INLINE_IMAGE_CHARS);
+        // Shape geometry shares the host's result limit with the picture preview; the widget fetches the sharp picture afterwards.
+        const shown = await shownBase(entry, Math.max(16_000, INLINE_IMAGE_CHARS - JSON.stringify(widgetObjects(entry)).length));
         const rendered = [];
         for (const view of views) {
           const { out: full, record } = await deliverView(entry, { region: view.region, ops: view.ops, geometry: view.geometry, sampling: view.sampling });
@@ -1048,19 +1174,27 @@ function makeServer() {
         // Kept so the widget can fetch them again if the host drops this
         // result's _meta (see load_visual_canvas).
         entry.lastViews = rendered;
-        if (check) entry.lastCheck = check;
-        return logSizes("present_visual", {
+        if (check && !scratch) entry.lastCheck = check;
+        const listed = listMarks(resolved, changed);
+        const result = logSizes(quiet ? "draw_on_canvas" : "present_visual", {
           content: [{
             type: "text",
             text: (preview ? "DRY RUN: nothing was saved and the canvas is unchanged. This call would " +
-              (preview.changed.length || preview.imported.length || remove.length || reset ? "change: " + JSON.stringify({ marks: preview.changed, removed: remove, reset, restoredFromFile: preview.imported }) : "change nothing") +
+              (preview.changed.length || preview.imported.length || remove.length || reset || drawing ? "change: " + JSON.stringify({ marks: preview.changed, removed: remove, reset, restoredFromFile: preview.imported, ...(drawing ? { shapes: shapes.length, removeShapes } : {}) }) : "change nothing") +
               " and no rule refused it. " : "") +
-              "Showing " + imageId + " (" + entry.width + "x" + entry.height + " px) to the user (original by default" +
-              (rendered.length ? "; extra tabs: " + rendered.map(v => v.label).join(", ") : "") + "). Canvas now has " +
-              resolved.length + " marks (ids persist; edit by re-using an id; boxes rounded): " + JSON.stringify(resolved.map(compactMark)) +
+              (quiet ? "Drew on " + imageId + " (" + entry.width + "x" + entry.height + " px). No card was opened: a card already open on this canvas updates by itself (a paired side-by-side card does not; show that again with present_visual and pairImageId); if the user has none, call present_visual with imageId " + imageId + " once, when the drawing is finished. Canvas now has "
+                : "Showing " + imageId + " (" + entry.width + "x" + entry.height + " px) to the user (original by default" +
+              (rendered.length ? "; extra tabs: " + rendered.map(v => v.label).join(", ") : "") + "). Canvas now has ") +
+              ""
+              + +
+              resolved.length + " marks (ids persist; edit by re-using an id; boxes rounded): " + JSON.stringify(listed.list) + listed.note +
+              (scratchNow.length ? ". Your SCRATCH marks (private; the user does not see them): " + JSON.stringify(listMarks(scratchNow, changed).list) : "") +
               (layers.length ? ". Layers (the user can hide, rename, reorder, fade or lock any): " + layerText(layers) : "") + objectsText(entry) + userEditsText(edits) +
               (imported.length ? ". Restored from marks file: " + imported.join(", ") : "") +
               (changed.length ? ". Changed this call: " + changed.join(", ") : "") +
+              (drew.length ? ". Shapes drawn or changed this call: " + drew.join(", ") : "") +
+              (erased.length ? ". Shapes removed: " + erased.join(", ") : "") +
+              (sketch ? ". The next image is a PREVIEW of the whole canvas; check the drawing and fix shapes by id" + (scratch ? " (it includes your scratch items)" : "") : "") +
               (resolved.some(m => m.note && needsReview(m)) ? ". Notes marked claim.verification unverified are your own claims: only the user (in the canvas) or a tool's evidence verifies them" : "") +
               refusedText(refused) + rejectionsText([entry]) +
               (ink.length ? ". Ink in image px: " + ink.map(i => i.id + " " + i.pen + "/" + i.size + " " + i.px + "px" + (i.warn ? " WARNING " + i.warn : "")).join("; ") : "") +
@@ -1068,28 +1202,97 @@ function makeServer() {
                 (check.layout === "side-by-side" ? "left" : "top") + " = original pixels, " +
                 (check.layout === "side-by-side" ? "right" : "bottom") + " = with marks numbered " +
                 check.numbers.map(n => n.n + "=" + n.id).join(", ") +
-                ". Compare them: say whether each mark really sits on its target; if not, fix it (same id) before claiming it is done. The user can open the same image in the canvas tab 「AI 驗收圖」." : ""),
-          }, ...(check ? [imageBlock(check)] : [])],
+                ". Compare them: say whether each mark really sits on its target; if not, fix it (same id, with draw_on_canvas so no new card opens) before claiming it is done. The user can open the same image in the canvas tab 「AI 驗收圖」." + fitText(check.fit) : "") + await regionSetNote(imageId), // model-facing (T3) text naming a zh-TW UI label; Phase 2. i18n-ignore
+          }, ...(check ? [imageBlock(check)] : []), ...(sketch ? [{ type: "image", data: sketch.data.toString("base64"), mimeType: sketch.mimeType }] : [])],
           structuredContent: {
             kind: "estampes.visual_surface", protocol: VISUAL_PROTOCOL, imageId, width: entry.width, height: entry.height,
             views: rendered.map(({ label, region, derivedViewId }) => ({ label, region, derivedViewId })),
-            marks: resolved.map(compactMark), layers, coordinateSystem: "normalized-top-left",
+            marks: listed.list, layers, coordinateSystem: "normalized-top-left",
             ...(check ? { check: checkSummary(check) } : {}),
             ...(exports ? { exports } : {}),
           },
           // Pixels go to the widget only; the model already has them from load_image.
           _meta: {
             "estampes/image": metaImage(shown),
-            "estampes/views": budgetViews(rendered, shown.data.length),
-            "estampes/annotations": resolved,
+            "estampes/views": budgetViews(rendered, shown.data?.length ?? 0),
+            ...widgetMarks(resolved),
             "estampes/baseAsObject": !!entry.baseAsObject, "estampes/objects": widgetObjects(entry), "estampes/canRestoreObjects": !!entry.deletedObjectBatches?.length,
           },
         });
+        if (quiet) { const { _meta, ...out } = result; return out; }
+        return scratch ? inBackground(result) : result;
       } catch (error) {
         return { isError: true, content: [{ type: "text", text: String(error?.message || error) }] };
       }
-    }
+    };
+  registerAppTool(
+    server,
+    "present_visual",
+    {
+      title: "Present a shared visual canvas",
+      description:
+        "CANONICAL shared visual canvas the user sees in chat. Users will not name tools: when they ask to show, point out, circle, box, trace or draw on a photo, call this yourself. " +
+        "Whenever YOU ask the user to point at, circle or mark something, call this in the same turn so they have a canvas to draw on (imageId re-opens it with every mark); never ask without one. Also call it when the user asks for the canvas/drawing board again. Do not call it for text-only follow-ups. " +
+        "A BLANK canvas ('open an empty canvas / drawing board', sketch or plot with no photo): `blank: {}` here (a Graph sheet by default; `blank:{kind:'image'}` for a blank image). `upload:true` is NOT that: it is only the page where the user picks a picture. " +
+        "Pass the attached file as `image` (or `imageUrl`) to load and show it in ONE call, or imageId from an earlier Estampes call; `scene` is only for bundled SVG demos. " +
+        "DRAWING vs ANNOTATING: to draw a picture, diagram or chart overlay ('draw a bicycle', a geometric figure, construction circles) use `shapes`, all of it in one call; use `annotations` only to point at or say something about the picture, since every mark carries a label. " +
+        "Marks PERSIST per photo with stable ids: the user's submitted marks and your earlier marks are kept automatically. `annotations` adds marks or edits one by re-using its id; `remove` deletes ids; `reset` clears all; `findings` attaches note/status to any mark, including the user's (never redraw a user's mark). Ids starting 'user-' and bare labels like 'YOU 3' belong to the user's marks; your own labels may refer to them, e.g. 'YOU 3 → C105'. " +
+        "Marks are grouped in LAYERS the user can show, hide, rename, reorder, fade or LOCK: never change or remove marks in a locked layer (findings are still allowed). The user can also move, restyle or delete marks by hand; results list these USER EDITS once, so trust them over your memory. get_visual_state returns the whole canvas as JSON when you need to recall it without redrawing. Each user submission and each of your calls that adds marks becomes one layer. Give `layer` a short name for what this call draws (e.g. '第一輪', '第二次檢查'); re-using a name of one of your layers adds to it, which keeps related marks together over a long session. " + // model-facing (T3) text naming a zh-TW UI label; Phase 2. i18n-ignore
+        "Put your answer ON the mark: `note` (e.g. the text or value you read) and `status:'inspected'` only after you looked at those pixels. " +
+        "If you read positions off a process_image output, pass `coordinateFrame` = {derivedViewId} of that output and its pixel coordinates; Estampes converts them exactly. For overlay_grid use its cellCenters, or coordinateFrame {region (plus width/height for pixels)}. " +
+        "The result includes a VERIFICATION image: the same crop of the real photo without and with your marks (numbered). Check that the marks sit on the right pixels before telling the user it is done; fix with the same id if not. " +
+        "The widget opens on the ORIGINAL image; your marks are GOLD and the user's marks BLUE, and the user can draw marks and send them back. " +
+        "Choose color, size and pen YOURSELF; never ask the user. pen = precise points, outlines and paths; highlighter = translucent band to cover an area or follow a feature without hiding it. Sizes fine < thin < medium (default) < thick: a line must be narrower than the thing it follows (a fine trace, a pen stroke, a crack), thick only for large regions. " +
+        "The result lists each changed mark's ink width in image pixels with warnings, and the verification image draws ink at its real width: if ink hides its target or is too faint, redraw the same id with another size or pen. " +
+        "Mark types: point, rect, arrow (head = target) and polyline (`points`, up to 128 ordered vertices; `smooth` for a freehand curve, `closed` to circle something) for paths such as traces, wires, roads, outlines, handwriting strokes or loose circles. A rotated or perspective box (a tilted label, a screen or sign seen at an angle) is a quadrilateral: a polyline with `closed: true` and its 4 corners in order (not a rect, which is always axis-aligned); follow only what is visible in zoomed process_image output, and say where a path is hidden. " +
+        "`marksFile`: an Estampes marks SVG the user exported earlier and attached again; its marks are restored onto this image. The result has download links (`exports`): the canvas as seen (`png`, `svg`) and, for a picture, the `image` itself and a layered `marks` SVG; give them when the user wants to save or export. " +
+        "PAIRED VIEW: to compare two DIFFERENT images side by side (a schematic and a board photo, a map and an aerial photo, a drawing and the object), pass the second as `pairImage`/`pairImageUrl`/`pairImageId`: it shows on the RIGHT, the first image on the LEFT. The images are never overlaid. Each annotation takes `side` (left|right, default left) with coordinates normalized to that image; ids are unique across both. `links` records that a left mark and a right mark are the same thing (same part, net, pin, building...), with your `confidence`. Every result lists all links as a table: use it to remember and reason about earlier matches, and trust USER CONFIRMED / USER REJECTED over your own guess. " +
+        "CLAIMS AND EVIDENCE: a note on a mark and a link are claims. Give `evidence` for them: each item says what you see (`says`), what kind of clue it is, and the `region` (full-image 0..1, `side` in a paired view) where the user can zoom in to check it; list what is unresolved in `ambiguities`. Your evidence is recorded as your own observation: a claim stays UNVERIFIED until the user confirms it in the canvas or a tool's evidence backs it, whatever your confidence, so call such claims candidates, not facts. A claim the user REJECTED is remembered for that place even if its marks are deleted; repeating it without new evidence is refused. " +
+        "WORKSPACE: for THREE OR MORE images, or to combine canvases, use create_workspace / merge_workspaces and then pass `workspaceId` here: every image keeps its own marks; each annotation, finding and evidence names its `item` (wi-1, wi-2…, default the first) with coordinates normalized to that image, links are { id, fromItem, from, toItem, to }, and remove entries may be 'wi-2:markId'. Never stitch images into one picture to show them together. " +
+        "GRAPH ANCHORS (gph: canvases only): pick per mark what it belongs to. A note about the PAGE (a title, a callout, a comment beside the plot) = no anchor (default: it stays where it is when the axes change). A note about a DATA POINT or region in axis units (a point (2, 4), an interval, a box around a cluster of data) = `anchor: {space: 'world'}` with x/y in axis units. A note about a FEATURE OF ONE CURVE at an x (its root, maximum, a value f(3)) = `anchor: {space: 'function-x', plot}`: its first point is put on that curve and follows it when the formula or domain changes. get_visual_state reports each anchored mark's `anchor.status`: ok, outside (out of the axes range: kept, not drawn) or invalid (its axes or curve is gone, or the curve is undefined at its x: kept where it was; re-pin it or leave it to the user). The user can switch a mark between Pin to axes, Pin to curve and Pin to page in the canvas; trust their choice. " +
+        "Optional `views` (real images only, max 3) add extra tabs with processed versions (e.g. clahe+sharpen, threshold, a zoomed region) that the user can switch to; only add them when they help the user see something. " +
+        "Coordinates are normalized to the full image, top-left origin. For small or ambiguous targets, zoom with process_image or overlay_grid (imageId from this call's result) before marking; coordinates alone are not evidence of recognition. " +
+        "Every present_visual call opens another card in the chat. Call it to show a canvas; for further strokes and fixes on a canvas use draw_on_canvas, which opens none. " +
+        "Do NOT also call present_visual_evidence for the same task.",
+      inputSchema: z.object(presentShape),
+      outputSchema: z.object({
+        kind: z.literal("estampes.visual_surface"),
+        protocol: z.literal(VISUAL_PROTOCOL).optional(),
+        scene: SceneSchema.optional(),
+        imageId: z.string().optional(),
+        width: z.number().optional(),
+        height: z.number().optional(),
+        views: z.array(z.object({ label: z.string(), region: RegionSchema, derivedViewId: z.string().optional() })).optional(),
+        annotations: z.array(VisualAnnotationSchema).max(MAX_MODEL_MARKS + 18).optional(), // a scene result: this call's marks plus priorUserAnnotations
+        marks: z.array(z.record(z.string(), z.unknown())).optional(),
+        layers: z.array(LayerSchema).optional(),
+        check: CheckSummarySchema.optional(),
+        exports: ExportLinksSchema.optional(),
+        pair: z.object({ imageId: z.string(), width: z.number(), height: z.number(),
+          exports: ExportLinksSchema.optional() }).optional(),
+        workspace: z.object({ id: z.string(), name: z.string(), nameKey: z.string().optional(), nameParams: z.record(z.string(), z.unknown()).optional(), revision: z.number(), items: z.array(z.record(z.string(), z.unknown())) }).optional(),
+        links: z.array(z.record(z.string(), z.unknown())).optional(),
+        awaitingUpload: z.boolean().optional(),
+        coordinateSystem: z.literal("normalized-top-left"),
+      }),
+      _meta: { ui: { resourceUri: VISUAL_URI }, "openai/fileParams": ["image", "marksFile", "pairImage"] },
+    },
+    presentVisual
   );
+
+  // present_visual carries the canvas widget, so every call opens another card. This draws on the same canvas with no card (#346 did the same for
+  // modules): an open card picks the change up by polling, and one present_visual at the end shows a drawing made this way.
+  const DRAW_FIELDS = ["imageId", "blank", "annotations", "shapes", "removeShapes", "findings", "remove", "reset", "layer", "coordinateFrame", "verify", "scratch", "dryRun"];
+  server.registerTool("draw_on_canvas", {
+    title: "Draw on a canvas without opening a card",
+    description: "Add, change or remove marks and drawn `shapes` on a canvas exactly like present_visual (same types, ids, layers and checks), but open NO card in the chat. " +
+      "Use it for every step of a drawing and for every fix after looking at a result: split a large drawing into several calls (at most " + MAX_MODEL_MARKS + " marks each), then show it once with present_visual({imageId}). " +
+      "If the user already has a card open on this canvas, it updates by itself within a few seconds; do not open another. The exception is a paired (side by side) card, which does not update: there, keep using present_visual with pairImageId. Start a new blank canvas with `blank: {}`, or give `imageId`.",
+    inputSchema: z.object(Object.fromEntries(DRAW_FIELDS.map((k) => [k, presentShape[k]]))).strict(),
+  }, async (args) => {
+    if (!args.imageId && !args.blank) return { isError: true, content: [{ type: "text", text: "draw_on_canvas needs imageId or blank" }] };
+    return presentVisual({ views: [], priorUserAnnotations: [], links: [], removeLinks: [], ...args, quiet: true });
+  });
 
   // Private tool for the canvas widget: the full display image (or one
   // processed view) as base64 in slices, for hosts that cap result size.
@@ -1101,21 +1304,25 @@ function makeServer() {
     "load_visual_pixels",
     {
       title: "Load canvas pixels",
-      description: "Fetch the Estampes canvas photo or a processed view in slices, for the widget.",
+      description: "Fetch the Estampes canvas photo, a processed view or the verification image in slices, for the widget.",
       inputSchema: z.object({
         imageId: ImageIdSchema, setId: z.string().regex(/^c[0-9a-f]{12}$/).optional(),
         view: z.number().int().min(0).max(2).optional().describe("Index of a processed view; omit for the photo"),
         object: z.string().regex(/^o\d{1,6}$/).optional().describe("An image layer's object id: its full PNG"),
+        check: z.boolean().optional().describe("The verification image of the last present_visual"),
         offset: z.number().int().min(0).default(0),
       }),
-      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
       _meta: { ui: { visibility: ["app"] } },
     },
-    async ({ imageId, setId, view, object, offset }) => {
+    async ({ imageId, setId, view, object, check, offset }) => {
       try {
         const entry = await ensureSet(imageId + (setId ? "#" + setId : ""));
         let source;
-        if (object != null) {
+        if (check) {
+          if (view != null || object != null) throw new Error("Pass check, view or object, only one of them");
+          if (!entry.lastCheck) throw new Error("No verification image on " + imageId);
+          source = { mimeType: entry.lastCheck.mimeType, data: entry.lastCheck.data.toString("base64") };
+        } else if (object != null) {
           if (view != null) throw new Error("Pass view or object, not both");
           source = { mimeType: "image/png", data: objectPng(entry, object) };
         } else if (view == null) {
@@ -1131,7 +1338,7 @@ function makeServer() {
         const slice = data.slice(offset, offset + PIXEL_SLICE);
         return {
           content: [{ type: "text", text: "Pixels for " + imageId + " sent to the widget." }],
-          structuredContent: { kind: "estampes.visual_pixels", imageId, ...(view == null ? {} : { view }), ...(object == null ? {} : { object }), ...info,
+          structuredContent: { kind: "estampes.visual_pixels", imageId, ...(check ? { check: true } : {}), ...(view == null ? {} : { view }), ...(object == null ? {} : { object }), ...info,
             total: data.length, offset, data: slice, done: offset + slice.length >= data.length },
         };
       } catch (error) {
@@ -1148,7 +1355,7 @@ function makeServer() {
     "upload_visual_image",
     {
       title: "Upload an image to the canvas",
-      description: "Receive an image the user picked in the Estampes canvas, in base64 slices.",
+      description: "Receive an image the user picked in the Estampes canvas, in base64 slices. A PDF is accepted too (needs server storage): it is kept and its documentSha256 returned, for render_pdf_page.",
       inputSchema: z.object({
         uploadId: z.string().regex(/^up[0-9a-f]{16}$/).optional().describe("From the first slice's result; omit on the first slice"),
         fileName: z.string().max(120).optional(),
@@ -1156,7 +1363,6 @@ function makeServer() {
         offset: z.number().int().min(0),
         data: z.string().max(400_000).regex(/^[A-Za-z0-9+/=]*$/),
       }),
-      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
       _meta: { ui: { visibility: ["app"] } },
     },
     async ({ uploadId, fileName, total, offset, data }) => {
@@ -1184,6 +1390,21 @@ function makeServer() {
         uploads.delete(uploadId);
         const bytes = Buffer.from(u.parts.join(""), "base64");
         if (!bytes.length || bytes.length > MAX_DOWNLOAD_BYTES) throw new Error("The image must be 1 byte to " + Math.round(MAX_DOWNLOAD_BYTES / 1048576) + " MB");
+        // A PDF is not an image: keep it by its hash and hand the hash back, so the
+        // model can open pages with render_pdf_page {documentSha256, pageIndex}.
+        if (isPdf(bytes)) {
+          if (!config.storageDir) throw new Error("This server has no storage, so it cannot keep the PDF; pass it to render_pdf_page as pdf or pdfUrl");
+          const documentSha256 = createHash("sha256").update(bytes).digest("hex");
+          await saveDocument(bytes, documentSha256);
+          if (!(await loadDocument(documentSha256))) throw new Error("The PDF could not be stored");
+          let pageCount = null;
+          try { if ((await pdfAvailable()).ok) pageCount = (await pdfInfo(bytes)).pageCount; } catch {}
+          log("info", "[upload] pdf " + documentSha256.slice(0, 12) + " " + bytes.length + "B");
+          return logSizes("upload_visual_image", {
+            content: [{ type: "text", text: "Stored PDF " + documentSha256.slice(0, 12) + (pageCount ? " (" + pageCount + " pages)" : "") + ". Call render_pdf_page with documentSha256 and pageIndex (0-based) to open a page." }],
+            structuredContent: { kind: "estampes.document_uploaded", documentSha256, byteLength: bytes.length, pageCount, fileName: u.fileName },
+          }, { appOnly: true });
+        }
         const entry = await intakeImage(bytes, { source: "upload", fileName: u.fileName });
         const payload = await canvasPayload(entry);
         log("info", "[upload] " + entry.imageId + " " + bytes.length + "B from the canvas");
@@ -1210,31 +1431,46 @@ function makeServer() {
       title: "Load visual canvas",
       description: "Reload a photo canvas for the Estampes widget.",
       inputSchema: z.object({
-        imageId: ImageIdSchema, setId:z.string().regex(/^c[0-9a-f]{12}$/).optional(),
-        part: z.enum(["canvas", "check", "image"]).default("canvas"),
+        imageId: CanvasIdSchema, setId:z.string().regex(/^c[0-9a-f]{12}$/).optional(),
+        part: z.enum(["canvas", "check", "image", "marks"]).default("canvas"),
+        offset: z.number().int().min(0).default(0).describe('part "marks": index of the first mark wanted'),
         pairImageId: ImageIdSchema.optional(),
         workspaceId: z.string().regex(/^ws:[0-9a-f]{16}$/).optional().describe("Reload a whole workspace (imageId = its first image)"),
       }),
-      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
       _meta: { ui: { visibility: ["app"] } },
     },
-    async ({ imageId, setId, part, pairImageId, workspaceId }) => {
+    async ({ imageId, setId, part, offset, pairImageId, workspaceId }) => {
       try {
+        if (part === "marks") {
+          let list;
+          if (workspaceId) list = wsMarks(await workspaceItems((await resolveRef(workspaceId)).doc));
+          else {
+            const entry = await ensureSet(imageId + (setId ? "#" + setId : ""));
+            list = pairImageId ? pairMarks(entry, await ensureImage(pairImageId)) : publicMarks(entry);
+          }
+          const { marks, next } = marksFrom(list, offset, marksRoom(0.6));
+          // A change between two parts shows as a different revision; the widget starts over.
+          const revision = createHash("sha256").update(JSON.stringify(list)).digest("hex").slice(0, 12);
+          return logSizes("load_visual_canvas", {
+            content: [{ type: "text", text: "Marks of " + (workspaceId ?? imageId) + " sent to the widget." }],
+            structuredContent: { kind: "estampes.visual_canvas", imageId, part, annotations: marks, revision, ...(next === undefined ? {} : { next }) },
+          }, { appOnly: true });
+        }
         if (workspaceId && part === "canvas") {
           const { doc } = await resolveRef(workspaceId);
           const items = await workspaceItems(doc);
           return logSizes("load_visual_canvas", {
             content: [{ type: "text", text: "Workspace data for " + workspaceId + " sent to the widget." }],
-            structuredContent: {
+            structuredContent: deferMarks({
               kind: "estampes.visual_canvas", imageId: items[0]?.entry.imageId ?? imageId, part, workspaceId,
-              workspace: { id: workspaceId, name: doc.name, revision: doc.revision, items: items.map(wsItemInfo) },
+              workspace: { id: workspaceId, name: doc.name, ...cleanNameFields(doc), revision: doc.revision, items: items.map(wsItemInfo) },
               annotations: wsMarks(items), layers: wsLayers(items), links: workspaceLinks(items).map(wsWidgetLink), views: [],
-            },
+            }, { imageId, workspaceId }),
           }, { appOnly: true });
         }
         const entry = await ensureSet(imageId+(setId?"#"+setId:""));
         if (part === "image") {
-          const shown = await widgetImage(entry, INLINE_IMAGE_CHARS);
+          const shown = await shownBase(entry, INLINE_IMAGE_CHARS);
           return logSizes("load_visual_canvas", {
             content: [{ type: "text", text: "Image " + imageId + " sent to the widget." }],
             structuredContent: { kind: "estampes.visual_canvas", imageId, part, width: entry.width, height: entry.height,
@@ -1242,40 +1478,43 @@ function makeServer() {
           }, { appOnly: true });
         }
         if (pairImageId && part === "canvas") {
-          const right = await ensureImage(pairImageId), shown = await widgetImage(right, INLINE_IMAGE_CHARS / 2), own = await widgetImage(entry, INLINE_IMAGE_CHARS / 2);
+          const right = await ensureImage(pairImageId), shown = await shownBase(right, INLINE_IMAGE_CHARS / 2), own = await shownBase(entry, INLINE_IMAGE_CHARS / 2);
           return logSizes("load_visual_canvas", {
             content: [{ type: "text", text: "Paired canvas data for " + imageId + " + " + pairImageId + " sent to the widget." }],
-            structuredContent: {
+            structuredContent: deferMarks({
               kind: "estampes.visual_canvas", imageId, part, width: entry.width, height: entry.height,
               image: metaImage(own),
               pair: { imageId: pairImageId, width: right.width, height: right.height, image: metaImage(shown),
                 ...(exportLinks(pairImageId) ? { exports: exportLinks(pairImageId) } : {}) },
               annotations: pairMarks(entry, right), layers: pairLayers(entry, right), links: shownLinks(entry, right).map(widgetLink), views: [],
-              gestureGroups: [...gestureGroups(canvasMarks(entry), entry, entry.gestureDecisions),
-                ...gestureGroups(canvasMarks(right), right, right.gestureDecisions).map((g) => ({ ...g, side: "right" }))],
+              gestureGroups: [...gestureGroups(publicMarks(entry), entry, entry.gestureDecisions),
+                ...gestureGroups(publicMarks(right), right, right.gestureDecisions).map((g) => ({ ...g, side: "right" }))],
               ...(exportLinks(imageId) ? { exports: exportLinks(imageId) } : {}),
-            },
+            }, { imageId, pairImageId, ...(setId ? { setId } : {}) }),
           }, { appOnly: true });
         }
         const check = entry.lastCheck;
         const pixels = (out) => ({ mimeType: out.mimeType, data: Buffer.isBuffer(out.data) ? out.data.toString("base64") : out.data });
         // App-only: the model never sees this result, so pixels may sit in
         // structuredContent, which every host passes to the widget.
+        // The whole result is under the host cap (see fitResult), so a large
+        // verification image goes as a preview.
+        const checkChars = config.maxResultChars > 0 ? Math.min(INLINE_IMAGE_CHARS, Math.max(8000, config.maxResultChars - 8000)) : INLINE_IMAGE_CHARS;
         const body = part === "check"
-          ? { check: check ? { ...checkSummary(check), image: pixels(check) } : null }
+          ? { check: check ? { ...checkSummary(check), image: await checkImage(check, checkChars) } : null }
           : {
-              width: entry.width, height: entry.height, annotations: canvasMarks(entry), layers: canvasLayers(entry),
-              gestureGroups: gestureGroups(canvasMarks(entry), entry, entry.gestureDecisions),
+              width: entry.width, height: entry.height, annotations: publicMarks(entry), layers: publicLayers(entry),
+              gestureGroups: gestureGroups(publicMarks(entry), entry, entry.gestureDecisions),
               objects: widgetObjects(entry),baseAsObject:!!entry.baseAsObject,
               ...(await (async () => {
-                const shown = await widgetImage(entry, INLINE_IMAGE_CHARS);
-                return { image: metaImage(shown), views: budgetViews((entry.lastViews ?? []).map(v => ({ label: v.label, region: v.region, ...pixels(v) })), shown.data.length) };
+                const shown = await shownBase(entry, INLINE_IMAGE_CHARS);
+                return { image: metaImage(shown), views: budgetViews((entry.lastViews ?? []).map(v => ({ label: v.label, region: v.region, ...pixels(v) })), shown.data?.length ?? 0) };
               })()),
               ...(check ? { check: checkSummary(check) } : {}),
             };
         return logSizes("load_visual_canvas", {
           content: [{ type: "text", text: "Canvas data for " + imageId + " sent to the widget." }],
-          structuredContent: { kind: "estampes.visual_canvas", imageId, part, ...body, ...(exportLinks(imageId) ? { exports: exportLinks(imageId) } : {}) },
+          structuredContent: { kind: "estampes.visual_canvas", imageId, part, ...(body.annotations ? deferMarks(body, { imageId, ...(setId ? { setId } : {}) }) : body), ...(exportLinks(imageId) ? { exports: exportLinks(imageId) } : {}) },
         }, { appOnly: true });
       } catch (error) {
         return { isError: true, content: [{ type: "text", text: String(error?.message || error) }] };
@@ -1296,15 +1535,15 @@ function makeServer() {
       description: "Ask which of up to 12 canvas documents changed since the revision the widget last saw.",
       inputSchema: z.object({
         documents: z.array(z.object({
-          documentId: z.string().regex(/^(img:[0-9a-f]{16}(#c[0-9a-f]{12})?|ws:[0-9a-f]{16})$/),
+          documentId: z.string().regex(/^((?:img|gph):[0-9a-f]{16}(#c[0-9a-f]{12})?|ws:[0-9a-f]{16})$/),
           sinceRevision: z.object({ epoch: z.string().max(40), counter: z.number().int().min(0), hash: z.string().max(80) }).optional(),
         })).min(1).max(MAX_POLLED_DOCUMENTS),
       }),
-      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
       _meta: { ui: { visibility: ["app"] } },
     },
     async ({ documents }) => {
       const results = [];
+      let room = inlineMarksRoom(); // shared by every snapshot in this answer
       for (const { documentId, sinceRevision } of documents) {
         try {
           let hash, body;
@@ -1312,18 +1551,28 @@ function makeServer() {
             const { doc } = await resolveRef(documentId);
             const items = await workspaceItems(doc);
             hash = "ws:" + createHash("sha256").update(JSON.stringify([doc.revision, items.map(({ id, entry }) => [id, canvasRevision(entry)]), workspaceLinks(items)])).digest("hex").slice(0, 24);
-            body = () => ({ workspace: { id: documentId, name: doc.name, revision: doc.revision, items: items.map((it) => ({ ...wsItemInfo(it), objects: widgetObjects(it.entry), baseAsObject: !!it.entry.baseAsObject })) },
+            body = () => ({ workspace: { id: documentId, name: doc.name, ...cleanNameFields(doc), revision: doc.revision, items: items.map((it) => ({ ...wsItemInfo(it), objects: widgetObjects(it.entry), baseAsObject: !!it.entry.baseAsObject })) },
               annotations: wsMarks(items), layers: wsLayers(items), links: workspaceLinks(items).map(wsWidgetLink) });
           } else {
             const entry = await ensureSet(documentId);
             // The content hash does not cover the user's gesture verdicts, which the snapshot carries.
-            hash = canvasRevision(entry) + ":" + createHash("sha256").update(JSON.stringify(entry.gestureDecisions ?? null)).digest("hex").slice(0, 8);
-            body = () => ({ width: entry.width, height: entry.height, annotations: canvasMarks(entry), layers: canvasLayers(entry),
-              gestureGroups: gestureGroups(canvasMarks(entry), entry, entry.gestureDecisions), objects: widgetObjects(entry), baseAsObject: !!entry.baseAsObject });
+            // Nor the verification image, which is made after the marks are saved: a poll in between must hear of it later.
+            const check = entry.lastCheck ? { ...checkSummary(entry.lastCheck), stamp: createHash("sha256").update(entry.lastCheck.data).digest("hex").slice(0, 12) } : null;
+            hash = canvasRevision(entry) + ":" + createHash("sha256").update(JSON.stringify([entry.gestureDecisions ?? null, check?.stamp ?? null])).digest("hex").slice(0, 8);
+            body = () => ({ width: entry.width, height: entry.height, annotations: publicMarks(entry), layers: publicLayers(entry),
+              gestureGroups: gestureGroups(publicMarks(entry), entry, entry.gestureDecisions), objects: widgetObjects(entry), baseAsObject: !!entry.baseAsObject,
+              check }); // its stamp tells an open card that the cached verification image is stale
           }
           const revision = documentRevisions.observe(documentId, hash);
           const status = classifyChange(sinceRevision, revision);
-          results.push({ documentId, status, revision, ...(status === "unchanged" ? {} : { snapshot: body() }) });
+          let snapshot;
+          if (status !== "unchanged") {
+            const full = body();
+            const [id, setId] = documentId.split("#");
+            snapshot = deferMarks(full, full.workspace ? { imageId: full.workspace.items[0]?.imageId, workspaceId: documentId } : { imageId: id, ...(setId ? { setId } : {}) }, room);
+            if (snapshot.annotations) room -= JSON.stringify(snapshot.annotations).length;
+          }
+          results.push({ documentId, status, revision, ...(latestCard.has(documentId) ? { card: latestCard.get(documentId) } : {}), ...(snapshot ? { snapshot } : {}) });
         } catch (error) {
           results.push({ documentId, status: "missing", error: String(error?.message || error).slice(0, 200) });
         }
@@ -1346,10 +1595,9 @@ function makeServer() {
       title: "Look up widget commands",
       description: "Ask whether commands the widget sent (by command id) were applied to a canvas document.",
       inputSchema: z.object({
-        documentId: z.string().regex(/^(img:[0-9a-f]{16}(#c[0-9a-f]{12})?|ws:[0-9a-f]{16})$/),
+        documentId: z.string().regex(/^((?:img|gph):[0-9a-f]{16}(#c[0-9a-f]{12})?|ws:[0-9a-f]{16})$/),
         commandIds: z.array(z.string().regex(COMMAND_ID)).min(1).max(24),
       }),
-      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
       _meta: { ui: { visibility: ["app"] } },
     },
     async ({ documentId, commandIds }) => {
@@ -1388,18 +1636,24 @@ function makeServer() {
       title: "Read the visual canvas state",
       description: "Return everything on an Estampes canvas as one estampes.visual/2 JSON document: images, layers (order, lock, opacity), marks (geometry normalized to their own image, style, label, note/status, who made them and how), links between a paired left and right image, the confidence, evidence and verification state of every note and link, the claims the user rejected, and optionally the recent change history. Read-only. Use it to recall what is on a canvas without redrawing it, or to hand the canvas to another tool.",
       inputSchema: z.object({
-        imageId: ImageIdSchema,
+        imageId: CanvasIdSchema,
         pairImageId: ImageIdSchema.optional().describe("Right-hand image of a paired view"),
         history: z.number().int().min(0).max(200).default(0).describe("How many recent changes to include (needs server storage)"),
+        marksFrom: z.number().int().min(0).default(0).describe("On a canvas with too many marks for one answer: the index to continue from (marksPage.next)"),
       }),
-      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
-    async ({ imageId, pairImageId, history }) => {
+    async ({ imageId, pairImageId, history, marksFrom: from }) => {
       try {
         const left = await ensureImage(imageId), right = pairImageId ? await ensureImage(pairImageId) : null;
-        const doc = canvasDocument(left, right, history ? { history: await readHistory(imageId, history) } : {});
+        let doc = fitShapePoints(canvasDocument(left, right, history ? { history: await readHistory(imageId, history) } : {}));
+        const total = doc.marks.length;
+        // The document goes twice (text and structured), so each copy gets a quarter.
+        if (from || JSON.stringify(doc.marks).length > inlineMarksRoom()) {
+          const { marks, next } = marksFrom(doc.marks, from, inlineMarksRoom());
+          doc = { ...doc, marks, marksPage: { from, returned: marks.length, total, ...(next === undefined ? {} : { next }) } };
+        }
         return {
-          content: [{ type: "text", text: VISUAL_PROTOCOL + ": " + doc.marks.length + " marks, " + doc.layers.length + " layers, " + doc.links.length + " links. " + JSON.stringify(doc) }],
+          content: [{ type: "text", text: VISUAL_PROTOCOL + ": " + total + " marks" + (doc.marksPage ? " (" + doc.marks.length + " here from index " + from + (doc.marksPage.next === undefined ? "" : "; call again with marksFrom " + doc.marksPage.next) + ")" : "") + ", " + doc.layers.length + " layers, " + doc.links.length + " links. " + JSON.stringify(doc) }],
           structuredContent: doc,
         };
       } catch (error) {
@@ -1413,7 +1667,7 @@ function makeServer() {
   // shows; marks are drawn with present_visual as before.
   const WorkspaceRef = z.string().trim().min(4).max(80)
     .describe("ws:<id> for a workspace; an imageId for a single canvas; imageId+pairImageId (joined with +) for a paired view");
-  const CanvasKey = z.string().regex(/^img:[0-9a-f]{16}(#c[0-9a-f]{8,16})?$/).describe("An image's own canvas (its imageId) or a copy (imageId#c<hex>)");
+  const CanvasKey = z.string().regex(/^(img|gph):[0-9a-f]{16}(#c[0-9a-f]{8,16})?$/).describe("An image's own canvas (its imageId), a Graph document (gph:<hex>), or a copy of either (<id>#c<hex>)");
   const IdempotencyKey = z.string().trim().min(1).max(80).optional()
     .describe("Any unique string for this change; repeating a call with the same key (e.g. after a timeout) returns the first result instead of applying it twice");
   const itemsText = (doc, check) => doc.items.map((it) => {
@@ -1455,7 +1709,6 @@ function makeServer() {
         from: z.array(WorkspaceRef).max(8).default([]).describe("Workspaces or canvases whose images (with their marks) to include, linked"),
         idempotencyKey: IdempotencyKey,
       }),
-      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
       _meta: { "openai/fileParams": ["images"] },
     },
     async ({ name, images, imageUrls, canvases, labels, from, idempotencyKey }) => {
@@ -1491,7 +1744,6 @@ function makeServer() {
         expectedRevision: z.number().int().min(0).optional(),
         idempotencyKey: IdempotencyKey,
       }),
-      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
       _meta: { "openai/fileParams": ["images"] },
     },
     async ({ workspaceId, name, images, imageUrls, canvases, labels, remove, arrange, order, autoLayout, expectedRevision, idempotencyKey }) => {
@@ -1547,7 +1799,6 @@ function makeServer() {
         source: WorkspaceRef.describe("Where they come from"),
         ...TransferFields,
       }),
-      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     },
     async ({ target, source, items, mode, removeFromSource, commit, previewId, idempotencyKey }) => {
       try { return await transfer({ source, target, items, mode, removeFromSource }, { commit, previewId, idempotencyKey }); }
@@ -1565,7 +1816,6 @@ function makeServer() {
         name: z.string().max(60).optional().describe("Name of the new workspace"),
         ...TransferFields,
       }),
-      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     },
     async ({ source, name, items, mode, removeFromSource, commit, previewId, idempotencyKey }) => {
       try { return await transfer({ source, target: "new", items, mode, removeFromSource, name }, { commit, previewId, idempotencyKey }); }
@@ -1579,7 +1829,6 @@ function makeServer() {
       title: "Undo a workspace change",
       description: "Undo one create/edit/merge/split/move by the undoToken it returned. Every workspace it touched goes back to how it was; a workspace it created is removed (its images and marks are kept). Refused if one of them changed again since: undo the later change first. Marks drawn with present_visual are not affected.",
       inputSchema: z.object({ workspaceId: z.string().regex(/^ws:[0-9a-f]{16}$/), undoToken: z.string().regex(/^u-[0-9a-f]{12}$/) }),
-      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     },
     async ({ workspaceId, undoToken }) => {
       try {
@@ -1598,7 +1847,6 @@ function makeServer() {
       title: "Export a workspace as a .estampes bundle",
       description: "Make a portable .estampes file of a workspace (or a canvas / paired view, which becomes a workspace first): every image, and every canvas's marks, layers, claims and links as editable DATA (nothing is flattened). The user can open it on another Estampes server with import_workspace_bundle. Returns a download link and the manifest. It contains no access key, link or chat content. Set fileNames:false to leave original file names out.",
       inputSchema: z.object({ workspace: WorkspaceRef, fileNames: z.boolean().default(true) }),
-      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     },
     async ({ workspace, fileNames }) => {
       try {
@@ -1608,8 +1856,10 @@ function makeServer() {
           ref = made.workspace.id;
         }
         const first = (await resolveRef(ref)).doc.items[0];
-        const extras = await collectBundleExtras({ surfaceStore, notebooks: notebookStore(), keys: [workspace, ref, first?.set?.split("#")[0]] });
-        const built = await exportBundle(ref, { version: VERSION, fileNames, extras });
+        let extras = await collectBundleExtras({ surfaceStore, notebooks: notebookStore(), keys: [workspace, ref, first?.set?.split("#")[0]] });
+        const carriedModels = await collectModels({ store: moduleHost.models, surface: extras?.surface });
+        if (carriedModels.length) extras = { ...(extras ?? { surface: null, notebooks: [] }), models: carriedModels };
+        const built = await exportBundle(ref, { version: VERSION, fileNames, extras, regionSets: bundleRegionSets });
         bundleCache.set(ref.slice(3), built);
         const link = publicUrl() + "/export/ws/" + ref.slice(3) + "/workspace.estampes" + (ACCESS_KEY ? "?sig=" + exportSignature(ACCESS_KEY, ref.slice(3), "workspace.estampes") : "");
         return {
@@ -1633,7 +1883,6 @@ function makeServer() {
         collision: z.enum(["reuse", "copy"]).default("reuse"),
         allowPartial: z.boolean().default(false).describe("Default false: a bundle with invalid marks or totals that disagree with its manifest is refused and nothing is created. true imports the valid part and reports what was dropped."),
       }),
-      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
       _meta: { "openai/fileParams": ["file"] },
     },
     async ({ file, bundleUrl, name, collision, allowPartial }) => {
@@ -1643,11 +1892,15 @@ function makeServer() {
         const r = await importBundle(bytes, { name, collision, allowPartial });
         const installed = r.repeated ? null : await installBundleExtras({ surfaceStore, notebooks: notebookStore(), workspaceId: r.workspace?.id, extras: r.extras });
         if (installed?.notes.length) r.warnings = [...(r.warnings ?? []), ...installed.notes];
+        const regionsInstalled = await installRegionSets(r.extras?.regionSets, r.manifest?.bundleId, !!r.repeated);
+        if (regionsInstalled?.notes.length) r.warnings = [...(r.warnings ?? []), ...regionsInstalled.notes];
+        const modelsInstalled = r.repeated ? null : await installModels({ store: moduleHost.models, registry: moduleHost.registry, items: r.extras?.models });
+        if (modelsInstalled?.notes.length) r.warnings = [...(r.warnings ?? []), ...modelsInstalled.notes];
         return {
           content: [{ type: "text", text: (r.repeated ? "Already imported: " : "Imported ") + (r.workspace?.id ?? "") + " (" + (r.check?.totals?.items ?? "?") + " image(s), " + (r.check?.totals?.marks ?? "?") + " mark(s))." +
             (r.verified === false ? " Verification differs from the bundle: " + JSON.stringify({ mismatch: r.mismatch, unsupported: r.unsupported }) : "") +
             (r.warnings?.length ? "\nNotes: " + r.warnings.join(" ") : "") }],
-          structuredContent: { ...wsStructured(r), kind: "estampes.workspace_import", summary: r.summary, warnings: r.warnings, verified: r.verified, repeated: !!r.repeated, ...(installed ? { surface: installed.surface, notebooks: installed.notebooks } : {}) },
+          structuredContent: { ...wsStructured(r), kind: "estampes.workspace_import", summary: r.summary, warnings: r.warnings, verified: r.verified, repeated: !!r.repeated, ...(installed ? { surface: installed.surface, notebooks: installed.notebooks } : {}), ...(regionsInstalled && (regionsInstalled.restored || regionsInstalled.existing) ? { regionSets: { restored: regionsInstalled.restored, existing: regionsInstalled.existing } } : {}), ...(modelsInstalled && (modelsInstalled.restored || modelsInstalled.existing || modelsInstalled.skipped) ? { models: { restored: modelsInstalled.restored, existing: modelsInstalled.existing, skipped: modelsInstalled.skipped } } : {}) },
         };
       } catch (error) { return { isError: true, content: [{ type: "text", text: String(error?.message || error) }] }; }
     }
@@ -1659,7 +1912,6 @@ function makeServer() {
       title: "Read a workspace",
       description: "Return an Estampes workspace as one " + WORKSPACE_PROTOCOL + " JSON document: its items (which image, which canvas, placement), the images, every canvas's layers and marks (geometry normalized to its own image, author, note, claim state, where a copy came from), links between items, rejected claims, the recent undo tokens and a CHECK of the totals. A single canvas (imageId) or a paired view (imageId+pairImageId) is returned in the same shape. Read-only.",
       inputSchema: z.object({ workspace: WorkspaceRef, history: z.number().int().min(0).max(200).default(0) }),
-      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
     async ({ workspace, history }) => {
       try {
@@ -1687,7 +1939,6 @@ function makeServer() {
         region: RegionSchema,
         maxSide: z.number().int().min(256).max(2048).default(1600),
       }),
-      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
       _meta: { ui: { visibility: ["app"] } },
     },
     async ({ imageId, region, maxSide }) => {
@@ -1719,7 +1970,7 @@ function makeServer() {
       description:"Validate the user's 2D normalized image annotations.",
       inputSchema:z.object({
         scene:SceneSchema.optional(),
-        imageId:ImageIdSchema.optional(),
+        imageId:CanvasIdSchema.optional(),
         pairImageId:ImageIdSchema.optional(),
         workspaceId:z.string().regex(/^ws:[0-9a-f]{16}$/).optional(),
         hiddenLayers:z.array(z.object({id:z.string().regex(/^L\d+$/),side:z.string().max(64).optional()})).max(200).default([]),
@@ -1741,10 +1992,11 @@ function makeServer() {
         event:z.record(z.string(),z.unknown()),
         chatMessage:z.string(),
       }),
-      annotations:{readOnlyHint:true,destructiveHint:false,openWorldHint:false},
       _meta:{ui:{visibility:["app"]}},
     },
-    async ({scene,imageId,pairImageId,workspaceId,annotations,intent,note,replyQuote,gestureDecisions,hiddenLayers})=>{
+    async ({scene,imageId,pairImageId,workspaceId,annotations,intent,note,replyQuote,gestureDecisions,hiddenLayers},ctx)=>{
+      // The sentence posted as the person is in the widget's language; the assistant block is English.
+      const locale=matchLocale(ctx?.mcpReq?._meta?.["estampes/locale"])??undefined;
       // Validation is geometric only; no image classification or host
       // conversation access is claimed. The user supplies the intent/quote.
       try {
@@ -1770,7 +2022,7 @@ function makeServer() {
           }
           return {
             content:[{type:"text",text:"Validated "+checked.length+" user-authored annotations in workspace "+workspaceId+"; explicit interaction intent="+intent+" (geometry only)."}],
-            structuredContent:{kind:"estampes.validated_annotations",imageId:first.imageId,count:checked.length,annotations:checked,event,chatMessage:formatAnnotationChatMessage(event),itemLayers},
+            structuredContent:{kind:"estampes.validated_annotations",imageId:first.imageId,count:checked.length,annotations:checked,event,chatMessage:formatAnnotationChatMessage(event,{locale}),itemLayers},
           };
         }
         if(!imageId===!scene) throw new Error("Provide exactly one of imageId or scene");
@@ -1797,7 +2049,7 @@ function makeServer() {
         if(entry)event.canvasReads=[{side:"left",request:canvasReadRequest(entry,hiddenLayers.filter(l=>!l.side||l.side==="left").map(l=>l.id))},
           ...(right?[{side:"right",request:canvasReadRequest(right,hiddenLayers.filter(l=>l.side==="right").map(l=>l.id))}]:[])];
         if(entry)event.image.sourceKind=entry.source==="blank"?"blank":entry.page?"pdf-page":"image";
-        const chatMessage=formatAnnotationChatMessage(event);
+        const chatMessage=formatAnnotationChatMessage(event,{locale});
         const ids=checked.map(a=>a.id);
         if(entry)await saveCanvas(entry,{tool:"validate_visual_annotations",author:"user",changed:ids,note:intent});
         if(right)await saveCanvas(right,{tool:"validate_visual_annotations",author:"user",changed:ids,note:intent});
@@ -1827,7 +2079,7 @@ function makeServer() {
       title: "Review a link between paired images",
       description: "Record the user's verdict on a link in an Estampes paired view.",
       inputSchema: z.object({
-        imageId: ImageIdSchema,
+        imageId: CanvasIdSchema,
         pairImageId: ImageIdSchema.optional(),
         workspaceId: z.string().regex(/^ws:[0-9a-f]{16}$/).optional(),
         fromItem: WorkspaceItemId.optional(), toItem: WorkspaceItemId.optional(),
@@ -1835,7 +2087,6 @@ function makeServer() {
         review: z.enum([...LINK_REVIEW, "unreviewed"]),
         reason: z.string().max(200).optional(),
       }),
-      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
       _meta: { ui: { visibility: ["app"] } },
     },
     async ({ imageId, pairImageId, workspaceId, fromItem, toItem, linkId, review, reason }) => {
@@ -1874,13 +2125,12 @@ function makeServer() {
       title: "Review a note on a mark",
       description: "Record the user's verdict on the assistant's note about one mark in an Estampes canvas.",
       inputSchema: z.object({
-        imageId: ImageIdSchema.describe("The image the mark is on (the right image's id for a mark on the right of a paired view)"),
+        imageId: CanvasIdSchema.describe("The image the mark is on (the right image's id for a mark on the right of a paired view)"),
         markId: z.string().min(1).max(64),
         review: z.enum([...LINK_REVIEW, "unreviewed"]),
         reason: z.string().max(200).optional(),
         workspaceId: z.string().regex(/^ws:[0-9a-f]{16}$/).optional(), item: WorkspaceItemId.optional(),
       }),
-      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
       _meta: { ui: { visibility: ["app"] } },
     },
     async ({ imageId, markId, review, reason, workspaceId, item }) => {
@@ -1913,13 +2163,12 @@ function makeServer() {
       title: "Review a gesture group",
       description: "Record the user's verdict on whether some of their strokes in an Estampes canvas form one gesture.",
       inputSchema: z.object({
-        imageId: ImageIdSchema.describe("The image the strokes are on (the right image's id for the right of a paired view)"),
+        imageId: CanvasIdSchema.describe("The image the strokes are on (the right image's id for the right of a paired view)"),
         memberIds: z.array(z.string().min(1).max(64)).min(2).max(8),
         verdict: z.enum([...GESTURE_VERDICTS, "unreviewed"]),
         workspaceId: z.string().regex(/^ws:[0-9a-f]{16}$/).optional().describe("Workspace view: the strokes are on the canvas of this workspace's `item`"),
         item: WorkspaceItemId.optional(),
       }),
-      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
       _meta: { ui: { visibility: ["app"] } },
     },
     async ({ imageId, memberIds, verdict, workspaceId, item }) => {
@@ -1934,7 +2183,7 @@ function makeServer() {
         return {
           content: [{ type: "text", text: "Strokes " + memberIds.join(", ") + " marked " + verdict + " as one gesture by the user." }],
           structuredContent: { kind: "estampes.gesture_review", imageId, memberIds, verdict,
-            gestureGroups: gestureGroups(canvasMarks(entry), entry, entry.gestureDecisions) },
+            gestureGroups: gestureGroups(publicMarks(entry), entry, entry.gestureDecisions) },
         };
       } catch (error) {
         return { isError: true, content: [{ type: "text", text: String(error?.message || error) }] };
@@ -1954,6 +2203,8 @@ function makeServer() {
     x: Point01.optional(), y: Point01.optional(), x2: Point01.optional(), y2: Point01.optional(),
     points: PolylinePointsSchema.optional(), smooth: z.boolean().optional(), closed: z.boolean().optional(),
     label: z.string().max(64).optional(), note: z.string().max(200).optional(), color: z.enum(MARK_COLORS).optional(), size: z.enum(MARK_SIZES).optional(), pen: z.enum(MARK_PENS).optional(),
+    // Follow the axes (world) or stay on the page (document); the mark keeps its place (UVA Phase 4B-3).
+    anchor: z.object({ space: z.enum(["world", "function-x", "document"]), frame: z.string().min(1).max(64).optional(), plot: z.string().min(1).max(64).optional().describe("function-x: the plot id to attach to (default: the nearest plot)") }).strict().optional(),
   }).strict();
   const LayerIds = z.array(z.string().regex(/^L\d{1,6}$/)).max(200);
   registerAppTool(
@@ -1963,7 +2214,7 @@ function makeServer() {
       title: "Edit the visual canvas",
       description: "Apply the user's own layer and mark edits from the Estampes canvas.",
       inputSchema: z.object({
-        imageId: ImageIdSchema,
+        imageId: CanvasIdSchema,
         pairImageId: ImageIdSchema.optional(),
         workspaceId: z.string().regex(/^ws:[0-9a-f]{16}$/).optional().describe("Edits in a workspace view: entries name their `item`"),
         layers: z.array(z.object({
@@ -1978,10 +2229,10 @@ function makeServer() {
         commandId: z.string().regex(COMMAND_ID).optional()
           .describe("Made by the widget for one user action and reused when it retries. The same id with the same edits is applied once; a second call returns the current canvas with replayed: true."),
       }),
-      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
       _meta: { ui: { visibility: ["app"] } },
     },
     async ({ imageId, pairImageId, workspaceId, layers, order, marks, remove, history: step, commandId }) => {
+      const sent = (structured) => deferMarks(structured, { imageId, ...(workspaceId ? { workspaceId } : {}), ...(pairImageId ? { pairImageId } : {}) });
       // Edits with a command id run one at a time, from the lookup to the durable save, so a retry that
       // arrives while the first call is still running waits for it and then finds its record.
       const release = commandId ? await commandTurn() : null;
@@ -2018,8 +2269,8 @@ function makeServer() {
             await saveCanvas(it.entry, { tool: "edit_visual_canvas", author: "user", changed: [edit.id], ...cmd });
             return {
               content: [{ type: "text", text: (step.action === "undo" ? "Undid" : "Redid") + " the last edit of mark " + edit.id + " on item " + it.id + "." }],
-              structuredContent: { kind: "estampes.canvas_edit", imageId, workspaceId, edits: [{ ...edit, side: it.id }], annotations: wsMarks(items), layers: wsLayers(items),
-                links: workspaceLinks(items).map(wsWidgetLink), history: stateOf(items.map((x) => [x.id, x.entry])) },
+              structuredContent: sent({ kind: "estampes.canvas_edit", imageId, workspaceId, edits: [{ ...edit, side: it.id }], annotations: wsMarks(items), layers: wsLayers(items),
+                links: workspaceLinks(items).map(wsWidgetLink), history: stateOf(items.map((x) => [x.id, x.entry])) }),
             };
           }
           for (const x of [...layers, ...marks, ...remove]) if (x.item && !known.has(x.item)) throw new Error("No item " + x.item + " in " + workspaceId);
@@ -2037,6 +2288,8 @@ function makeServer() {
               if (!pick.layers.length && !pick.order && !pick.marks.length && !pick.remove.length) continue;
               touchedKeys.push(setKeyOf(it.entry));
               if (done.has(setKeyOf(it.entry))) { skipped++; continue; }
+              // Every item is changed before any is saved: a refused Graph must undo the whole batch.
+              assertGraphWritable(it.entry);
               const restore = snapshotCanvas(it.entry), savedEdits = [...(it.entry.userEdits ?? [])];
               undo.push(() => { restore(); it.entry.userEdits = savedEdits; });
               all.push({ it, edits: editCanvas(it.entry, pick) });
@@ -2049,8 +2302,8 @@ function makeServer() {
           const edits = all.flatMap(({ it, edits }) => edits.map((e) => ({ ...e, side: it.id })));
           return {
             content: [{ type: "text", text: "Applied " + edits.length + " user edit(s) in workspace " + workspaceId + "." }],
-            structuredContent: { kind: "estampes.canvas_edit", imageId, workspaceId, ...(replayed ? { replayed } : {}), edits, annotations: wsMarks(items), layers: wsLayers(items), links: workspaceLinks(items).map(wsWidgetLink),
-              history: stateOf(items.map((x) => [x.id, x.entry])) },
+            structuredContent: sent({ kind: "estampes.canvas_edit", imageId, workspaceId, ...(replayed ? { replayed } : {}), edits, annotations: wsMarks(items), layers: wsLayers(items), links: workspaceLinks(items).map(wsWidgetLink),
+              history: stateOf(items.map((x) => [x.id, x.entry])) }),
           };
         }
         const left = await ensureImage(imageId), right = pairImageId ? await ensureImage(pairImageId) : null;
@@ -2060,12 +2313,12 @@ function makeServer() {
           if (step.side === "right" && !right) throw new Error("side:'right' needs pairImageId");
           const entry = step.side === "right" ? right : left, edit = stepOf(entry), side = step.side ?? "left";
           await saveCanvas(entry, { tool: "edit_visual_canvas", author: "user", changed: [edit.id], ...cmd });
-          const all = right ? pairMarks(left, right) : canvasMarks(left);
+          const all = right ? pairMarks(left, right) : publicMarks(left);
           return {
             content: [{ type: "text", text: (step.action === "undo" ? "Undid" : "Redid") + " the last edit of mark " + edit.id + " on " + (side === "right" ? pairImageId : imageId) + "." }],
-            structuredContent: { kind: "estampes.canvas_edit", imageId, ...(right ? { pairImageId } : {}), edits: [{ ...edit, side }], annotations: all,
-              layers: right ? pairLayers(left, right) : canvasLayers(left), ...(right ? { links: shownLinks(left, right).map(widgetLink) } : {}),
-              history: stateOf(right ? [["left", left], ["right", right]] : [["left", left]]) },
+            structuredContent: sent({ kind: "estampes.canvas_edit", imageId, ...(right ? { pairImageId } : {}), edits: [{ ...edit, side }], annotations: all,
+              layers: right ? pairLayers(left, right) : publicLayers(left), ...(right ? { links: shownLinks(left, right).map(widgetLink) } : {}),
+              history: stateOf(right ? [["left", left], ["right", right]] : [["left", left]]) }),
           };
         }
         const sideDone = (side) => (side === "right" ? !!right && done.has(setKeyOf(right)) : done.has(setKeyOf(left)));
@@ -2077,6 +2330,8 @@ function makeServer() {
           remove: remove.filter((m) => (m.side ?? "left") === side).map((m) => m.id),
           resolveUser,
         });
+        // Both sides are changed before either is saved: a refused Graph must stop the edit before it starts.
+        if (!replayed) { if (!sideDone("left")) assertGraphWritable(left); if (right && !sideDone("right")) assertGraphWritable(right); }
         const undoLeft = snapshotCanvas(left), leftEdits = [...(left.userEdits ?? [])];
         const edits = editCanvas(left, pick("left"));
         let rightEdits = [];
@@ -2087,16 +2342,16 @@ function makeServer() {
         const history = { tool: "edit_visual_canvas", author: "user", ...cmd, ...(commandId && right ? { group: [setKeyOf(left), setKeyOf(right)] } : {}) };
         if (!replayed && !sideDone("left")) await saveCanvas(left, { ...history, changed: edits.map((e) => e.id ?? e.layer ?? e.kind) });
         if (right && !replayed && !sideDone("right")) await saveCanvas(right, { ...history, changed: rightEdits.map((e) => e.id ?? e.layer ?? e.kind) });
-        const all = right ? pairMarks(left, right) : canvasMarks(left);
+        const all = right ? pairMarks(left, right) : publicMarks(left);
         return {
           content: [{ type: "text", text: "Applied " + (edits.length + rightEdits.length) + " user edit(s) to " + imageId + (right ? " + " + pairImageId : "") + "." }],
-          structuredContent: {
+          structuredContent: sent({
             kind: "estampes.canvas_edit", imageId, ...(right ? { pairImageId } : {}), ...(replayed ? { replayed } : {}),
             edits: [...edits.map((e) => ({ ...e, side: "left" })), ...rightEdits.map((e) => ({ ...e, side: "right" }))],
-            annotations: all, layers: right ? pairLayers(left, right) : canvasLayers(left),
+            annotations: all, layers: right ? pairLayers(left, right) : publicLayers(left),
             ...(right ? { links: shownLinks(left, right).map(widgetLink) } : {}),
             history: stateOf(right ? [["left", left], ["right", right]] : [["left", left]]),
-          },
+          }),
         };
       } catch (error) {
         return { isError: true, content: [{ type: "text", text: String(error?.message || error) }] };
@@ -2168,7 +2423,6 @@ function makeServer() {
         evidenceCount:z.literal(3),
         modelVisionStatus:z.literal("host-dependent-unverified"),
       }),
-      annotations:{readOnlyHint:true,destructiveHint:false,openWorldHint:false},
     },
     async ({scene,imageId,revision,focus,padding})=>{
       try {
@@ -2235,7 +2489,6 @@ function makeServer() {
         }),
         rendered:z.object({width:z.number(),height:z.number(),mimeType:z.literal("image/png")}),
       }),
-      annotations:{readOnlyHint:true,destructiveHint:false,openWorldHint:false},
       _meta:{ui:{resourceUri:EVIDENCE_URI},"openai/outputTemplate":EVIDENCE_URI},
     },
     async ({scene,imageId,revision,focus,padding})=>{
@@ -2288,7 +2541,6 @@ function makeServer() {
         source: z.enum(["chat-file", "url"]),
         coordinateSystem: z.literal("normalized-top-left"),
       }),
-      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
       _meta: { "openai/fileParams": ["image"] },
     },
     async ({ image, imageUrl }) => {
@@ -2327,7 +2579,8 @@ function makeServer() {
       "derivedViewId " + record.derivedViewId + ". The next block is the result, " + out.width + "x" + out.height + " px" +
       (ev.warnings.length ? ". Caveats: " + ev.warnings.join("; ") : "") +
       ". To mark something you see in it, call present_visual with coordinateFrame {derivedViewId: " + JSON.stringify(record.derivedViewId) +
-      "} and pixel coordinates from this image. If the host result budget resizes it, include width and height from the delivered image in coordinateFrame (older form: {region: " + JSON.stringify(out.region) + ", width: " + out.width + ", height: " + out.height + "}).";
+      "} and pixel coordinates from this image. Pixel-to-source-normalized matrix (row-major 3x3 [a,b,c,d,e,f,g,h,i]; w=g*px+h*py+i, x=(a*px+b*py+c)/w, y=(d*px+e*py+f)/w): " +
+      JSON.stringify(record.coordinateMapping?.derivedToNormalized ?? null) + " (valid for the full-size output, " + out.width + "x" + out.height + " px). If the host result budget resizes it, include width and height from the delivered image in coordinateFrame (older form: {region: " + JSON.stringify(out.region) + ", width: " + out.width + ", height: " + out.height + "}).";
   };
   // What the model gets about a view: everything except the step list.
   const viewSummary = (record) => {
@@ -2340,30 +2593,28 @@ function makeServer() {
     title:"Add an independent image/canvas layer",
     description:"Promote the base image into an editable layer, optionally copy another canvas and its public objects/marks as independent layers. PNG transparency is preserved. Source is never modified. sourceSet can identify a workspace copy. region positions the copied content in destination normalized coordinates.",
     inputSchema:z.object({imageId:ImageIdSchema,sourceImageId:ImageIdSchema.optional(),sourceSet:z.string().regex(/^c[0-9a-f]{12}$/).optional(),region:RegionSchema.optional()}),
-    annotations:{readOnlyHint:false,destructiveHint:false,openWorldHint:false},
   },async({imageId,sourceImageId,sourceSet,region})=>{
     try{
       if(sourceSet&&!sourceImageId)throw Error("sourceSet requires sourceImageId");
       const entry=await ensureImage(imageId),source=sourceImageId?await ensureSet(sourceImageId+(sourceSet?"#"+sourceSet:"")):null;
       const result=await composeCanvas(entry,source,region);
       await saveCanvas(entry,{tool:"add_image_layer",author:"user",changed:result.created});
-      return {content:[{type:"text",text:"Independent layers ready."}],structuredContent:{kind:"estampes.composed_canvas",imageId,objects:widgetObjects(entry),layers:canvasLayers(entry),annotations:canvasMarks(entry),baseAsObject:!!entry.baseAsObject}};
+      return {content:[{type:"text",text:"Independent layers ready."}],structuredContent:{kind:"estampes.composed_canvas",imageId,objects:widgetObjects(entry),layers:publicLayers(entry),annotations:publicMarks(entry),baseAsObject:!!entry.baseAsObject}};
     }catch(error){return fail(error);}
   });
 
   server.registerTool("render_canvas", {
     title: "Read visible canvas pixels",
-    description: "Render the base image, public scene objects and saved marks, including Graph and handwriting. Use for whiteboards and mixed scenes; process_image reads only source pixels. Pass the submission's canvasReads request (expectedRevision and hiddenLayers) to preserve its state and visibility; STALE_CANVAS means that old state is unavailable. Mark labels default to none; formula and axis text stay visible. Returns a pixel-to-canvas mapping. Does not run modules or include scratch. Shared layer visibility is respected; hiddenLayers can additionally hide layers for this render. Workspace copies require setId from canvasReads.",
-    inputSchema: z.object({ imageId: ImageIdSchema, setId: z.string().regex(/^c[0-9a-f]{12}$/).optional(),
+    description: "Render the base image, public scene objects and saved marks, including Graph and handwriting. Use for whiteboards and mixed scenes; process_image reads only source pixels. Pass the submission's canvasReads request (expectedRevision and hiddenLayers) to preserve its state and visibility; STALE_CANVAS means that old state is unavailable. Mark labels default to none; formula and axis text stay visible. Returns a pixel-to-canvas mapping. Does not run modules. Scratch objects are left out unless includeScratch is true (your own working notes, for checking them before publishing with manage_scratch_objects); this never changes the canvas or its revision. Shared layer visibility is respected; hiddenLayers can additionally hide layers for this render. Workspace copies require setId from canvasReads.",
+    inputSchema: z.object({ imageId: CanvasIdSchema, setId: z.string().regex(/^c[0-9a-f]{12}$/).optional(),
       region: RegionSchema.optional(), maxSide: z.number().int().min(64).max(4096).default(1600),
       format: z.enum(["png", "webp"]).default("png"), labels: z.enum(["none", "all"]).default("none"),
-      hiddenLayers: z.array(z.string().regex(/^L\d+$/)).max(200).default([]),
+      hiddenLayers: z.array(z.string().regex(/^L\d+$/)).max(200).default([]), includeScratch: z.boolean().default(false),
       expectedRevision: z.string().regex(/^cv:[0-9a-f]{24}$/).optional() }),
-    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
   }, async ({ imageId, setId, ...options }) => {
     try {
       const entry = await ensureSet(imageId + (setId ? "#" + setId : ""));
-      const out = await renderCanvas(entry, options);
+      const { includeScratch, ...rest } = options, out = await renderCanvas(entry, { ...rest, scratch: includeScratch });
       return { content: [{ type: "text", text: "Visible canvas composite; " + out.metadata.revision }, imageBlock(out)], structuredContent: out.metadata };
     } catch (error) {
       return { ...fail(error), structuredContent: { kind: "estampes.canvas_render_error", code: error.code ?? "INVALID_RENDER", ...(error.revision ? { revision: error.revision } : {}) } };
@@ -2396,7 +2647,6 @@ function makeServer() {
         derivedView: DerivedViewSchema.optional(),
         delivery: z.record(z.string(), z.unknown()).optional(),
       }),
-      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
     async ({ imageId, region, ops, geometry, sampling, output }) => {
       try {
@@ -2424,7 +2674,6 @@ function makeServer() {
         output: OutputSpecSchema.optional().describe("Different delivered size or codec (gives a new derivedViewId)"),
         includeImage: z.boolean().default(true),
       }),
-      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
     async ({ imageId, derivedViewId, output, includeImage }) => {
       try {
@@ -2452,7 +2701,6 @@ function makeServer() {
       title: "Describe an image source",
       description: "Report what Estampes knows about a loaded image without returning pixels: source file format, size before and after EXIF orientation, colour space, bit depth, alpha, ICC profile, density, the SHA-256 source asset id, the working copy's size, the coordinate spaces and the matrices between them, and the processed views made so far. Use it to decide whether native-resolution processing can show more than the working copy.",
       inputSchema: z.object({ imageId: ImageIdSchema }),
-      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
     async ({ imageId }) => {
       try {
@@ -2498,7 +2746,6 @@ function makeServer() {
         direction: z.enum(["a-to-b", "b-to-a"]).default("a-to-b"),
         includeMatches: z.boolean().default(true).describe("Return an image with the matched points drawn"),
       }),
-      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
     async ({ imageId, otherImageId, method, landmarks, model, mirror, mapPoints, direction, includeMatches }) => {
       try {
@@ -2531,7 +2778,6 @@ function makeServer() {
         mode: z.enum(["overlay", "difference", "checkerboard", "matches"]).default("overlay"),
         maxSide: z.number().int().min(256).max(1600).default(1024),
       }),
-      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
     async ({ registrationId, mode, maxSide }) => {
       try {
@@ -2560,7 +2806,6 @@ function makeServer() {
         sampling: SamplingSchema.optional(),
         clippingMap: z.boolean().default(false),
       }),
-      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
     async ({ imageId, region, sampling, clippingMap: wantMap }) => {
       try {
@@ -2600,7 +2845,6 @@ function makeServer() {
         length: z.number().positive(), unit: z.enum(UNITS.filter((u) => u !== "px")),
         lengthUncertainty: z.number().min(0).optional().describe("Uncertainty of the stated length, same unit"),
       }),
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
     async ({ imageId, derivedViewId, units, points, length, unit, lengthUncertainty }) => {
       try {
@@ -2626,7 +2870,6 @@ function makeServer() {
         points: z.array(z.object({ x: z.number().finite(), y: z.number().finite() })).min(2).max(128),
         pointPrecisionPx: z.number().min(0.1).max(50).optional().describe("Your estimate of how well you placed the points, in pixels of the measurement space"),
       }),
-      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
     async ({ imageId, derivedViewId, units, kind, points, pointPrecisionPx }) => {
       try {
@@ -2640,6 +2883,362 @@ function makeServer() {
         return {
           content: [{ type: "text", text: kind + ": " + m.value + " ±" + m.uncertainty + " " + m.unit + (warnings.length ? ". " + warnings.join("; ") : "") + "." }],
           structuredContent: { kind: "estampes.measurement", imageId, derivedViewId: derivedViewId ?? null, ...m, calibrated: Boolean(calibration), points: spaceToNormalized(entry, space, px).map((p) => ({ x: Number(p.x.toFixed(5)), y: Number(p.y.toFixed(5)) })), warnings },
+        };
+      } catch (error) { return fail(error); }
+    }
+  );
+
+  const FrameName = z.string().regex(/^[A-Za-z][A-Za-z0-9_-]{0,31}$/);
+  const FramePoint = z.object({ x: z.number().finite(), y: z.number().finite() });
+  const sourceNormalized = (entry, space, points, units) => spaceToNormalized(entry, space, toSpacePixels(entry, space, points, units));
+
+  server.registerTool(
+    "calibrate_frame",
+    {
+      title: "Calibrate a data frame on an image",
+      description: "Tie a picture to the coordinates of what it shows (an oscilloscope screen, a chart, a printed grid, a flat board): give 4 or more matched points, each with its place in the image and its value in data units, and Estampes fits a perspective (homography) map both ways. `affine` (3+ points) is only for a straight-on view. Use grid corners spread over the whole area; 5 or more points also give an independent leave-one-out error. With 12 or more (up to 24, spread over the whole area, the middle included) a curved screen or lens distortion (a CRT, a wide-angle photo) is detected and corrected; 20 or more also allow a thin-plate spline for uneven bending, so give 24 when you can. Stored with the image under `frame` (same name replaces it). Then use map_frame_points. If the photo is only attached in the chat and you have no imageId for it, call present_visual with upload:true and ask the person to pick it there, or load_image with a URL.",
+      inputSchema: z.object({
+        imageId: ImageIdSchema, ...SpaceArgs,
+        frame: FrameName.default("graph").describe("Name of this calibration, per image"),
+        pairs: z.array(z.object({ image: FramePoint.describe("Where the point is, in `units`"), data: FramePoint.describe("Its value in data units") })).min(3).max(MAX_PAIRS),
+        model: z.enum(FRAME_MODELS).default("homography"),
+        dataUnits: z.object({ x: z.string().max(16).optional(), y: z.string().max(16).optional() }).strict().optional().describe("Names of the data units, such as ns and mV; only ones the picture or the user states"),
+      }),
+    },
+    async ({ imageId, derivedViewId, units, frame, pairs, model, dataUnits }) => {
+      try {
+        const entry = await ensureImage(imageId), space = spaceOf(entry, derivedViewId);
+        const image = sourceNormalized(entry, space, pairs.map((p) => p.image), units);
+        const size = { width: entry.sourceInfo?.width ?? entry.width, height: entry.sourceInfo?.height ?? entry.height };
+        const cal = fitFrame({ pairs: pairs.map((p, i) => ({ data: p.data, image: image[i] })), model, size, dataUnits });
+        const frames = (entry.frames ??= new Map());
+        if (!frames.has(frame) && frames.size >= MAX_FRAMES_PER_IMAGE) throw new Error("This image already has " + MAX_FRAMES_PER_IMAGE + " frames; reuse one of: " + [...frames.keys()].join(", "));
+        frames.set(frame, cal);
+        await saveDerived(entry);
+        const held = cal.quality.heldOut, axes = axesPlacement(cal);
+        return {
+          content: [{ type: "text", text: "Frame \"" + frame + "\" set (" + model + (cal.correction ? " with curve correction" : "") + ", " + cal.pairs + " points). Confidence: " + cal.confidence + " (" + cal.reasons.join("; ") + "). " +
+            (held ? "Held-out error: median " + held.imagePx.median + " px, max " + held.imagePx.max + " px. " : "") + "The fit says where the points you gave map; it does not check that they are right." +
+            (axes ? " To lay Graph axes on the picture, run org.estampes.graph set_axes with structuredContent.axes (xRange, yRange, quad)." + (cal.correction ? " Those axes are straight and match the corrected calibration only at the corners." : "") : "") }],
+          structuredContent: { kind: "estampes.frame", imageId, frame, ...cal, ...(axes ? { axes } : {}) },
+        };
+      } catch (error) { return fail(error); }
+    }
+  );
+
+  server.registerTool(
+    "map_frame_points",
+    {
+      title: "Map points between image and data",
+      description: "Convert points through a calibrate_frame calibration, image-to-data or data-to-image. Image points are 0..1 of the image (marks' coordinates); results in the image are the same. A point outside the calibration points is flagged insideCalibrated:false (extrapolated), and one that cannot be mapped is reported, never clamped. Nothing is drawn.",
+      inputSchema: z.object({
+        imageId: ImageIdSchema, ...SpaceArgs,
+        frame: FrameName.default("graph"),
+        direction: z.enum(["image-to-data", "data-to-image"]).default("image-to-data"),
+        points: z.array(FramePoint).min(1).max(200).describe("Image points (in `units`, of the image or derivedViewId) or data points, by direction"),
+      }),
+    },
+    async ({ imageId, derivedViewId, units, frame, direction, points }) => {
+      try {
+        const entry = await ensureImage(imageId), cal = entry.frames?.get(frame);
+        if (!cal) throw new Error("No frame \"" + frame + "\" on " + imageId + "; call calibrate_frame first" + (entry.frames?.size ? " (existing: " + [...entry.frames.keys()].join(", ") + ")" : ""));
+        const input = direction === "image-to-data" ? sourceNormalized(entry, spaceOf(entry, derivedViewId), points, units) : points;
+        const mapped = mapFramePoints(cal, input, direction);
+        const bad = mapped.filter((p) => p.status !== "ok").length, outside = mapped.filter((p) => p.insideCalibrated === false).length;
+        return {
+          content: [{ type: "text", text: mapped.length + " point(s) mapped " + direction + " through \"" + frame + "\" (confidence " + cal.confidence + ")" +
+            (outside ? "; " + outside + " outside the calibration points, so extrapolated" : "") + (bad ? "; " + bad + " could not be mapped" : "") + ". " +
+            mapped.slice(0, 20).map((p) => p.to ? "(" + p.to.x + ", " + p.to.y + ")" : p.status).join(" ") }],
+          structuredContent: { kind: "estampes.frame-points", imageId, frame, direction, confidence: cal.confidence, ...(cal.dataUnits ? { dataUnits: cal.dataUnits } : {}), points: mapped },
+        };
+      } catch (error) { return fail(error); }
+    }
+  );
+
+  // #116 A2a: editable region sets (docs/rfc/region-set.md). Records of their own, never marks on the canvas.
+  const regionStore = () => {
+    if (!moduleHost.regions) throw new Error("Region sets need this server's durable storage (ESTAMPES_STORAGE_DIR with the default UVA canvas store)");
+    return moduleHost.regions;
+  };
+  const RegionSetId = z.string().regex(/^rs:[0-9a-f]{16}$/).describe("regionSetId returned by create_region_set");
+
+  server.registerTool(
+    "create_region_set",
+    {
+      title: "Save regions of an image as a set",
+      description: "Save closed regions (grains, cells, particles, pads, areas) of an image as a region set: a stored object of its own with stable region ids, not marks on the canvas, so it can hold many regions. Give `regions` (outlines you traced), or `detect` to run the `regions` engine of detect_features and save all it finds (up to 1000) without passing outlines through the conversation; try the parameters with detect_features first. Every region starts unverified; only a person can confirm one. No marks are drawn: for the person to review the set, call present_visual with the imageId and tell them to open the \"Region sets\" section under the image, where they tap a region to confirm, reject or reshape it. Read it back with get_region_set, change it with edit_region_set. Coordinates are 0..1 of the image (or of derivedViewId, mapped back).",
+      inputSchema: z.object({
+        imageId: ImageIdSchema, ...SpaceArgs,
+        regions: z.array(z.object({
+          outline: z.array(FramePoint).min(3).max(REGION_LIMITS.outlinePoints).describe("Closed outline in `units`; do not repeat the first point"),
+          holes: z.array(z.array(FramePoint).min(3).max(REGION_LIMITS.outlinePoints)).max(REGION_LIMITS.holes).optional(),
+          class: z.string().max(REGION_LIMITS.classChars).optional().describe("A class name the picture or the user supports"),
+          confidence: z.number().min(0).max(1).optional(),
+        })).min(1).max(REGION_LIMITS.regions).optional(),
+        detect: z.object({
+          params: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).default({}).describe("As for detect_features engine regions (polarity, minArea, split, ...)"),
+          region: RegionSchema.optional(),
+          sampling: SamplingSchema.optional(),
+          seeds: SeedsSchema.optional(),
+          keepRejected: z.boolean().optional().describe("true: also save detections that match an outline a person rejected on this image (left out by default)"),
+        }).strict().optional().describe("Instead of `regions`. With derivedViewId it reads that view's pixels (no region or sampling then)"),
+        commandId: z.string().min(1).max(64).optional().describe("Repeat the same id to retry without making a second set"),
+      }),
+    },
+    async ({ imageId, derivedViewId, units, regions, detect, commandId }) => {
+      try {
+        if (!regions === !detect) throw new Error("Pass regions or detect");
+        const store = regionStore(), entry = await ensureImage(imageId), createdAt = new Date().toISOString();
+        const source = { imageId, sourceAssetSha256: String(entry.sourceAssetId ?? "").replace(/^sha256:/, ""), ...(derivedViewId ? { derivedViewId } : {}) };
+        let items, provenance, detection;
+        // A retry of a detection is answered with the set it made: verdicts given since would otherwise change what is detected.
+        const requestSig = detect && createHash("sha256").update(JSON.stringify([source, detect])).digest("hex").slice(0, 32);
+        const made = detect && commandId ? await store.madeBy(commandId) : null;
+        if (made && made.provenance?.requestSig === requestSig) {
+          const summary = summarizeRegionSet(made);
+          return { content: [{ type: "text", text: "Already saved as region set " + made.id + " with " + summary.regions + " region(s) on " + imageId + ". " + REVIEW_HINT }], structuredContent: { kind: "estampes.region-set", regionSetId: made.id, ...summary } };
+        }
+        if (detect) {
+          const res = await runEngine(entry, "regions", { derivedViewId, seeds: detect.seeds, region: detect.region, sampling: detect.sampling, params: { ...detect.params, contours: true }, maxRegions: REGION_LIMITS.regions });
+          if (res.status !== "ok") throw new Error("The regions engine " + res.status + (res.reasons?.length ? ": " + res.reasons.join("; ") : ""));
+          const traced = regionsFromDetections(res.detections), { skipped, trimmed, trimmedAreaShare } = traced;
+          const { kept: found, dropped } = detect.keepRejected ? { kept: traced.regions, dropped: 0 } : withoutRejected(traced.regions, await store.rejectedOutlines(imageId));
+          const overLimit = (res.quality?.regions ?? res.detections.length) - res.detections.length;
+          if (!found.length) throw new Error("The engine found no region that can be saved (" + res.detections.length + " detections" + (dropped ? ", " + dropped + " of them rejected by a person before; keepRejected: true saves them" : "") + ")");
+          items = found;
+          detection = { saved: found.length, rejectedBefore: dropped, skipped, trimmed, trimmedAreaShare, overLimit, warnings: res.warnings };
+          provenance = { engine: "regions", engineVersion: res.engineVersion, params: detect.params, ...(detect.seeds ? { seeds: detect.seeds.length } : {}), ...(detect.region ? { region: detect.region } : {}), ...(detect.sampling ? { sampling: detect.sampling } : {}), requestSig, createdAt };
+        } else {
+          const space = spaceOf(entry, derivedViewId), map = (points) => sourceNormalized(entry, space, points, units);
+          items = regions.map((r) => ({ ...r, outline: map(r.outline), ...(r.holes ? { holes: r.holes.map(map) } : {}) }));
+          provenance = { engine: "manual", createdAt };
+        }
+        // A retry compares the regions, not the provenance, whose time differs.
+        const record = await store.create({ source, regions: items, provenance, origin: detect ? "engine" : "assistant", commandId });
+        const summary = summarizeRegionSet(record);
+        const left = detection && [detection.rejectedBefore ? detection.rejectedBefore + " detection(s) a person had rejected before were left out" : "", detection.skipped ? detection.skipped + " outline(s) could not be kept" : "", detection.overLimit ? detection.overLimit + " smaller region(s) are over the limit" : "",
+          detection.trimmed ? detection.trimmed + " pinched outline(s) were cut to their main loop" : "", "outer outlines only: holes are not traced"].filter(Boolean).join("; ");
+        return {
+          content: [{ type: "text", text: "Saved region set " + record.id + " with " + summary.regions + " region(s) on " + imageId + ", all unverified. " + REVIEW_HINT + (left ? " " + left + "." : "") + (detect && !detect.seeds ? " If a region covers several things or spills past one, detect again with one seed at the centre of each thing (detect.seeds), or fix it with edit_region_set." : "") + (detection?.warnings?.length ? " Engine warnings: " + detection.warnings.join("; ") + "." : "") }],
+          structuredContent: { kind: "estampes.region-set", regionSetId: record.id, ...summary, ...(detection ? { detection } : {}) },
+        };
+      } catch (error) { return fail(error); }
+    }
+  );
+
+  server.registerTool(
+    "get_region_set",
+    {
+      title: "Read region sets",
+      description: "With regionSetId: one region set's summary (count, classes, verification, summed region area as a fraction of the image, where overlaps count once per region) and a page of its regions. `picture: true` also returns the image with every region outlined and numbered (the number of r12 is 12), so a person can say which one they mean; no marks are drawn. To let the person confirm, reject or reshape regions, open the canvas with present_visual (imageId): the set is under \"Region sets\" below the image. With imageId instead: the sets saved for that image. Areas are fractions of the image, not real units.",
+      inputSchema: z.object({
+        regionSetId: RegionSetId.optional(),
+        imageId: ImageIdSchema.optional(),
+        offset: z.number().int().min(0).default(0),
+        limit: z.number().int().min(1).max(100).default(20),
+        outlines: z.boolean().default(true).describe("false: regions without their points"),
+        picture: z.boolean().default(false).describe("Also return the image with the set drawn on it"),
+      }),
+    },
+    async ({ regionSetId, imageId, offset, limit, outlines, picture }) => {
+      try {
+        if (!regionSetId === !imageId) throw new Error("Pass regionSetId or imageId");
+        if (imageId) {
+          const sets = await regionStore().list({ imageId });
+          return {
+            content: [{ type: "text", text: sets.length ? sets.map((s) => s.id + ": " + s.regions + " region(s)").join("; ") : "No region sets for " + imageId }],
+            structuredContent: { kind: "estampes.region-sets", imageId, sets },
+          };
+        }
+        const record = await regionStore().read(regionSetId), summary = summarizeRegionSet(record);
+        const page = record.regions.slice(offset, offset + limit).map(({ outline, holes, ...rest }) => (outlines ? { ...rest, outline, ...(holes ? { holes } : {}) } : rest));
+        const nextOffset = offset + page.length < record.regions.length ? offset + page.length : null;
+        const drawn = picture ? await regionSetPicture(await ensureImage(record.source.imageId), record) : null;
+        return {
+          content: [{ type: "text", text: "Region set " + record.id + " (revision " + record.revision + "): " + summary.regions + " region(s), " + page.length + " from offset " + offset + (nextOffset === null ? "" : "; next offset " + nextOffset) + "." +
+            (drawn && !drawn.labelled ? " Over " + LABEL_REGIONS + " regions, so the picture has outlines without numbers." : "") },
+            ...(drawn ? [{ type: "image", data: drawn.data, mimeType: drawn.mimeType }] : [])],
+          structuredContent: { kind: "estampes.region-set", regionSetId: record.id, ...summary, source: record.source, frame: record.frame, provenance: record.provenance, offset, nextOffset, items: page },
+        };
+      } catch (error) { return fail(error); }
+    }
+  );
+
+  const RegionPoints = z.array(FramePoint).min(3).max(REGION_LIMITS.outlinePoints);
+  const RegionShape = z.object({
+    outline: RegionPoints.describe("Closed outline in `units`; do not repeat the first point"),
+    holes: z.array(RegionPoints).max(REGION_LIMITS.holes).optional(),
+    class: z.string().max(REGION_LIMITS.classChars).optional(),
+    confidence: z.number().min(0).max(1).optional(),
+  }).strict();
+  server.registerTool(
+    "edit_region_set",
+    {
+      title: "Change a region set",
+      description: "Change a saved region set: add, update (outline, holes, class; class null clears it), delete, merge (give the merged outline yourself) or split (give the parts). The operations apply together or not at all, and need the set's current revision from get_region_set. Merged and split regions get new ids that name their parents; a changed region is unverified again. `undo` (alone) takes back the latest change not yet undone. No marks are drawn.",
+      inputSchema: z.object({
+        regionSetId: RegionSetId, expectedRevision: z.number().int().min(1),
+        commandId: z.string().min(1).max(64).describe("New for each change; repeat the same one only to retry it"),
+        operations: z.array(z.discriminatedUnion("op", [
+          z.object({ op: z.literal("add"), region: RegionShape }).strict(),
+          z.object({ op: z.literal("update"), id: z.string().max(12), outline: RegionPoints.optional(), holes: z.array(RegionPoints).max(REGION_LIMITS.holes).optional(), class: z.string().max(REGION_LIMITS.classChars).nullable().optional() }).strict(),
+          z.object({ op: z.literal("delete"), ids: z.array(z.string().max(12)).min(1).max(REGION_LIMITS.regions) }).strict(),
+          z.object({ op: z.literal("merge"), ids: z.array(z.string().max(12)).min(2).max(100), region: RegionShape }).strict(),
+          z.object({ op: z.literal("split"), id: z.string().max(12), regions: z.array(RegionShape).min(2).max(100) }).strict(),
+          z.object({ op: z.literal("undo") }).strict(),
+        ])).min(1).max(100),
+        derivedViewId: SpaceArgs.derivedViewId, units: SpaceArgs.units,
+      }),
+    },
+    async ({ regionSetId, expectedRevision, commandId, operations, derivedViewId, units }) => {
+      try {
+        const store = regionStore();
+        const undo = operations.some((o) => o.op === "undo");
+        if (undo && operations.length > 1) throw new Error("undo goes alone, in its own change");
+        let result;
+        if (undo) result = await store.undo({ id: regionSetId, expectedRevision, commandId });
+        else {
+          const { source } = await store.read(regionSetId);
+          const entry = await ensureImage(source.imageId), space = spaceOf(entry, derivedViewId);
+          const map = (points) => sourceNormalized(entry, space, points, units);
+          const shape = (r) => ({ ...r, ...(r.outline ? { outline: map(r.outline) } : {}), ...(r.holes ? { holes: r.holes.map(map) } : {}) });
+          result = await store.edit({ id: regionSetId, expectedRevision, commandId,
+            operations: operations.map((o) => (o.op === "update" ? shape(o) : o.region ? { ...o, region: shape(o.region) } : o.regions ? { ...o, regions: o.regions.map(shape) } : o)) });
+        }
+        const summary = summarizeRegionSet(result.record);
+        return {
+          content: [{ type: "text", text: "Region set " + regionSetId + " " + (result.status === "applied" ? (undo ? "undone" : "changed") : "already had this change") + ": revision " + summary.revision + ", " + summary.regions + " region(s)" + (result.added?.length ? ", new " + result.added.slice(0, 20).join(", ") : "") + "." }],
+          structuredContent: { kind: "estampes.region-set", regionSetId, status: result.status, ...summary, ...(result.added ? { added: result.added } : {}) },
+        };
+      } catch (error) { return fail(error); }
+    }
+  );
+
+  // The widget's side of region sets (A2c). App-only: a verdict is a person's act, so the host does not offer these to the model.
+  registerAppTool(
+    server,
+    "get_region_view",
+    {
+      title: "Show region sets to the person",
+      description: "The region sets of an image and one of them drawn on it, for the widget.",
+      inputSchema: z.object({
+        imageId: ImageIdSchema, regionSetId: RegionSetId.optional(),
+        at: z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }).optional().describe("Select the region at this point"),
+        regionId: z.string().max(12).optional(),
+        next: z.boolean().optional().describe("Select the next unverified region after regionId"),
+        summaryOnly: z.boolean().optional().describe("Only list the sets with their counts, without a picture"),
+      }),
+      _meta: { ui: { visibility: ["app"] } },
+    },
+    async ({ imageId, regionSetId, at, regionId, next, summaryOnly }) => {
+      try {
+        // A server without region storage simply has no sets to show.
+        const sets = moduleHost.regions ? await moduleHost.regions.list({ imageId }) : [];
+        if (summaryOnly) return { content: [{ type: "text", text: sets.length + " region set(s)." }], structuredContent: { kind: "estampes.region-view", imageId, sets } };
+        const id = regionSetId ?? sets.at(-1)?.id;
+        if (!id) return { content: [{ type: "text", text: "No region sets." }], structuredContent: { kind: "estampes.region-view", imageId, sets } };
+        const record = await regionStore().read(id);
+        if (record.source.imageId !== imageId) throw new Error("that set belongs to another image");
+        let selected = at ? regionAt(record.regions, [at.x, at.y]) : record.regions.find((r) => r.id === regionId) ?? null;
+        if (next) {
+          const from = record.regions.findIndex((r) => r.id === regionId) + 1;
+          selected = [...record.regions.slice(from), ...record.regions.slice(0, from)].find((r) => r.verification === "unverified") ?? null;
+        }
+        const drawn = await regionSetPicture(await ensureImage(imageId), record, { selected: selected?.id });
+        return {
+          content: [{ type: "image", data: drawn.data, mimeType: drawn.mimeType }],
+          structuredContent: { kind: "estampes.region-view", imageId, sets, regionSetId: id, ...summarizeRegionSet(record),
+            selected: selected ? { id: selected.id, verification: selected.verification, outline: selected.outline, ...(selected.class ? { class: selected.class } : {}) } : null },
+        };
+      } catch (error) { return fail(error); }
+    }
+  );
+
+  registerAppTool(
+    server,
+    "review_region_set",
+    {
+      title: "Confirm or reject regions",
+      description: "Record the person's verdict on regions of a set, from the widget.",
+      inputSchema: z.object({
+        regionSetId: RegionSetId, expectedRevision: z.number().int().min(1), commandId: z.string().min(1).max(64),
+        verdicts: z.array(z.object({ id: z.string().max(12), verdict: z.enum(["confirmed", "rejected", "unverified"]) })).min(1).max(100),
+      }),
+      _meta: { ui: { visibility: ["app"] } },
+    },
+    async (args) => {
+      try {
+        const { status, record } = await regionStore().review({ id: args.regionSetId, expectedRevision: args.expectedRevision, commandId: args.commandId, verdicts: args.verdicts });
+        return { content: [{ type: "text", text: "Recorded." }], structuredContent: { kind: "estampes.region-review", regionSetId: record.id, status, revision: record.revision } };
+      } catch (error) { return fail(error); }
+    }
+  );
+
+  registerAppTool(
+    server,
+    "reshape_region",
+    {
+      title: "Move a region's outline",
+      description: "Save the outline the person dragged in the widget. The region becomes unverified, like any changed region.",
+      inputSchema: z.object({
+        regionSetId: RegionSetId, expectedRevision: z.number().int().min(1), commandId: z.string().min(1).max(64), regionId: z.string().max(12),
+        outline: z.array(z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) })).min(3).max(REGION_LIMITS.outlinePoints),
+      }),
+      _meta: { ui: { visibility: ["app"] } },
+    },
+    async (args) => {
+      try {
+        const { status, record } = await regionStore().edit({ id: args.regionSetId, expectedRevision: args.expectedRevision, commandId: args.commandId,
+          operations: [{ op: "update", id: args.regionId, outline: args.outline }], by: "user" });
+        return { content: [{ type: "text", text: "Saved." }], structuredContent: { kind: "estampes.region-shape", regionSetId: record.id, status, revision: record.revision } };
+      } catch (error) { return fail(error); }
+    }
+  );
+
+  server.registerTool(
+    "trace_to_data",
+    {
+      title: "Read a traced line as data",
+      description: "Turn a traced polyline (a mark's id, or points) into data: its vertices are mapped through a calibrate_frame calibration, and `fit` can add a least-squares line, polynomial or sine with its residuals. Without a `frame` the numbers are image-relative (0..1, y up), not measurements. The stroke is not changed and nothing is drawn: to show the result, run org.estampes.graph plot_points (points) or plot_function / update_plot (fit.expression) on axes calibrated to the same frame. A hand-traced line is no more precise than the tracing.",
+      inputSchema: z.object({
+        imageId: ImageIdSchema,
+        markId: z.string().min(1).max(64).optional().describe("A polyline mark on this image"),
+        points: z.array(FramePoint).min(2).max(1000).optional().describe("Instead of markId: image points, 0..1 (up to 1000)"),
+        frame: FrameName.optional().describe("A calibrate_frame calibration of this image"),
+        fit: z.enum(FIT_MODELS).default("none"),
+        degree: z.number().int().min(2).max(6).default(2).describe("For fit: polynomial"),
+      }),
+    },
+    async ({ imageId, markId, points, frame, fit, degree }) => {
+      try {
+        const entry = await ensureImage(imageId);
+        if (!markId === !points) throw new Error("Pass markId or points");
+        let stroke = points;
+        if (markId) {
+          const mark = entry.marks?.get(markId);
+          if (!mark) throw new Error("No mark " + markId + " on " + imageId);
+          if (mark.type !== "polyline") throw new Error(markId + " is a " + mark.type + "; trace with a polyline");
+          stroke = mark.points;
+        }
+        const cal = frame ? entry.frames?.get(frame) : null;
+        if (frame && !cal) throw new Error("No frame \"" + frame + "\" on " + imageId + "; call calibrate_frame first");
+        const { calibrated, samples, skipped, extrapolated } = traceSamples(stroke, cal);
+        const warnings = [];
+        if (!calibrated) warnings.push("no frame: values are positions in the picture (0..1, y up), not measurements");
+        if (skipped) warnings.push(skipped + " point(s) could not be mapped and were left out");
+        if (extrapolated) warnings.push(extrapolated + " point(s) lie outside the calibration points");
+        if (calibrated && cal.confidence !== "high") warnings.push("calibration confidence is " + cal.confidence);
+        if (doublesBack(samples)) warnings.push("the stroke goes back over x, so it is not one y for each x");
+        const fitted = fitTrace(samples, fit, { degree });
+        // Graph axes are straight. On a curve-corrected frame this is how the fitted curve gets drawn where the picture has it.
+        const onPicture = fitted && cal?.correction
+          ? mapFramePoints(cal, curvePoints(fitted.f, fitted.domain), "data-to-image").filter((m) => m.status === "ok").map((m) => [m.to.x, m.to.y]) : null;
+        return {
+          content: [{ type: "text", text: samples.length + " point(s)" + (calibrated ? " in \"" + frame + "\" data units" : " in image-relative units") +
+            (fitted ? ". " + fitted.model + " fit: y = " + fitted.expression + " (RMS residual " + fitted.residual.rms + ", max " + fitted.residual.max + ")" : "") +
+            (warnings.length ? ". " + warnings.join("; ") : "") + "." + (onPicture ? " To lay the fitted curve on the picture, draw structuredContent.fit.imagePoints as a polyline with present_visual: it follows the corrected calibration, which straight Graph axes do not." : "") }],
+          structuredContent: { kind: "estampes.trace", imageId, markId: markId ?? null, frame: frame ?? null, calibrated, ...(cal?.dataUnits ? { dataUnits: cal.dataUnits } : {}),
+            points: samples.map((s) => [s.x, s.y]), ...(fitted ? { fit: onPicture ? { ...fitted, imagePoints: onPicture } : fitted } : {}), warnings },
         };
       } catch (error) { return fail(error); }
     }
@@ -2659,7 +3258,6 @@ function makeServer() {
         dpi: z.number().int().min(36).max(MAX_DPI).default(150),
         text: z.boolean().default(false),
       }),
-      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
       _meta: { "openai/fileParams": ["pdf"] },
     },
     async ({ pdf, pdfUrl, documentSha256, pageIndex, dpi, text }) => {
@@ -2711,10 +3309,10 @@ function makeServer() {
         region: RegionSchema.optional(),
         sampling: SamplingSchema.optional(),
         params: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).default({}).describe("Engine parameters, see the engine list"),
+        seeds: SeedsSchema.optional(),
       }),
-      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
-    async ({ imageId, engine, derivedViewId, region, sampling, params }) => {
+    async ({ imageId, engine, derivedViewId, region, sampling, params, seeds }) => {
       try {
         if (!engine) {
           const engines = await listEngines();
@@ -2722,7 +3320,7 @@ function makeServer() {
             structuredContent: { kind: "estampes.engines", engines } };
         }
         if (!imageId) throw new Error("imageId is required with engine");
-        const res = await runEngine(await ensureImage(imageId), engine, { region, sampling, params, derivedViewId });
+        const res = await runEngine(await ensureImage(imageId), engine, { region, sampling, params, derivedViewId, seeds });
         const n = res.detections.length;
         const text = engine + " " + res.status + (res.reasons?.length ? " (" + res.reasons.join("; ") + ")" : "") + ": " + n + " detection" + (n === 1 ? "" : "s") +
           (derivedViewId ? " on processed view " + derivedViewId : " on source pixels") +
@@ -2740,25 +3338,28 @@ function makeServer() {
     {
       title: "Overlay a labelled grid",
       description:
-        "Draw a labelled grid (rows A,B,C..., columns 1,2,3...) over a loaded image or a region of it, so you can name where something is ('it is in C7') instead of guessing decimals. structuredContent.cellCenters gives each cell's centre in source coordinates; use those values as present_visual x/y. For finer positioning call again with region set to the chosen cell or neighbourhood.",
+        "Draw a labelled grid (rows A,B,C..., columns 1,2,3...) over a loaded image or a region of it, so you can name where something is ('it is in C7') instead of guessing decimals. structuredContent.cellCenters gives each cell's centre in source coordinates; use those values as present_visual x/y. For finer positioning call again with region set to the chosen cell or neighbourhood; the grid lines carry source-pixel rulers (xLines/yLines), so coordinates read between two labelled lines are exact enough to mark with. Works on any kind of image.",
       inputSchema: z.object({
         imageId: ImageIdSchema,
         region: RegionSchema.optional(),
         rows: z.number().int().min(2).max(12).default(8),
         cols: z.number().int().min(2).max(12).default(8),
+        ruler: z.boolean().default(true).describe("Label every grid line with its position in source image pixels (x along the bottom, y along the right edge)"),
       }),
       outputSchema: z.object({
         kind: z.literal("estampes.grid"),
+        pixelRegion: z.object({ left: z.number(), top: z.number(), width: z.number(), height: z.number() }).optional(),
+        xLines: z.array(z.object({ px: z.number(), norm: z.number() })).optional(),
+        yLines: z.array(z.object({ px: z.number(), norm: z.number() })).optional(),
         imageId: z.string(),
         region: z.object({ x: z.number(), y: z.number(), x2: z.number(), y2: z.number() }),
         rows: z.number(), cols: z.number(),
         cellCenters: z.record(z.string(), z.object({ x: z.number(), y: z.number() })),
       }),
-      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
-    async ({ imageId, region, rows, cols }) => {
+    async ({ imageId, region, rows, cols, ruler }) => {
       try {
-        const out = await overlayGrid(await ensureImage(imageId), { region, rows, cols });
+        const out = await overlayGridRuled(await ensureImage(imageId), { region, rows, cols, ruler });
         const cellCenters = {};
         for (let r = 0; r < rows; r++) for (let c = 1; c <= cols; c++) {
           const label = rowLabel(r) + c;
@@ -2768,10 +3369,15 @@ function makeServer() {
         return {
           content: [
             { type: "text", text: "Grid " + rows + "x" + cols + " over " + imageId + " region " + JSON.stringify(out.region) +
-              ". Rows are letters from the top, columns numbers from the left. The next block is the gridded image." },
+              ". Rows are letters from the top, columns numbers from the left." +
+              (out.xLines ? " Brown numbers on the bottom edge (x) and right edge (y) are SOURCE-image pixel positions of the grid lines; xLines/yLines in structuredContent give each with its normalized value, so read a position off the picture, find the nearest two lines and interpolate, instead of guessing decimals. Source image is " + (await ensureImage(imageId)).width + "x" + (await ensureImage(imageId)).height + " px." : "") +
+              " Cell centre formula (source-normalized): x = " + out.region.x + " + (col-0.5)/" + cols + " * " + Number((out.region.x2 - out.region.x).toFixed(6)) +
+              ", y = " + out.region.y + " + (row-0.5)/" + rows + " * " + Number((out.region.y2 - out.region.y).toFixed(6)) + " (col = column number, row = letter index A=1). cellCenters: " +
+              Object.entries(cellCenters).map(([k, p]) => k + "=" + p.x + "," + p.y).join(" ") +
+              " The next block is the gridded image." },
             imageBlock(out),
           ],
-          structuredContent: { kind: "estampes.grid", imageId, region: out.region, rows, cols, cellCenters },
+          structuredContent: { kind: "estampes.grid", imageId, region: out.region, rows, cols, cellCenters, pixelRegion: out.pixelRegion, ...(out.xLines ? { xLines: out.xLines, yLines: out.yLines } : {}) },
         };
       } catch (error) { return fail(error); }
     }
@@ -2781,16 +3387,12 @@ function makeServer() {
   registerLayerTools(server, { ensureSet, saveCanvas });
   registerTextTools(server, { ensureSet, saveCanvas });
   registerModuleTools(server, {
-    host: moduleHost, storeUri: STORE_URI, storeHtml, visualUri: VISUAL_URI, canvasPayload, logSizes,
-    ensureImage, saveCanvas, canvasLayers,
+    host: moduleHost, storeUri: STORE_URI, storeHtml, legacyStoreUris: [STORE_BASE_URI], visualUri: VISUAL_URI, canvasPayload, logSizes,
+    ensureImage, saveCanvas, canvasLayers: publicLayers,
     // The model changed a calculator notebook that has auto-refresh on: redraw its linked plots, like the panel does for the user.
-    afterRun: async ({ module, capability, params, run }) => {
-      if (module !== "org.estampes.cas") return null;
-      const r = await autoRefresh({ host: moduleHost, notebooks: notebookStore(), capability, notebookId: params.notebook ?? run.data?.notebookId });
-      return r ? "Auto-refresh: recomputed " + r.recomputed.length + " cell(s), redrew " + r.updated.length + " Graph plot(s)" + (r.failed.length ? ", " + r.failed.length + " could not be updated (" + r.failed.map((f) => f.reason).slice(0, 2).join("; ") + ")" : "") + (r.remaining ? ", " + r.remaining + " cell(s) still stale" : "") + "." : null;
-    },
+    afterRun: (a) => afterRunNote({ host: moduleHost, notebooks: notebookStore(), ...a }),
   });
-  registerSurfaceTools(server, { service: surfaceService, host: moduleHost, notebooks: notebookStore, casClient: () => casClientInstance, ensureImage, visualUri: VISUAL_URI, canvasPayload });
+  registerSurfaceTools(server, { service: surfaceService, host: moduleHost, notebooks: notebookStore, casClient, ensureImage, visualUri: VISUAL_URI, canvasPayload });
 
   registerUvaTools(server, { service: uvaService, visualUri: VISUAL_URI, maxResultChars: config.maxResultChars, exportLink: (id) => publicUrl() + "/export/uva/" + id + ".zip" + (ACCESS_KEY ? "?sig=" + exportSignature(ACCESS_KEY, id, "uva.zip") : "") });
   return server;
@@ -2799,16 +3401,24 @@ function makeServer() {
 // What the canvas widget needs to show one image's canvas (the same shape
 // present_visual returns), for tools that change a canvas without drawing
 // marks themselves, such as execute_module.
+// Said when a canvas opens: without it the assistant does not know the person can already review saved regions there.
+async function regionSetNote(imageId) {
+  const sets = moduleHost?.regions && /^img:/.test(imageId) ? await moduleHost.regions.list({ imageId }) : [];
+  if (!sets.length) return "";
+  const open = sets.reduce((sum, set) => sum + (set.verification.unverified ?? 0), 0);
+  return " This image has " + sets.length + " saved region set(s), " + open + " region(s) unverified. The person can already see them here: the \"Region sets\" section under the image, where they tap a region to confirm, reject or reshape it. Do not copy the regions onto marks or ask the person to report verdicts in chat.";
+}
+
 async function canvasPayload(entry) {
-  const shown = await widgetImage(entry, INLINE_IMAGE_CHARS), marks = canvasMarks(entry), exports = exportLinks(entry.imageId);
+  const shown = await shownBase(entry, INLINE_IMAGE_CHARS), marks = publicMarks(entry), exports = exportLinks(entry.imageId);
   return {
     structuredContent: {
       kind: "estampes.visual_surface", protocol: VISUAL_PROTOCOL, imageId: entry.imageId, width: entry.width, height: entry.height,
-      views: [], marks: marks.map(compactMark), layers: canvasLayers(entry), coordinateSystem: "normalized-top-left", ...(exports ? { exports } : {}),
+      views: [], marks: listMarks(marks).list, layers: publicLayers(entry), coordinateSystem: "normalized-top-left", ...(exports ? { exports } : {}),
     },
     _meta: {
       "estampes/image": metaImage(shown),
-      "estampes/views": [], "estampes/annotations": marks, "estampes/baseAsObject": !!entry.baseAsObject, "estampes/objects": widgetObjects(entry), "estampes/canRestoreObjects": !!entry.deletedObjectBatches?.length,
+      "estampes/views": [], ...widgetMarks(marks), "estampes/baseAsObject": !!entry.baseAsObject, "estampes/objects": widgetObjects(entry), "estampes/canRestoreObjects": !!entry.deletedObjectBatches?.length,
     },
   };
 }
@@ -2906,12 +3516,14 @@ async function handleOAuth(req, res, url) {
     }
     if (path === "/oauth/authorize" && (req.method === "GET" || req.method === "POST")) {
       const params = req.method === "GET" ? Object.fromEntries(url.searchParams) : await readBody(req);
-      const out = await (req.method === "GET" ? oauth.checkAuthorize(params) : oauth.approve(params));
+      // The sign-in page follows the browser's language (no widget runtime here).
+      const locale = localeFromAcceptLanguage(req.headers["accept-language"]) ?? undefined;
+      const out = await (req.method === "GET" ? oauth.checkAuthorize(params) : oauth.approve(params, { locale }));
       if (out.redirect) {
         if (req.method === "POST") log("info", "[oauth] sign-in " + (out.redirect.includes("code=") ? "approved" : "not approved"));
         redirect(out.redirect);
       } else if (out.html) html(out.status, out.html);
-      else if (out.client) html(200, oauth.consentPage(params, { client: out.client }));
+      else if (out.client) html(200, oauth.consentPage(params, { client: out.client, locale }));
       else html(400, "<!doctype html><meta charset=utf-8><title>Estampes</title><p>" + out.page.replace(/[<>&]/g, "") + "</p>");
       return;
     }
@@ -2946,6 +3558,12 @@ function rateLimited(req) {
 const httpServer = createHttpServer((req, res) => {
   const url = new URL(req.url ?? "/", "http://localhost");
 
+  if ((url.pathname === "/icon.png" || url.pathname === "/favicon.ico") && req.method === "GET") {
+    res.writeHead(200, { "content-type": "image/png", "cache-control": "public, max-age=86400", "x-content-type-options": "nosniff" });
+    res.end(ICON_PNG);
+    return;
+  }
+
   if (url.pathname === "/version" && req.method === "GET") {
     res.writeHead(200, {
       "content-type": "application/json; charset=utf-8",
@@ -2971,7 +3589,7 @@ const httpServer = createHttpServer((req, res) => {
       visualInputFormat: "mcp-image-content-png",
       visualModelVisibility: "host-dependent-unverified",
       accessKeyRequired: Boolean(ACCESS_KEY),
-      imageTools: ["load_image", "process_image", "overlay_grid", "inspect_image", "get_derived_view", "register_images", "compare_images", "assess_image", "calibrate_scale", "measure_image", "render_pdf_page", "detect_features"],
+      imageTools: ["load_image", "process_image", "overlay_grid", "inspect_image", "get_derived_view", "register_images", "compare_images", "assess_image", "calibrate_scale", "measure_image", "calibrate_frame", "map_frame_points", "trace_to_data", "create_region_set", "get_region_set", "edit_region_set", "render_pdf_page", "detect_features"],
       imageApi: VIEW_API,
       imageInput: ["openai-file-param", "https-url"],
       visualProtocol: VISUAL_PROTOCOL,
@@ -3015,7 +3633,7 @@ const httpServer = createHttpServer((req, res) => {
     // The file the tool described; after a restart it is built again from the stored workspace.
     const cached = bundleCache.get(bundleMatch[1]);
     if (cached) { send(cached); return; }
-    exportBundle("ws:" + bundleMatch[1], { version: VERSION }).then(send, (error) => {
+    exportBundle("ws:" + bundleMatch[1], { version: VERSION, regionSets: bundleRegionSets }).then(send, (error) => {
       res.writeHead(404, { "content-type": "text/plain; charset=utf-8" });
       res.end("Workspace not found on this server: " + String(error?.message || error));
     });
@@ -3025,23 +3643,29 @@ const httpServer = createHttpServer((req, res) => {
   // Downloads for the canvas: the working image (EXIF-oriented, long side
   // <= 4096, the frame every coordinate refers to) and a layered marks SVG.
   // No access key: the id is a content hash, unguessable without the image.
-  const exportMatch = /^\/export\/([0-9a-f]{16})\/(image\.jpg|marks\.svg)$/.exec(url.pathname);
-  if (exportMatch && req.method === "GET") {
-    const imageId = "img:" + exportMatch[1];
-    const svg = exportMatch[2] === "marks.svg";
-    if (!exportAllowed(ACCESS_KEY, exportMatch[1], exportMatch[2], url.searchParams.get("sig"))) {
+  const exportMatch = /^\/export\/([0-9a-f]{16}|gph-[0-9a-f]{16})\/(image\.jpg|marks\.svg|canvas\.png|canvas\.svg)$/.exec(url.pathname);
+  if (exportMatch && req.method === "GET" && (!exportMatch[1].startsWith("gph-") || exportMatch[2].startsWith("canvas."))) {
+    const [, name, file] = exportMatch, imageId = name.startsWith("gph-") ? "gph:" + name.slice(4) : "img:" + name;
+    const type = { "image.jpg": "image/jpeg", "canvas.png": "image/png" }[file] ?? "image/svg+xml; charset=utf-8";
+    if (!exportAllowed(ACCESS_KEY, name, file, url.searchParams.get("sig"))) {
       res.writeHead(403, { "content-type": "text/plain; charset=utf-8" });
       res.end("This download link is not signed for this server. Ask for the canvas again to get a fresh link.");
       return;
     }
+    const make = async (entry) => {
+      if (file === "image.jpg") return entrySharp(entry).jpeg({ quality: 92 }).toBuffer();
+      if (file === "marks.svg") return Buffer.from(exportMarksSvg(entry, publicMarks(entry), publicLayers(entry)));
+      const maxSide = Math.min(4096, Math.max(1600, entry.width, entry.height));
+      return (await renderCanvas(entry, { maxSide, format: file.slice(-3), labels: "all" })).data;
+    };
     ensureImage(imageId).then((entry) => {
-      Promise.resolve(svg ? Buffer.from(exportMarksSvg(entry, canvasMarks(entry), canvasLayers(entry))) : entrySharp(entry).jpeg({ quality: 92 }).toBuffer())
-      .then((body) => {
+      make(entry).then((body) => {
         res.writeHead(200, {
-          "content-type": svg ? "image/svg+xml; charset=utf-8" : "image/jpeg",
-          "content-disposition": "attachment; filename=\"estampes-" + exportMatch[1] + (svg ? "-marks.svg" : ".jpg") + "\"",
+          "content-type": type,
+          "content-disposition": "attachment; filename=\"estampes-" + name + ({ "image.jpg": ".jpg", "marks.svg": "-marks.svg", "canvas.png": "-canvas.png", "canvas.svg": "-canvas.svg" }[file]) + "\"",
           "x-content-type-options": "nosniff",
-          "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'",
+          // The canvas SVG carries its picture (and image layers) as data URIs.
+          "content-security-policy": "default-src 'none'; img-src data:; style-src 'unsafe-inline'",
           "cache-control": "no-store",
         });
         res.end(body);
@@ -3089,12 +3713,12 @@ const httpServer = createHttpServer((req, res) => {
   // For Docker/compose health checks and uptime monitors: 200 while the
   // server answers and, when storage is on, the storage folder is writable.
   if (url.pathname === "/healthz" && req.method === "GET") {
-    Promise.all([storageHealth(), casStatus()]).then(([storage, cas]) => {
+    Promise.all([storageHealth(), moduleHost?.health?.() ?? {}]).then(([storage, hooks]) => {
       const ok = !storage.enabled || storage.writable;
       res.writeHead(ok ? 200 : 503, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
       res.end(JSON.stringify({ ok, version: BUILD_VERSION, uptimeSeconds: Math.round(process.uptime()), storage,
-        // A stopped calculator degrades only the calculator; everything else keeps working.
-        cas: cas.available ? { available: true, engine: cas.engine } : { available: false, reason: cas.reason } }));
+        // Built-in modules report under their own key (the calculator as `cas`); a stopped one degrades only itself.
+        ...hooks }));
     });
     return;
   }
@@ -3191,14 +3815,23 @@ ACCESS_KEY = keyInfo.key;
 const modulesDir = storage.enabled && storage.writable ? config.storageDir : "";
 const adminInfo = await resolveAdminKey({ storageDir: modulesDir, configured: config.adminKey });
 if (adminInfo.source === "generated") log("warn", "[modules] made an administrator key for approving module installs, saved in " + adminInfo.path + ". It never goes in the chat; approve a plan with: node scripts/estampes-module.js approve <planId>");
-const casClientInstance = createCasClient({ socketPath: config.casSocket });
-configureCas({ client: casClientInstance, notebooks: createNotebooks({ dir: modulesDir ? join(config.storageDir, "cas", "notebooks") : "", records: () => recordStore }) });
+// A new blank canvas (UVA Phase 4A-4). Unless the caller asks for an image
+// (kind "image", or an image background preset), it is a Graph document:
+// a plain colour with vector objects and no image behind it. A server without
+// the UVA store, or with ESTAMPES_NEW_CANVAS=image, makes the older blank image.
+useGraphPolicy({ readOnly: config.graphDocuments === "readonly" });
+function newCanvas({ kind, color, ...options } = {}) {
+  // With ESTAMPES_GRAPH_DOCUMENTS=readonly the default is a blank image; an explicit Graph is refused (by storage).
+  const graph = kind === "graph" || (kind === undefined && options.background === undefined && config.newCanvasKind === "graph" && config.graphDocuments !== "readonly" && !!canvasStore);
+  return graph ? createGraphCanvas({ ...options, ...(color ? { color } : {}) }) : createBlankCanvas(options);
+}
 const surfaceStore = createSurfaceStore({ dir: modulesDir ? join(config.storageDir, "surfaces") : "", records: () => recordStore });
 moduleHost = await createModuleHost({
   storageDir: modulesDir, coreVersion: VERSION, adminKey: adminInfo.key, allowUnsigned: config.moduleAllowUnsigned,
-  canvases: { ensure: ensureImage, create: createBlankCanvas, save: saveCanvas }, readSource,
+  canvases: { ensure: ensureImage, create: newCanvas, save: saveCanvas }, readSource,
 });
-surfaceService = createSurfaceService({ store: surfaceStore, registry: moduleHost.registry, notebooks: notebookStore() });
+await moduleHost.initBuiltins({ config, persistent: !!modulesDir, records: () => recordStore, flows: () => moduleHost.flows ?? null });
+surfaceService = createSurfaceService({ store: surfaceStore, registry: moduleHost.registry, notebooks: notebookStore(), models: () => moduleHost.models ?? null });
 // A UVA store that cannot start (for example a history too long to open within
 // the engine's startup limit) must never keep the whole server down: the legacy
 // canvas does not depend on it.
@@ -3222,6 +3855,12 @@ if (uvaService.enabled && uvaService.canvasStore) {
     .catch((error) => { log("error", "[record-store] could not start; workspaces, surfaces and notebooks stay in legacy storage", { error: String(error?.message || error) }); return null; });
   // Both stores or neither: canvases and the workspaces naming them stay together.
   if (canvasStore && recordStore) { useCanvasStore(canvasStore); useRecords(recordStore); }
+  // #85 V1-3: module-owned model instances live in the record store; without it modules that write models are told storage is unavailable.
+  if (canvasStore && recordStore) moduleHost.models = createModelStore({ records: recordStore });
+  // #116 A2: region sets are records of their own too.
+  if (canvasStore && recordStore) moduleHost.regions = createRegionStore({ records: recordStore });
+  // #86 F1-4: flows live in the record store too.
+  if (canvasStore && recordStore) moduleHost.flows = createFlowService({ store: createFlowStore({ records: recordStore }), registry: moduleHost.registry, router: moduleHost.router });
   else if (canvasStore) { await canvasStore.close(); canvasStore = null; }
   if (canvasStore) log("info", "[canvas-store] canvases, images, workspaces, surfaces and notebooks live only in UVA; no legacy file is written (scripts/uva-to-legacy.mjs writes them back out)", { directory: config.uvaBetaDir, recovering: canvasStore.recovered.length + recordStore.recovered.length });
 }
@@ -3239,9 +3878,9 @@ if (wantCanvasStore && !canvasStore) {
 // The key is printed once, when it is made; afterwards only where it lives.
 if (keyInfo.source === "generated" || keyInfo.source === "memory") {
   log("warn", "[auth] generated an access key. Connector URL: https://<your host>/mcp?key=" + keyInfo.key +
-    (keyInfo.path ? " (saved in " + keyInfo.path + "; read it again with: docker compose exec estampes cat " + keyInfo.path + ")" : " (not saved: no storage; it changes on restart)"));
+    (keyInfo.path ? " (saved in " + keyInfo.path + "; read it again with: cat " + keyInfo.path + ", or in Docker: docker compose exec estampes cat " + keyInfo.path + ")" : " (not saved: no storage; it changes on restart)"));
 } else if (keyInfo.source === "file") {
-  log("info", "[auth] access key loaded from " + keyInfo.path + " (docker compose exec estampes cat " + keyInfo.path + ")");
+  log("info", "[auth] access key loaded from " + keyInfo.path + " (read it with: cat " + keyInfo.path + ", or in Docker: docker compose exec estampes cat " + keyInfo.path + ")");
 } else if (keyInfo.source === "open") {
   log(config.requireKey ? "warn" : "info", "[auth] no access key: anyone who can reach /mcp can use this server" +
     (config.requireKey ? " (ESTAMPES_ALLOW_OPEN=1)" : ""));
