@@ -108,3 +108,12 @@ test("a declarative module composes text from a calculated number and hands it o
   assert.deepEqual(data.data, { line: "r 0 0 4700\n" });
   assert.throws(() => validateManifest({ ...manifest, runtime: { kind: "builtin", entry: "none", abi: 1 } }, { coreVersion: "0.18.0", v2: true, builtin: true }), /data template is only for the declarative runtime/);
 });
+
+test("a calculated result is substituted into the next expression", { skip }, async () => {
+  const flow = (z) => ({ schema: FLOW_SCHEMA, nodes: [node("gamma", { operation: "evaluate", text: "abs((" + z + " - 50)/(" + z + " + 50))" }), node("vswr", { operation: "substitute", text: "(1+g)/(1-g)", subs: [{ name: "g" }] })], edges: [edge("gamma", "text", "vswr", "subs.0.value")] });
+  assert.deepEqual(validateFlow(flow("(25+30*I)"), h.registry).errors, []);
+  const a = await run(flow("(25+30*I)"));
+  assert.ok(Math.abs(a.state.nodes.vswr.data.value - 2.87178445) < 1e-6, JSON.stringify(a.state));
+  const b = await run(flow("100"), a.state);
+  assert.ok(Math.abs(b.state.nodes.vswr.data.value - 2) < 1e-9, JSON.stringify(b.state));
+});
