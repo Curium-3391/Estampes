@@ -448,7 +448,7 @@
     },
     {
       "date": "2026-12-23",
-      "authorizedBy": "Pending: the user asked for the near-64 MiB document open time to be optimised (2026-12-23 thread); merging this sealed-file change awaits their approval",
+      "authorizedBy": "Maintainer approved this sealed-file change and its merge on a decision card on 2026-12-23 (「核可,CI 通過就合併」), in the thread on near-64 MiB document open time",
       "reason": "Performance only: assertJson measures string and number sizes with native calls and shares one path stack, instead of a per-character loop and a new path array per value. Same accepted inputs, byte counts, error codes and paths; no change to the persistence engine, verification steps or stored format.",
       "files": [
         {
