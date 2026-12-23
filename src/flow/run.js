@@ -6,7 +6,7 @@
 // when that hash still matches what its inputs are now, so a run only recomputes what changed, and a node whose new result is identical to its old
 // one does not make the nodes after it recompute (early cutoff). A node that fails leaves the nodes that need it blocked, not wrong.
 import { createHash } from "node:crypto";
-import { validateFlow, describeNode } from "./graph.js";
+import { validateFlow, describeNode, portPath, valueAt } from "./graph.js";
 
 const stable = (v) => Array.isArray(v) ? "[" + v.map(stable).join(",") + "]" : v && typeof v === "object" ? "{" + Object.keys(v).sort().map((k) => JSON.stringify(k) + ":" + stable(v[k])).join(",") + "}" : JSON.stringify(v ?? null);
 const sha = (v) => createHash("sha256").update(stable(v)).digest("hex");
@@ -21,14 +21,15 @@ const lastGood = (kept) => (kept?.data !== undefined ? { data: kept.data, revisi
 
 // What a node would be computed from now, or the reason it cannot be computed yet.
 function inputsOf(flow, node, results) {
-  const inputs = { ...(node.params ?? {}) }, missing = [];
+  const inputs = structuredClone(node.params ?? {}), missing = [];
   for (const e of flow.edges) {
     if (e.to.node !== node.id) continue;
     const up = results[e.from.node];
     if (!up || up.status !== "fresh") return { blockedBy: e.from.node };
     // An optional output the upstream result does not have: the input stays unset, and the run says so instead of silently using a default.
-    if (up.data[e.from.port] === undefined) missing.push(e.from.node + "." + e.from.port);
-    else inputs[e.to.port] = up.data[e.from.port];
+    const value = valueAt(up.data, portPath(e.from.port)), into = portPath(e.to.port);
+    if (value === undefined) missing.push(e.from.node + "." + e.from.port);
+    else valueAt(inputs, into.slice(0, -1))[into[into.length - 1]] = value;
   }
   return { inputs, missing };
 }
