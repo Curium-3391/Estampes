@@ -29,7 +29,7 @@ async function setup(t) {
   const plan = await h.lifecycle.prepare("enable", "org.estampes.graph");
   await h.lifecycle.commit(plan.planId, { consent: plan.consent });
   t.after(async () => { await store.flush(); await store.close(); await service.close(); useCanvasStore(null);
-    await Promise.all([rm(storage, { recursive: true, force: true }), rm(beta, { recursive: true, force: true })]); });
+    await Promise.all([rm(storage, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }), rm(beta, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })]); });
   return { h, seen };
 }
 
