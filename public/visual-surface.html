@@ -3063,6 +3063,10 @@ uploadBig.addEventListener("click",pickUpload);
 uploadFile.addEventListener("change",()=>{const f=uploadFile.files?.[0];uploadFile.value="";if(f)uploadImage(f)});
 const UPLOAD_MAX_SIDE=4096;
 const MIN_UPLOAD_SLICE=30000;
+// The host, not the bytes, makes each call slow, so slices are big: fewer round trips. A host or a slow line that cannot carry one
+// gets the smaller size every host has taken, for the rest of this card.
+const UPLOAD_SLICE=960000,SAFE_UPLOAD_SLICE=240000;
+let uploadSlice=UPLOAD_SLICE;
 // Only a clear request-size rejection is safe to retry. An empty tool error,
 // refusal or transport failure may have the same shape or have reached the server.
 function isUploadSizeRejection(message){
@@ -3091,6 +3095,7 @@ async function sendImage(file){
    try{return await sendImageOnce(file)}
    catch(err){
      if(!uploadTransient(err)||i>=UPLOAD_RETRY_MS.length)throw err;
+     uploadSlice=SAFE_UPLOAD_SLICE;
      status.textContent=t("vs.upload.retrying");
      await new Promise(done=>later(done,UPLOAD_RETRY_MS[i]));
    }
@@ -3109,17 +3114,27 @@ async function sendImageOnce(file){
    status.textContent=t("vs.upload.preparing");
    const {bytes,name}=await uploadBytes(file);
    const data=toBase64(bytes);
-   let size=240000,offset=0,uploadId=null,result=null;
+   let size=uploadSlice,offset=0,uploadId=null,result=null;
    while(offset<data.length){
      const part=data.slice(offset,offset+size);
+     let refused=false;
      try{
        result=await request("tools/call",{name:"upload_visual_image",arguments:{...(uploadId?{uploadId}:{}),fileName:String(name||"image").slice(0,120),total:data.length,offset,data:part}});
        if(result?.isError){
          const message=result.content?.find(item=>item.type==="text"&&item.text?.trim())?.text;
+         // An error with no text is what a person's "no" looks like: do not ask them again.
+         refused=!message;
          throw Error(message||t("vs.upload.hostFailed"));
        }
      }catch(err){
-       if(part.length<=MIN_UPLOAD_SLICE||!isUploadSizeRejection(String(err.message||err)))throw err;
+       const message=String(err.message||err),tooLarge=isUploadSizeRejection(message);
+       // A big slice that failed on the way (not an Estampes answer, not a "no") is tried again small. Only the first one can be
+       // repeated in place: later the server may already have taken it, and sendImage starts the whole upload over instead.
+       if(part.length>SAFE_UPLOAD_SLICE&&(tooLarge||offset===0&&!refused&&!/^Estampes:|denied|declined|not approved|cancell?ed|permission/i.test(message))){
+         size=uploadSlice=SAFE_UPLOAD_SLICE;
+         continue;
+       }
+       if(part.length<=MIN_UPLOAD_SLICE||!tooLarge)throw err;
        size=Math.max(MIN_UPLOAD_SLICE,Math.floor(part.length/2));
        continue;
      }

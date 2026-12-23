@@ -1367,7 +1367,7 @@ function makeServer() {
         fileName: z.string().max(120).optional(),
         total: z.number().int().min(1).max(Math.ceil(MAX_DOWNLOAD_BYTES * 4 / 3) + 4),
         offset: z.number().int().min(0),
-        data: z.string().max(400_000).regex(/^[A-Za-z0-9+/=]*$/),
+        data: z.string().max(1_000_000).regex(/^[A-Za-z0-9+/=]*$/),
       }),
       _meta: { ui: { visibility: ["app"] } },
     },
