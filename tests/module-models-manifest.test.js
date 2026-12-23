@@ -56,9 +56,11 @@ test("a model type is bounded and closed like an input schema, and versions make
   m = base(); m.models[0].id = "Adder"; refused(m, /models/);
 });
 
-test("writes name declared models; a background job cannot write yet", () => {
+test("writes name declared models; partialOnCancel is only for a built-in background job that writes", () => {
   let m = base(); m.capabilities[0].writes = ["nope"]; refused(m, /no model nope/);
-  m = base(); m.capabilities[0].async = true; m.capabilities[0].profile = { whenToUse: "x", cost: { latency: "seconds" } }; refused(m, /background job cannot write models/);
+  m = base(); m.capabilities[0].async = true; assert.ok(validateManifest(m, { v2: true }), "a background job may write models");
+  m = base(); m.capabilities[0].partialOnCancel = true; refused(m, /only for a background job/);
+  m.capabilities[0].async = true; refused(m, /only built-in modules/);
 });
 
 test("a capability id can never contain a dot, so the host's own models.list and models.get cannot be shadowed", () => {

@@ -366,7 +366,7 @@ export function registerModuleTools(server, deps) {
   registerAppTool(server, "get_module_job", {
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     title: "Check a module's background job",
-    description: "Return the status of a background job started by execute_module (running, done, failed, cancelled or interrupted), with its progress, result summary and the objects it created. waitSeconds (up to 25) waits for it to finish before answering. Read-only.",
+    description: "Return the status of a background job started by execute_module (running, done, failed, cancelled or interrupted), with its progress, result summary, the objects it created and the model instances it stored (marked partial when the job was stopped early). waitSeconds (up to 25) waits for it to finish before answering. Read-only.",
     inputSchema: z.object({ job: z.string().regex(JOB_ID).describe("job id from execute_module, e.g. job_1a2b3c4d5e6f"), waitSeconds: z.number().min(0).max(25).default(0) }),
     _meta: { ui: { resourceUri: visualUri } },
   }, async ({ job: id, waitSeconds }) => {
@@ -376,7 +376,8 @@ export function registerModuleTools(server, deps) {
       const text = job.module + " " + job.capability + " " + id + ": " + job.status +
         (job.status === "running" ? (job.progress ? " (" + job.progress + ")" : "") + ". Check again shortly." : "") +
         (job.summary ? ". " + job.summary : "") + (job.data !== undefined ? ". Data: " + JSON.stringify(job.data).slice(0, 4000) : "") +
-        (job.created?.length ? ". Created " + job.created.join(", ") + " on canvas " + job.canvas : "") + (job.error ? ". " + job.error : "");
+        (job.created?.length ? ". Created " + job.created.join(", ") + " on canvas " + job.canvas : "") +
+        (job.models?.length ? ". Model instances stored: " + JSON.stringify(job.models) : "") + (job.error ? ". " + job.error : "");
       // A job on a canvas shows that canvas (the widget opens with every app tool, and would otherwise show its sample picture).
       if (job.canvas) {
         const entry = await host.canvases.ensure(job.canvas);
@@ -392,13 +393,15 @@ export function registerModuleTools(server, deps) {
   server.registerTool("cancel_module_job", {
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     title: "Cancel a module's background job",
-    description: "Stop a background job that is still running (from execute_module). Nothing it would have answered is applied to the canvas. A job that is finished, or is already writing its result, is left as it is. What a job had already sent to an outside service is not taken back.",
+    description: "Stop a background job that is still running (from execute_module). Nothing it would have answered is applied to the canvas. A job whose capability keeps partial results stores what it had reported as a model instance marked partial. A job that is finished, or is already writing its result, is left as it is. What a job had already sent to an outside service is not taken back.",
     inputSchema: z.object({ job: z.string().regex(JOB_ID).describe("job id from execute_module, e.g. job_1a2b3c4d5e6f") }),
   }, async ({ job: id }) => {
     try {
       const out = host.router.cancelJob(id);
-      const text = out.cancelled ? id + " was cancelled; nothing was applied." : out.applying ? id + " is already writing its result and can no longer be cancelled." : id + " was not running (" + out.job.status + "); nothing changed.";
-      return { content: [{ type: "text", text }], structuredContent: { kind: "estampes.module_job", job: out.job, cancelled: out.cancelled } };
+      await out.ending;
+      const job = host.jobs.get(id) ?? out.job;
+      const text = out.cancelled ? id + " was " + job.error + (job.models?.length ? ": " + JSON.stringify(job.models) : "") + "." : out.applying ? id + " is already writing its result and can no longer be cancelled." : id + " was not running (" + out.job.status + "); nothing changed.";
+      return { content: [{ type: "text", text }], structuredContent: { kind: "estampes.module_job", job, cancelled: out.cancelled } };
     } catch (error) { return fail(error); }
   });
 

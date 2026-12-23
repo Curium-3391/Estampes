@@ -60,11 +60,12 @@ export function createModelStore({ records, total = DEFAULT_TOTAL, now = () => n
     return out;
   };
   const trim = (history, type) => trimHistory(history, type.maxBytes ?? 16384);
-  const view = (r) => ({ id: r.id, module: r.owner.module, model: r.type.model, dataVersion: r.type.dataVersion, revision: r.revision, value: clone(r.value), updatedAt: r.updatedAt });
+  const view = (r) => ({ id: r.id, module: r.owner.module, model: r.type.model, dataVersion: r.type.dataVersion, revision: r.revision, value: clone(r.value), updatedAt: r.updatedAt, ...(r.partial ? { partial: true } : {}) });
 
   const api = {
     // type: the manifest's model type of `module`. Returns the new instance.
-    async create({ module, type, value, commandId, by = "assistant" }) {
+    // `partial` (#390): the value is what a stopped job had so far. It holds until the next change.
+    async create({ module, type, value, commandId, by = "assistant", partial = false }) {
       const checked = checkValue(type, value);
       const existing = await api.list({ module, model: type.id, raw: true });
       // The same command id again: the instance it made, not another one.
@@ -76,7 +77,7 @@ export function createModelStore({ records, total = DEFAULT_TOTAL, now = () => n
       if (existing.length >= (type.maxInstances ?? 32)) throw new ModelError(module + " already has " + existing.length + " " + type.id + " instances (the type allows " + (type.maxInstances ?? 32) + ")", "limit");
       if ((await records.list("model")).length >= total) throw new ModelError("the store holds the most model instances it allows (" + total + ")", "limit");
       const id = await fresh(), at = now();
-      const record = { schema: MODEL_SCHEMA, id, owner: { module }, type: { model: type.id, dataVersion: type.dataVersion }, revision: 1, createdAt: at, updatedAt: at, value: checked,
+      const record = { schema: MODEL_SCHEMA, id, owner: { module }, type: { model: type.id, dataVersion: type.dataVersion }, revision: 1, createdAt: at, updatedAt: at, value: checked, ...(partial ? { partial: true } : {}),
         history: [{ revision: 1, commandId: commandId ?? null, by, at, kind: "create", sig: sigOf(checked) }] };
       await records.writeMany([{ kind: "model", id, value: record, line: { kind: "create", commandId: commandId ?? null } }]);
       return view(record);
@@ -85,7 +86,7 @@ export function createModelStore({ records, total = DEFAULT_TOTAL, now = () => n
     // #85 V3-B: puts an instance from a bundle on this server under the id it had (derived objects name it as their source). Never
     // overwrites: an id that is already here is left exactly as it is and reported. The value is checked against the module's type now;
     // history starts again at revision 1 (a bundle does not carry history).
-    async restore({ module, type, id, value }) {
+    async restore({ module, type, id, value, partial = false }) {
       if (typeof id !== "string" || !/^md:[0-9a-f]{12}$/.test(id)) throw new ModelError("not an instance id", "invalid");
       const have = await records.read("model", id);
       if (have) return { status: "exists", same: have.owner.module === module && have.type.model === type.id && sigOf(have.value) === sigOf(value) };
@@ -94,7 +95,7 @@ export function createModelStore({ records, total = DEFAULT_TOTAL, now = () => n
       if (existing.length >= (type.maxInstances ?? 32)) throw new ModelError(module + " already has " + existing.length + " " + type.id + " instances (the type allows " + (type.maxInstances ?? 32) + ")", "limit");
       if ((await records.list("model")).length >= total) throw new ModelError("the store holds the most model instances it allows (" + total + ")", "limit");
       const at = now();
-      const record = { schema: MODEL_SCHEMA, id, owner: { module }, type: { model: type.id, dataVersion: type.dataVersion }, revision: 1, createdAt: at, updatedAt: at, value: checked,
+      const record = { schema: MODEL_SCHEMA, id, owner: { module }, type: { model: type.id, dataVersion: type.dataVersion }, revision: 1, createdAt: at, updatedAt: at, value: checked, ...(partial ? { partial: true } : {}),
         history: [{ revision: 1, commandId: "import:" + id, by: "import", at, kind: "create", sig: sigOf(checked) }] };
       await records.writeMany([{ kind: "model", id, value: record, line: { kind: "create", commandId: "import:" + id } }]);
       return { status: "restored", instance: view(record) };
@@ -103,7 +104,7 @@ export function createModelStore({ records, total = DEFAULT_TOTAL, now = () => n
     // One instance as a bundle carries it (owner, type, revision, value; no history), or null. Needs no module to be loaded.
     async peek(id) {
       const r = typeof id === "string" ? await records.read("model", id) : null;
-      return r ? { id: r.id, module: r.owner.module, model: r.type.model, dataVersion: r.type.dataVersion, revision: r.revision, value: clone(r.value) } : null;
+      return r ? { id: r.id, module: r.owner.module, model: r.type.model, dataVersion: r.type.dataVersion, revision: r.revision, value: clone(r.value), ...(r.partial ? { partial: true } : {}) } : null;
     },
 
     async read({ module, type, id }) { return view(open(await records.read("model", id), type, module)); },
@@ -113,7 +114,7 @@ export function createModelStore({ records, total = DEFAULT_TOTAL, now = () => n
       const out = [];
       for (const id of await records.list("model")) {
         const r = await records.read("model", id);
-        if (r && r.owner.module === module && (model === undefined || r.type.model === model)) out.push(raw ? r : { id: r.id, model: r.type.model, dataVersion: r.type.dataVersion, revision: r.revision, updatedAt: r.updatedAt });
+        if (r && r.owner.module === module && (model === undefined || r.type.model === model)) out.push(raw ? r : { id: r.id, model: r.type.model, dataVersion: r.type.dataVersion, revision: r.revision, updatedAt: r.updatedAt, ...(r.partial ? { partial: true } : {}) });
       }
       return out;
     },
@@ -130,7 +131,7 @@ export function createModelStore({ records, total = DEFAULT_TOTAL, now = () => n
     },
 
     // One change over one or more instances. changes: [{ id, type, expectedRevision, value }]. All or nothing.
-    async commit({ module, commandId, by = "assistant", changes }) {
+    async commit({ module, commandId, by = "assistant", changes, partial = false }) {
       if (!commandId) throw new ModelError("a change needs a command id", "input");
       if (!changes?.length) throw new ModelError("nothing to change", "input");
       const ids = changes.map((c) => c.id);
@@ -152,7 +153,8 @@ export function createModelStore({ records, total = DEFAULT_TOTAL, now = () => n
         const entries = changes.map((c, i) => {
           const r = current[i], value = checkValue(c.type, c.value);
           const next = { ...r, type: { ...r.type, dataVersion: c.type.dataVersion }, revision: r.revision + 1, updatedAt: at, value,
-            history: trim([...r.history, { revision: r.revision + 1, commandId, by, at, kind: "write", sig: sigOf(c.value), before: r.value }], c.type) };
+            history: trim([...r.history, { revision: r.revision + 1, commandId, by, at, kind: "write", sig: sigOf(c.value), before: r.value, ...(r.partial ? { partialBefore: true } : {}) }], c.type) };
+          if (partial) next.partial = true; else delete next.partial;
           return { kind: "model", id: r.id, value: next, line: { kind: "write", commandId, revision: next.revision } };
         });
         await records.writeMany(entries);
@@ -183,6 +185,7 @@ export function createModelStore({ records, total = DEFAULT_TOTAL, now = () => n
           const mine = r.history.find((h) => h.commandId === commandId);
           const type = types[r.type.model];
           const next = { ...r, revision: r.revision + 1, updatedAt: at, value: clone(mine.before), history: trim([...r.history, { revision: r.revision + 1, commandId: undoCommandId, by, at, kind: "undo", of: commandId, before: r.value }], type) };
+          if (mine.partialBefore) next.partial = true; else delete next.partial;
           return { kind: "model", id: r.id, value: next, line: { kind: "undo", commandId: undoCommandId, of: commandId, revision: next.revision } };
         });
         await records.writeMany(entries);
