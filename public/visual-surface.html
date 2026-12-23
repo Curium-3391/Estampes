@@ -2511,7 +2511,7 @@ function textButtons(){
 }
 async function openText(side,point,id=null,focus=true){
  const opening=++textOpening,context=textContext();
- textSession=null;textEditor.hidden=true;selected=null;status.textContent=t("vs.text.reading");
+ textSession=null;textEditor.hidden=true;selected=null;shapeSel=null;drawShapeSelection();status.textContent=t("vs.text.reading");
  try{
    const target=textTarget(side);
    const r=await callText(target,{action:"read"});if(opening!==textOpening||context!==textContext())return null;

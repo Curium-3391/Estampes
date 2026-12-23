@@ -245,6 +245,17 @@ test("the user draws, moves, resizes, turns and copies figures on the canvas", {
     const over = await at(0.15, 0.82);
     await ui.page.mouse.click(over.x, over.y);
     await ui.frame.locator("#shape-copy").waitFor();
+    // Choosing a text takes the selection from the figure, so Delete cannot reach it.
+    await s.call("draw_on_canvas", { imageId, layer: "words", shapes: [{ kind: "text", x: 0.6, y: 0.15, text: "hello", size: 30 }] });
+    await ui.frame.locator('#unified-layers g[data-object="o6"]').waitFor({ state: "attached", timeout: 20000 });
+    const word = await at(0.62, 0.15);
+    await ui.page.mouse.click(word.x, word.y);
+    await ui.frame.locator("#shape-copy").waitFor({ state: "hidden" });
+    await ui.frame.locator("#text-close").click();
+    await ui.frame.locator('[data-mode="select"]').click();
+    const again = await at(0.15, 0.82);
+    await ui.page.mouse.click(again.x, again.y);
+    await ui.frame.locator("#shape-copy").waitFor();
     // Another canvas in the same card starts with nothing selected.
     const other = await s.call("present_visual", { blank: { kind: "image", width: 1000, height: 500 }, shapes: [{ kind: "point", x: 0.5, y: 0.5 }, { kind: "point", x: 0.6, y: 0.5 }] });
     await ui.page.evaluate((params) => document.getElementById("w").contentWindow.postMessage({ jsonrpc: "2.0", method: "ui/notifications/tool-result", params }, "*"),
