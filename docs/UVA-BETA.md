@@ -339,10 +339,10 @@ was in flight. After the restart:
 | `failedWrites` | 0 |
 | Recent history | kept |
 
-This is one manual kill of an idle store. It does not show a kill during a
-commit, and it does not change the qualification status above. [#91](https://github.com/Curium-3391/Estampes/issues/91)
-was closed on 2026-12-14 on the maintainer's report that its acceptance items
-were verified; this run itself does not cover:
+This is one manual kill of an idle store. [#91](https://github.com/Curium-3391/Estampes/issues/91)
+was closed on 2026-12-14 on the maintainer's report, but neither that closure nor
+this run changes the status at the top: production stays **NOT QUALIFIED**. This
+run does not cover:
 
 - a kill while a commit is in flight (`pendingSeq > committedSeq`), checking that
   every acknowledged revision survives and the store opens without repair;
