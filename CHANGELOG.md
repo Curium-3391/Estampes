@@ -4,6 +4,8 @@ The version in `package.json` is the single source of truth. Earlier milestone d
 
 ## Unreleased
 
+- A canvas with a few hundred marks opens again: its result was past the 145,000-character limit, so no card could show it. The card now takes the marks in parts, `present_visual` lists as many as fit, and `get_visual_state` pages with `marksFrom`.
+
 ## 0.21.0 — Draw on the canvas, Graphs, flows and two languages
 
 Highlights since 0.20.1; the full list follows.

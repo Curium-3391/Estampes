@@ -614,6 +614,31 @@ async function objectPreview(href, ref, maxChars) {
 }
 // The canvas document goes out twice (text and structured). When drawn shapes would push it past the host's result
 // limit, their long point lists are left out (and said so) rather than failing the whole read.
+// A canvas with a few hundred marks does not fit one tool result (src/result-budget.js
+// would refuse it whole), so marks travel in parts. The widget gets `marksPaged`, the
+// arguments for load_visual_canvas part:"marks", instead of the list; the model gets
+// as many as fit and reads the rest with get_visual_state.
+const marksRoom = (share) => (config.maxResultChars > 0 ? Math.max(4000, Math.floor(config.maxResultChars * share)) : Infinity);
+const inlineMarksRoom = () => marksRoom(0.25);
+function marksFrom(list, offset, room) {
+  let end = Math.min(offset, list.length), size = 0;
+  while (end < list.length && (end === offset || size + JSON.stringify(list[end]).length + 1 <= room)) size += JSON.stringify(list[end++]).length + 1;
+  return { marks: list.slice(offset, end), ...(end < list.length ? { next: end } : {}) };
+}
+function deferMarks(structured, args, room = inlineMarksRoom()) {
+  if (JSON.stringify(structured.annotations).length <= room) return structured;
+  const { annotations: _annotations, ...rest } = structured;
+  return { ...rest, marksPaged: args };
+}
+const widgetMarks = (marks) => (JSON.stringify(marks).length <= inlineMarksRoom() ? { "estampes/annotations": marks } : {});
+// The marks a presentation lists for the model, this call's first.
+function listMarks(marks, first = []) {
+  const all = marks.map(compactMark), room = marksRoom(0.2);
+  if (JSON.stringify(all).length <= room) return { list: all, note: "" };
+  const lead = new Set(first);
+  const { marks: list } = marksFrom([...all.filter((m) => lead.has(m.id)), ...all.filter((m) => !lead.has(m.id))], 0, room);
+  return { list, note: " (" + (all.length - list.length) + " of " + all.length + " marks not listed here; read them with get_visual_state)" };
+}
 function fitShapePoints(doc) {
   if (!(config.maxResultChars > 0) || !doc.objects?.length || JSON.stringify(doc).length * 2.2 <= config.maxResultChars) return doc;
   return { ...doc, objects: doc.objects.map((o) => o.type === "shape" && o.props?.points?.length > 8
@@ -698,9 +723,10 @@ async function presentPair({ left, right, annotations, findings, remove, reset, 
   }
   const pending = linkList.filter(needsReview);
   const [shownLeft, shownRight] = [await shownBase(left, INLINE_IMAGE_CHARS / 2), await shownBase(right, INLINE_IMAGE_CHARS / 2)];
+  const listed = listMarks(marks, changed.map((c) => c.id));
   const text = "Paired view: LEFT " + left.imageId + " (" + left.width + "x" + left.height + " px), RIGHT " + right.imageId +
     " (" + right.width + "x" + right.height + " px), side by side, not overlaid. Coordinates are normalized to each mark's own image. " +
-    marks.length + " marks (side, id, rounded box): " + JSON.stringify(marks.map(compactMark)) +
+    marks.length + " marks (side, id, rounded box): " + JSON.stringify(listed.list) + listed.note +
     (layers.length ? ". Layers: " + layerText(layers) : "") + userEditsText(edits) +
     ". LINKS (" + linkList.length + ", your record of which left and right marks are the same thing):\n" + (linkTable(linkList, byId) || "(none yet)") +
     (pending.length ? "\n" + pending.length + " link(s) are UNVERIFIED and wait for the user's review in the canvas. Your confidence does not verify them: treat them as candidates, not facts, until the user confirms them." : "") +
@@ -715,7 +741,7 @@ async function presentPair({ left, right, annotations, findings, remove, reset, 
     structuredContent: {
       kind: "estampes.visual_surface", protocol: VISUAL_PROTOCOL, imageId: left.imageId, width: left.width, height: left.height, views: [],
       pair: { imageId: right.imageId, width: right.width, height: right.height, ...(exportLinks(right.imageId) ? { exports: exportLinks(right.imageId) } : {}) },
-      marks: marks.map(compactMark), layers, links: linkList.map(compactLink), coordinateSystem: "normalized-top-left",
+      marks: listed.list, layers, links: linkList.map(compactLink), coordinateSystem: "normalized-top-left",
       ...(exportLinks(left.imageId) ? { exports: exportLinks(left.imageId) } : {}),
     },
     _meta: {
@@ -723,7 +749,7 @@ async function presentPair({ left, right, annotations, findings, remove, reset, 
       "estampes/image": metaImage(shownLeft),
       "estampes/pairImage": metaImage(shownRight),
       "estampes/views": [],
-      "estampes/annotations": marks,
+      ...widgetMarks(marks),
     },
   });
 }
@@ -789,9 +815,10 @@ async function presentWorkspace(workspaceId, { annotations, findings, remove, re
   }
   const pending = linkList.filter(needsReview);
   const info = items.map(wsItemInfo);
+  const listed = listMarks(marks, changed.map((c) => c.id));
   const text = "Workspace " + workspaceId + " " + JSON.stringify(doc.name) + " revision " + doc.revision + ": " + items.length + " images side by side, never overlaid: " +
     info.map((i) => i.id + " = " + i.imageId + (i.copy ? " (a copy of its canvas)" : "") + " " + i.width + "x" + i.height + (i.label ? " " + JSON.stringify(i.label) : "")).join("; ") +
-    ". Each mark belongs to one item (`item`, here as side) and its coordinates are normalized to THAT image. " + marks.length + " marks: " + JSON.stringify(marks.map(compactMark)) +
+    ". Each mark belongs to one item (`item`, here as side) and its coordinates are normalized to THAT image. " + marks.length + " marks: " + JSON.stringify(listed.list) + listed.note +
     (layerList.length ? ". Layers: " + layerText(layerList) : "") + userEditsText(edits) +
     ". LINKS (" + linkList.length + "):\n" + (wsLinkTable(linkList, items) || "(none yet)") +
     (pending.length ? "\n" + pending.length + " link(s) are UNVERIFIED and wait for the user's review in the canvas; treat them as candidates." : "") +
@@ -807,10 +834,10 @@ async function presentWorkspace(workspaceId, { annotations, findings, remove, re
     structuredContent: {
       kind: "estampes.visual_surface", protocol: VISUAL_PROTOCOL, imageId: first.imageId, width: first.width, height: first.height, views: [],
       workspace: { id: workspaceId, name: doc.name, ...cleanNameFields(doc), revision: doc.revision, items: info },
-      marks: marks.map(compactMark), layers: layerList, links: linkList.map((l) => ({ ...compactLink({ ...l, left: l.from, right: l.to }), fromItem: l.fromItem, toItem: l.toItem })),
+      marks: listed.list, layers: layerList, links: linkList.map((l) => ({ ...compactLink({ ...l, left: l.from, right: l.to }), fromItem: l.fromItem, toItem: l.toItem })),
       coordinateSystem: "normalized-top-left",
     },
-    _meta: { "estampes/links": linkList.map(wsWidgetLink), "estampes/items": await wsPixels(items), "estampes/views": [], "estampes/annotations": marks },
+    _meta: { "estampes/links": linkList.map(wsWidgetLink), "estampes/items": await wsPixels(items), "estampes/views": [], ...widgetMarks(marks) },
   });
 }
 
@@ -1144,6 +1171,7 @@ function makeServer() {
         // result's _meta (see load_visual_canvas).
         entry.lastViews = rendered;
         if (check && !scratch) entry.lastCheck = check;
+        const listed = listMarks(resolved, changed);
         const result = logSizes(quiet ? "draw_on_canvas" : "present_visual", {
           content: [{
             type: "text",
@@ -1155,8 +1183,8 @@ function makeServer() {
               (rendered.length ? "; extra tabs: " + rendered.map(v => v.label).join(", ") : "") + "). Canvas now has ") +
               ""
               + +
-              resolved.length + " marks (ids persist; edit by re-using an id; boxes rounded): " + JSON.stringify(resolved.map(compactMark)) +
-              (scratchNow.length ? ". Your SCRATCH marks (private; the user does not see them): " + JSON.stringify(scratchNow.map(compactMark)) : "") +
+              resolved.length + " marks (ids persist; edit by re-using an id; boxes rounded): " + JSON.stringify(listed.list) + listed.note +
+              (scratchNow.length ? ". Your SCRATCH marks (private; the user does not see them): " + JSON.stringify(listMarks(scratchNow, changed).list) : "") +
               (layers.length ? ". Layers (the user can hide, rename, reorder, fade or lock any): " + layerText(layers) : "") + objectsText(entry) + userEditsText(edits) +
               (imported.length ? ". Restored from marks file: " + imported.join(", ") : "") +
               (changed.length ? ". Changed this call: " + changed.join(", ") : "") +
@@ -1175,7 +1203,7 @@ function makeServer() {
           structuredContent: {
             kind: "estampes.visual_surface", protocol: VISUAL_PROTOCOL, imageId, width: entry.width, height: entry.height,
             views: rendered.map(({ label, region, derivedViewId }) => ({ label, region, derivedViewId })),
-            marks: resolved.map(compactMark), layers, coordinateSystem: "normalized-top-left",
+            marks: listed.list, layers, coordinateSystem: "normalized-top-left",
             ...(check ? { check: checkSummary(check) } : {}),
             ...(exports ? { exports } : {}),
           },
@@ -1183,7 +1211,7 @@ function makeServer() {
           _meta: {
             "estampes/image": metaImage(shown),
             "estampes/views": budgetViews(rendered, shown.data?.length ?? 0),
-            "estampes/annotations": resolved,
+            ...widgetMarks(resolved),
             "estampes/baseAsObject": !!entry.baseAsObject, "estampes/objects": widgetObjects(entry), "estampes/canRestoreObjects": !!entry.deletedObjectBatches?.length,
           },
         });
@@ -1400,24 +1428,40 @@ function makeServer() {
       description: "Reload a photo canvas for the Estampes widget.",
       inputSchema: z.object({
         imageId: CanvasIdSchema, setId:z.string().regex(/^c[0-9a-f]{12}$/).optional(),
-        part: z.enum(["canvas", "check", "image"]).default("canvas"),
+        part: z.enum(["canvas", "check", "image", "marks"]).default("canvas"),
+        offset: z.number().int().min(0).default(0).describe('part "marks": index of the first mark wanted'),
         pairImageId: ImageIdSchema.optional(),
         workspaceId: z.string().regex(/^ws:[0-9a-f]{16}$/).optional().describe("Reload a whole workspace (imageId = its first image)"),
       }),
       _meta: { ui: { visibility: ["app"] } },
     },
-    async ({ imageId, setId, part, pairImageId, workspaceId }) => {
+    async ({ imageId, setId, part, offset, pairImageId, workspaceId }) => {
       try {
+        if (part === "marks") {
+          let list;
+          if (workspaceId) list = wsMarks(await workspaceItems((await resolveRef(workspaceId)).doc));
+          else {
+            const entry = await ensureSet(imageId + (setId ? "#" + setId : ""));
+            list = pairImageId ? pairMarks(entry, await ensureImage(pairImageId)) : publicMarks(entry);
+          }
+          const { marks, next } = marksFrom(list, offset, marksRoom(0.6));
+          // A change between two parts shows as a different revision; the widget starts over.
+          const revision = createHash("sha256").update(JSON.stringify(list)).digest("hex").slice(0, 12);
+          return logSizes("load_visual_canvas", {
+            content: [{ type: "text", text: "Marks of " + (workspaceId ?? imageId) + " sent to the widget." }],
+            structuredContent: { kind: "estampes.visual_canvas", imageId, part, annotations: marks, revision, ...(next === undefined ? {} : { next }) },
+          }, { appOnly: true });
+        }
         if (workspaceId && part === "canvas") {
           const { doc } = await resolveRef(workspaceId);
           const items = await workspaceItems(doc);
           return logSizes("load_visual_canvas", {
             content: [{ type: "text", text: "Workspace data for " + workspaceId + " sent to the widget." }],
-            structuredContent: {
+            structuredContent: deferMarks({
               kind: "estampes.visual_canvas", imageId: items[0]?.entry.imageId ?? imageId, part, workspaceId,
               workspace: { id: workspaceId, name: doc.name, ...cleanNameFields(doc), revision: doc.revision, items: items.map(wsItemInfo) },
               annotations: wsMarks(items), layers: wsLayers(items), links: workspaceLinks(items).map(wsWidgetLink), views: [],
-            },
+            }, { imageId, workspaceId }),
           }, { appOnly: true });
         }
         const entry = await ensureSet(imageId+(setId?"#"+setId:""));
@@ -1433,7 +1477,7 @@ function makeServer() {
           const right = await ensureImage(pairImageId), shown = await shownBase(right, INLINE_IMAGE_CHARS / 2), own = await shownBase(entry, INLINE_IMAGE_CHARS / 2);
           return logSizes("load_visual_canvas", {
             content: [{ type: "text", text: "Paired canvas data for " + imageId + " + " + pairImageId + " sent to the widget." }],
-            structuredContent: {
+            structuredContent: deferMarks({
               kind: "estampes.visual_canvas", imageId, part, width: entry.width, height: entry.height,
               image: metaImage(own),
               pair: { imageId: pairImageId, width: right.width, height: right.height, image: metaImage(shown),
@@ -1442,7 +1486,7 @@ function makeServer() {
               gestureGroups: [...gestureGroups(publicMarks(entry), entry, entry.gestureDecisions),
                 ...gestureGroups(publicMarks(right), right, right.gestureDecisions).map((g) => ({ ...g, side: "right" }))],
               ...(exportLinks(imageId) ? { exports: exportLinks(imageId) } : {}),
-            },
+            }, { imageId, pairImageId, ...(setId ? { setId } : {}) }),
           }, { appOnly: true });
         }
         const check = entry.lastCheck;
@@ -1466,7 +1510,7 @@ function makeServer() {
             };
         return logSizes("load_visual_canvas", {
           content: [{ type: "text", text: "Canvas data for " + imageId + " sent to the widget." }],
-          structuredContent: { kind: "estampes.visual_canvas", imageId, part, ...body, ...(exportLinks(imageId) ? { exports: exportLinks(imageId) } : {}) },
+          structuredContent: { kind: "estampes.visual_canvas", imageId, part, ...(body.annotations ? deferMarks(body, { imageId, ...(setId ? { setId } : {}) }) : body), ...(exportLinks(imageId) ? { exports: exportLinks(imageId) } : {}) },
         }, { appOnly: true });
       } catch (error) {
         return { isError: true, content: [{ type: "text", text: String(error?.message || error) }] };
@@ -1495,6 +1539,7 @@ function makeServer() {
     },
     async ({ documents }) => {
       const results = [];
+      let room = inlineMarksRoom(); // shared by every snapshot in this answer
       for (const { documentId, sinceRevision } of documents) {
         try {
           let hash, body;
@@ -1515,7 +1560,14 @@ function makeServer() {
           }
           const revision = documentRevisions.observe(documentId, hash);
           const status = classifyChange(sinceRevision, revision);
-          results.push({ documentId, status, revision, ...(latestCard.has(documentId) ? { card: latestCard.get(documentId) } : {}), ...(status === "unchanged" ? {} : { snapshot: body() }) });
+          let snapshot;
+          if (status !== "unchanged") {
+            const full = body();
+            const [id, setId] = documentId.split("#");
+            snapshot = deferMarks(full, full.workspace ? { imageId: full.workspace.items[0]?.imageId, workspaceId: documentId } : { imageId: id, ...(setId ? { setId } : {}) }, room);
+            if (snapshot.annotations) room -= JSON.stringify(snapshot.annotations).length;
+          }
+          results.push({ documentId, status, revision, ...(latestCard.has(documentId) ? { card: latestCard.get(documentId) } : {}), ...(snapshot ? { snapshot } : {}) });
         } catch (error) {
           results.push({ documentId, status: "missing", error: String(error?.message || error).slice(0, 200) });
         }
@@ -1582,14 +1634,21 @@ function makeServer() {
         imageId: CanvasIdSchema,
         pairImageId: ImageIdSchema.optional().describe("Right-hand image of a paired view"),
         history: z.number().int().min(0).max(200).default(0).describe("How many recent changes to include (needs server storage)"),
+        marksFrom: z.number().int().min(0).default(0).describe("On a canvas with too many marks for one answer: the index to continue from (marksPage.next)"),
       }),
     },
-    async ({ imageId, pairImageId, history }) => {
+    async ({ imageId, pairImageId, history, marksFrom: from }) => {
       try {
         const left = await ensureImage(imageId), right = pairImageId ? await ensureImage(pairImageId) : null;
-        const doc = fitShapePoints(canvasDocument(left, right, history ? { history: await readHistory(imageId, history) } : {}));
+        let doc = fitShapePoints(canvasDocument(left, right, history ? { history: await readHistory(imageId, history) } : {}));
+        const total = doc.marks.length;
+        // The document goes twice (text and structured), so each copy gets a quarter.
+        if (from || JSON.stringify(doc.marks).length > inlineMarksRoom()) {
+          const { marks, next } = marksFrom(doc.marks, from, inlineMarksRoom());
+          doc = { ...doc, marks, marksPage: { from, returned: marks.length, total, ...(next === undefined ? {} : { next }) } };
+        }
         return {
-          content: [{ type: "text", text: VISUAL_PROTOCOL + ": " + doc.marks.length + " marks, " + doc.layers.length + " layers, " + doc.links.length + " links. " + JSON.stringify(doc) }],
+          content: [{ type: "text", text: VISUAL_PROTOCOL + ": " + total + " marks" + (doc.marksPage ? " (" + doc.marks.length + " here from index " + from + (doc.marksPage.next === undefined ? "" : "; call again with marksFrom " + doc.marksPage.next) + ")" : "") + ", " + doc.layers.length + " layers, " + doc.links.length + " links. " + JSON.stringify(doc) }],
           structuredContent: doc,
         };
       } catch (error) {
@@ -2168,6 +2227,7 @@ function makeServer() {
       _meta: { ui: { visibility: ["app"] } },
     },
     async ({ imageId, pairImageId, workspaceId, layers, order, marks, remove, history: step, commandId }) => {
+      const sent = (structured) => deferMarks(structured, { imageId, ...(workspaceId ? { workspaceId } : {}), ...(pairImageId ? { pairImageId } : {}) });
       // Edits with a command id run one at a time, from the lookup to the durable save, so a retry that
       // arrives while the first call is still running waits for it and then finds its record.
       const release = commandId ? await commandTurn() : null;
@@ -2204,8 +2264,8 @@ function makeServer() {
             await saveCanvas(it.entry, { tool: "edit_visual_canvas", author: "user", changed: [edit.id], ...cmd });
             return {
               content: [{ type: "text", text: (step.action === "undo" ? "Undid" : "Redid") + " the last edit of mark " + edit.id + " on item " + it.id + "." }],
-              structuredContent: { kind: "estampes.canvas_edit", imageId, workspaceId, edits: [{ ...edit, side: it.id }], annotations: wsMarks(items), layers: wsLayers(items),
-                links: workspaceLinks(items).map(wsWidgetLink), history: stateOf(items.map((x) => [x.id, x.entry])) },
+              structuredContent: sent({ kind: "estampes.canvas_edit", imageId, workspaceId, edits: [{ ...edit, side: it.id }], annotations: wsMarks(items), layers: wsLayers(items),
+                links: workspaceLinks(items).map(wsWidgetLink), history: stateOf(items.map((x) => [x.id, x.entry])) }),
             };
           }
           for (const x of [...layers, ...marks, ...remove]) if (x.item && !known.has(x.item)) throw new Error("No item " + x.item + " in " + workspaceId);
@@ -2237,8 +2297,8 @@ function makeServer() {
           const edits = all.flatMap(({ it, edits }) => edits.map((e) => ({ ...e, side: it.id })));
           return {
             content: [{ type: "text", text: "Applied " + edits.length + " user edit(s) in workspace " + workspaceId + "." }],
-            structuredContent: { kind: "estampes.canvas_edit", imageId, workspaceId, ...(replayed ? { replayed } : {}), edits, annotations: wsMarks(items), layers: wsLayers(items), links: workspaceLinks(items).map(wsWidgetLink),
-              history: stateOf(items.map((x) => [x.id, x.entry])) },
+            structuredContent: sent({ kind: "estampes.canvas_edit", imageId, workspaceId, ...(replayed ? { replayed } : {}), edits, annotations: wsMarks(items), layers: wsLayers(items), links: workspaceLinks(items).map(wsWidgetLink),
+              history: stateOf(items.map((x) => [x.id, x.entry])) }),
           };
         }
         const left = await ensureImage(imageId), right = pairImageId ? await ensureImage(pairImageId) : null;
@@ -2251,9 +2311,9 @@ function makeServer() {
           const all = right ? pairMarks(left, right) : publicMarks(left);
           return {
             content: [{ type: "text", text: (step.action === "undo" ? "Undid" : "Redid") + " the last edit of mark " + edit.id + " on " + (side === "right" ? pairImageId : imageId) + "." }],
-            structuredContent: { kind: "estampes.canvas_edit", imageId, ...(right ? { pairImageId } : {}), edits: [{ ...edit, side }], annotations: all,
+            structuredContent: sent({ kind: "estampes.canvas_edit", imageId, ...(right ? { pairImageId } : {}), edits: [{ ...edit, side }], annotations: all,
               layers: right ? pairLayers(left, right) : publicLayers(left), ...(right ? { links: shownLinks(left, right).map(widgetLink) } : {}),
-              history: stateOf(right ? [["left", left], ["right", right]] : [["left", left]]) },
+              history: stateOf(right ? [["left", left], ["right", right]] : [["left", left]]) }),
           };
         }
         const sideDone = (side) => (side === "right" ? !!right && done.has(setKeyOf(right)) : done.has(setKeyOf(left)));
@@ -2280,13 +2340,13 @@ function makeServer() {
         const all = right ? pairMarks(left, right) : publicMarks(left);
         return {
           content: [{ type: "text", text: "Applied " + (edits.length + rightEdits.length) + " user edit(s) to " + imageId + (right ? " + " + pairImageId : "") + "." }],
-          structuredContent: {
+          structuredContent: sent({
             kind: "estampes.canvas_edit", imageId, ...(right ? { pairImageId } : {}), ...(replayed ? { replayed } : {}),
             edits: [...edits.map((e) => ({ ...e, side: "left" })), ...rightEdits.map((e) => ({ ...e, side: "right" }))],
             annotations: all, layers: right ? pairLayers(left, right) : publicLayers(left),
             ...(right ? { links: shownLinks(left, right).map(widgetLink) } : {}),
             history: stateOf(right ? [["left", left], ["right", right]] : [["left", left]]),
-          },
+          }),
         };
       } catch (error) {
         return { isError: true, content: [{ type: "text", text: String(error?.message || error) }] };
@@ -3349,11 +3409,11 @@ async function canvasPayload(entry) {
   return {
     structuredContent: {
       kind: "estampes.visual_surface", protocol: VISUAL_PROTOCOL, imageId: entry.imageId, width: entry.width, height: entry.height,
-      views: [], marks: marks.map(compactMark), layers: publicLayers(entry), coordinateSystem: "normalized-top-left", ...(exports ? { exports } : {}),
+      views: [], marks: listMarks(marks).list, layers: publicLayers(entry), coordinateSystem: "normalized-top-left", ...(exports ? { exports } : {}),
     },
     _meta: {
       "estampes/image": metaImage(shown),
-      "estampes/views": [], "estampes/annotations": marks, "estampes/baseAsObject": !!entry.baseAsObject, "estampes/objects": widgetObjects(entry), "estampes/canRestoreObjects": !!entry.deletedObjectBatches?.length,
+      "estampes/views": [], ...widgetMarks(marks), "estampes/baseAsObject": !!entry.baseAsObject, "estampes/objects": widgetObjects(entry), "estampes/canRestoreObjects": !!entry.deletedObjectBatches?.length,
     },
   };
 }
