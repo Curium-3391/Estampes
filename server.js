@@ -18,7 +18,7 @@ import {
 import { INTENTS, buildAnnotationEvent, formatAnnotationChatMessage } from "./src/interaction-protocol.js";
 import { GESTURE_VERDICTS, gestureGroups, recordGestureDecision } from "./src/gesture-groups.js";
 import { createVisualEvidence } from "./src/visual-input.js";
-import {
+import { drawingLayer,
   applyCanvasChanges, canvasMarks, canvasLayers, publicMarks, publicLayers, scratchMarks, snapshotCanvas, storeUserMarks, importMarks, shownLinks,
   applyPairChanges, pairLinks, reviewLink, reviewFinding, applyWorkspaceChanges, workspaceLinks, reviewWorkspaceLink, LINK_CONFIDENCE, LINK_REVIEW, editCanvas, takeUserEdits, LAYER_NAME_MAX,
   undoCanvasEdit, redoCanvasEdit, canvasHistory, setKeyOf,
@@ -101,7 +101,9 @@ import { collectModels, installModels } from "./src/models/bundle-extras.js";
 import { afterRunNote } from "./src/surface/refresh.js";
 import { registerSurfaceTools } from "./src/surface/mcp-tools.js";
 import { casClient, notebookStore } from "./src/builtin-modules/cas/index.js";
-import { widgetObjects, renderedObjects, compactObject } from "./src/scene/scene-ops.js";
+import { widgetObjects, renderedObjects, compactObject, applySceneOps, sceneRevision } from "./src/scene/scene-ops.js";
+import { renderPreview } from "./src/scene/preview.js";
+import { ShapeInputSchema, MAX_SHAPES_PER_CALL, drawOperations } from "./src/scene/draw.js";
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 
@@ -512,7 +514,7 @@ const EDIT_TEXT = {
 // Scene objects added by modules (function plots, axes, shapes).
 const objectsText = (entry) => {
   const list = renderedObjects(entry);
-  return list.length ? ". Scene objects (from modules; change them with execute_module): " + JSON.stringify(list.map(compactObject)) : "";
+  return list.length ? ". Scene objects (change shapes you drew with present_visual shapes/removeShapes, a module's objects with execute_module): " + JSON.stringify(list.map(compactObject)) : "";
 };
 const userEditsText = (edits) => edits.length
   ? ". USER EDITS since your last look (trust these over your memory): " + edits.map((e) => (e.side ? e.side + " image: " : "") + (EDIT_TEXT[e.kind]?.(e) ?? e.kind)).join("; ")
@@ -551,6 +553,7 @@ const pairLayers = (left, right) => [
 // Canvas uploads in progress (upload_visual_image), by uploadId.
 const uploads = new Map();
 const INLINE_IMAGE_CHARS = 80_000;
+const MAX_OBJECT_SHARE = 0.5;
 const INLINE_TOTAL_CHARS = 90_000;
 const metaImage = (img) => img.background ? { background: img.background, width: img.width, height: img.height }
   : ({ mimeType: img.mimeType, data: img.data, width: img.width, height: img.height, ...(img.full ? {} : { preview: true }) });
@@ -600,6 +603,13 @@ async function objectPreview(href, ref, maxChars) {
     if (objectPreviews.size > 64) objectPreviews.delete(objectPreviews.keys().next().value);
   }
   return objectPreviews.get(key);
+}
+// The canvas document goes out twice (text and structured). When drawn shapes would push it past the host's result
+// limit, their long point lists are left out (and said so) rather than failing the whole read.
+function fitShapePoints(doc) {
+  if (!(config.maxResultChars > 0) || !doc.objects?.length || JSON.stringify(doc).length * 2.2 <= config.maxResultChars) return doc;
+  return { ...doc, objects: doc.objects.map((o) => o.type === "shape" && o.props?.points?.length > 8
+    ? { ...o, props: { ...o.props, points: { omitted: true, count: o.props.points.length, read: "render_canvas" } } } : o) };
 }
 async function budgetObjectPixels(result) {
   if (!result || typeof result !== "object") return result;
@@ -958,11 +968,13 @@ function makeServer() {
           kind: z.enum(["image", "graph"]).optional().describe("graph: a Graph document (gph:) on a plain colour; image: a blank image (img:)"),
           color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional().describe("Background colour of a graph (#rrggbb, default white)"),
         }).strict().refine((o) => o.kind === "graph" ? o.background === undefined : o.color === undefined, "background is for an image canvas, color for a graph")
-          .optional().describe("Open a NEW BLANK canvas (a plain drawing sheet, 1600x1000 by default) with no picture at all, and show it. Use it when the user asks for a blank/empty canvas or drawing board, or wants to sketch, plot or write without a photo. `blank: {}` is enough; you may draw on it in the same call with `annotations`. Not for showing a picture: that is `upload` or `image`."),
+          .optional().describe("Open a NEW BLANK canvas (a plain drawing sheet, 1600x1000 by default) with no picture at all, and show it. Use it when the user asks for a blank/empty canvas or drawing board, or wants to sketch, plot or write without a photo. `blank: {}` is enough; you may draw on it in the same call with `shapes` or `annotations`. Not for showing a picture: that is `upload` or `image`."),
         upload: z.boolean().optional().describe("Opens the IMAGE UPLOAD page: a canvas with a pick-or-photograph-an-image button and nothing else. Use it ONLY when the user wants to show you a picture and no image file reaches this tool (no `image` parameter in this app, or the attachment is not passed to tools). It is NOT a blank drawing canvas: for that use `blank`."),
         scene: SceneSchema.optional().describe("Bundled demo scene; use only when there is no real image"),
         marksFile: ChatFileSchema.optional().describe("Estampes marks SVG (exported earlier) attached by the user; restores its marks"),
         annotations: ModelAnnotationsSchema.default([]),
+        shapes: z.array(ShapeInputSchema).max(MAX_SHAPES_PER_CALL).default([]).describe("Figures to DRAW (not annotations): lines, curves, circles, filled shapes and lettering, with no label, note or review. Coordinates are 0..1 of the canvas, or axis units with `frame`. Drawn in order, under this call's marks"),
+        removeShapes: z.array(z.string().regex(/^o\d{1,6}$/)).max(MAX_SHAPES_PER_CALL).default([]).describe("Ids of shapes you drew to delete (`reset` does not remove shapes)"),
         views: z.array(ViewSchema).max(3).default([]).describe("Optional processed views shown as extra tabs; the original stays the default view"),
         priorUserAnnotations: z.array(VisualAnnotationSchema).max(18).default([]).describe(
           "Rarely needed for photos (marks persist). Only marks the user actually drew; replayed provenance is not authenticated."
@@ -976,7 +988,7 @@ function makeServer() {
         workspaceId: z.string().regex(/^ws:[0-9a-f]{16}$/).optional().describe("Show a WORKSPACE (several images, see create_workspace); annotations, findings and links then name their `item`"),
         links: z.array(z.union([LinkSchema, WorkspaceLinkSchema])).max(30).default([]).describe("Paired view: { id, left, right }; workspace: { id, fromItem, from, toItem, to }"),
         removeLinks: z.array(z.string().max(64)).max(30).default([]).describe("Link ids to delete"),
-        layer: z.string().trim().min(1).max(40).optional().describe("Name of the layer for this call's new marks; an existing name of yours adds to that layer, and edited marks move into it"),
+        layer: z.string().trim().min(1).max(40).optional().describe("Name of the layer for this call's new marks and shapes; an existing name of yours adds to that layer, and edited marks move into it"),
         coordinateFrame: z.object({
           derivedViewId: DerivedViewIdSchema.optional().describe("The process_image result you read the coordinates from; exact for any crop or zoom"),
           units: z.enum(["pixels", "normalized"]).optional().describe("With derivedViewId: pixels of that output (default) or 0..1 of it"),
@@ -992,8 +1004,12 @@ function makeServer() {
         dryRun: z.boolean().default(false).describe("Single canvas only: check this call without saving it. Every refusal (locked layer, stale ifMatch, invalid mark) is reported exactly as in a real call; if nothing is refused, the result lists what WOULD change and the canvas stays as it is. Safe for tests and for asking 'may I edit this?'."),
       };
   const presentVisual = async ({ image, imageUrl, imageId, scene, marksFile, annotations, views, priorUserAnnotations, findings, remove, reset, layer, coordinateFrame, verify,
-      pairImage, pairImageUrl, pairImageId, links, removeLinks, workspaceId, upload, blank, dryRun, scratch = false, quiet = false }) => {
+      pairImage, pairImageUrl, pairImageId, links, removeLinks, workspaceId, upload, blank, dryRun, scratch = false, quiet = false, shapes = [], removeShapes = [] }) => {
       try {
+        const drawing = shapes.length + removeShapes.length > 0;
+        if (drawing && (upload || scene || workspaceId || pairImage || pairImageUrl || pairImageId)) {
+          throw new Error("shapes and removeShapes work on one image or Graph canvas, not on a workspace, a paired view, a scene or an upload canvas");
+        }
         if (scratch && (workspaceId || pairImage || pairImageUrl || pairImageId || scene || marksFile || links.length || removeLinks.length || reset || priorUserAnnotations.length)) {
           throw new Error("scratch works on one image or Graph canvas and does not take a workspace, a paired view, a scene, a marks file, links, reset or priorUserAnnotations");
         }
@@ -1068,7 +1084,7 @@ function makeServer() {
         // A marks file and this call's changes land together or not at all.
         const parsedFile = marksFile ? await readMarksFile(entry, marksFile) : null;
         const restore = snapshotCanvas(entry);
-        let imported = [], changed;
+        let imported = [], changed, drawn_ = null, undoShapes = () => {};
         const refused = [];
         try {
           if (parsedFile) imported = importMarks(entry, parsedFile.marks, parsedFile.options);
@@ -1079,20 +1095,37 @@ function makeServer() {
             }),
             resolve: resolveCoordinateAnnotation,
           });
-        } catch (error) { restore(); throw error; }
+          if (drawing) {
+            const saved = { objects: new Map(entry.objects ?? []), seq: entry.objectSeq, rev: entry.sceneRevision, deleted: entry.deletedObjectBatches };
+            undoShapes = () => { entry.objects = saved.objects; entry.objectSeq = saved.seq; entry.sceneRevision = saved.rev; entry.deletedObjectBatches = saved.deleted; entry.objectRender = null; };
+            const ops = drawOperations(shapes, removeShapes, { aspect: entry.height / entry.width, existing: (id) => entry.objects?.get(id), visibility: scratch ? "scratch" : "public" });
+            const into = ops.some((op) => op.op === "object.create") ? drawingLayer(entry, layer, scratch) : null;
+            drawn_ = applySceneOps(entry, ops, { author: "assistant" }, { into, maxOps: ops.length });
+            // The card carries every shape's geometry; a drawing that no card could show is refused while it can still be undone.
+            const size = JSON.stringify(widgetObjects(entry)).length, room = Math.floor(config.maxResultChars * MAX_OBJECT_SHARE);
+            if (room > 0 && drawn_.created.length + drawn_.updated.length && size > room) {
+              throw new Error("the drawing is too large for the canvas card (" + size + " characters of shape geometry, limit " + room + "): draw fewer or simpler shapes (circle, line and rect are the smallest)");
+            }
+          }
+        } catch (error) { restore(); undoShapes(); throw error; }
         // dryRun: everything above was checked for real; undo it and report.
         const preview = dryRun ? { changed: [...changed], imported: [...imported] } : null;
-        if (dryRun) { restore(); changed = []; imported = []; }
+        if (dryRun) { restore(); undoShapes(); changed = []; imported = []; }
+        const drew = preview || !drawn_ ? [] : [...drawn_.created, ...drawn_.updated];
+        const erased = preview || !drawn_ ? [] : drawn_.deleted;
         const edits = dryRun ? [] : takeUserEdits(entry);
-        if (!dryRun && (imported.length || changed.length || remove.length || reset || edits.length)) {
-          await saveCanvas(entry, { tool: "present_visual", changed: [...imported, ...changed], removed: remove, ...(reset ? { note: "reset" } : {}) });
+        if (!dryRun && (imported.length || changed.length || remove.length || reset || edits.length || drew.length || erased.length)) {
+          await saveCanvas(entry, { tool: "present_visual", changed: [...imported, ...changed, ...drew], removed: [...remove, ...erased], ...(reset ? { note: "reset" } : {}) });
         }
         const allMarks = canvasMarks(entry), resolved = publicMarks(entry), layers = publicLayers(entry), scratchNow = scratchMarks(entry);
         const drawn = changed.filter(id => annotations.some(a => a.id === id));
         const check = verify && drawn.length ? await verificationWithFit(visibleEntry(entry), allMarks, drawn) : null;
         const ink = inkReport(allMarks.filter(m => drawn.includes(m.id)), entry);
+        // The model checks a drawing on a picture of the whole canvas; marks have their own verification crop.
+        const sketch = verify && drew.length && !check ? await renderPreview(entry, { scratch }) : null;
         const exports = exportLinks(imageId);
-        const shown = await shownBase(entry, INLINE_IMAGE_CHARS);
+        // Shape geometry shares the host's result limit with the picture preview; the widget fetches the sharp picture afterwards.
+        const shown = await shownBase(entry, Math.max(16_000, INLINE_IMAGE_CHARS - JSON.stringify(widgetObjects(entry)).length));
         const rendered = [];
         for (const view of views) {
           const { out: full, record } = await deliverView(entry, { region: view.region, ops: view.ops, geometry: view.geometry, sampling: view.sampling });
@@ -1107,7 +1140,7 @@ function makeServer() {
           content: [{
             type: "text",
             text: (preview ? "DRY RUN: nothing was saved and the canvas is unchanged. This call would " +
-              (preview.changed.length || preview.imported.length || remove.length || reset ? "change: " + JSON.stringify({ marks: preview.changed, removed: remove, reset, restoredFromFile: preview.imported }) : "change nothing") +
+              (preview.changed.length || preview.imported.length || remove.length || reset || drawing ? "change: " + JSON.stringify({ marks: preview.changed, removed: remove, reset, restoredFromFile: preview.imported, ...(drawing ? { shapes: shapes.length, removeShapes } : {}) }) : "change nothing") +
               " and no rule refused it. " : "") +
               (quiet ? "Drew on " + imageId + " (" + entry.width + "x" + entry.height + " px). No card was opened: a card already open on this canvas updates by itself (a paired side-by-side card does not; show that again with present_visual and pairImageId); if the user has none, call present_visual with imageId " + imageId + " once, when the drawing is finished. Canvas now has "
                 : "Showing " + imageId + " (" + entry.width + "x" + entry.height + " px) to the user (original by default" +
@@ -1119,6 +1152,9 @@ function makeServer() {
               (layers.length ? ". Layers (the user can hide, rename, reorder, fade or lock any): " + layerText(layers) : "") + objectsText(entry) + userEditsText(edits) +
               (imported.length ? ". Restored from marks file: " + imported.join(", ") : "") +
               (changed.length ? ". Changed this call: " + changed.join(", ") : "") +
+              (drew.length ? ". Shapes drawn or changed this call: " + drew.join(", ") : "") +
+              (erased.length ? ". Shapes removed: " + erased.join(", ") : "") +
+              (sketch ? ". The next image is a PREVIEW of the whole canvas; check the drawing and fix shapes by id" + (scratch ? " (it includes your scratch items)" : "") : "") +
               (resolved.some(m => m.note && needsReview(m)) ? ". Notes marked claim.verification unverified are your own claims: only the user (in the canvas) or a tool's evidence verifies them" : "") +
               refusedText(refused) + rejectionsText([entry]) +
               (ink.length ? ". Ink in image px: " + ink.map(i => i.id + " " + i.pen + "/" + i.size + " " + i.px + "px" + (i.warn ? " WARNING " + i.warn : "")).join("; ") : "") +
@@ -1127,7 +1163,7 @@ function makeServer() {
                 (check.layout === "side-by-side" ? "right" : "bottom") + " = with marks numbered " +
                 check.numbers.map(n => n.n + "=" + n.id).join(", ") +
                 ". Compare them: say whether each mark really sits on its target; if not, fix it (same id, with draw_on_canvas so no new card opens) before claiming it is done. The user can open the same image in the canvas tab 「AI 驗收圖」." + fitText(check.fit) : "") + await regionSetNote(imageId), // model-facing (T3) text naming a zh-TW UI label; Phase 2. i18n-ignore
-          }, ...(check ? [imageBlock(check)] : [])],
+          }, ...(check ? [imageBlock(check)] : []), ...(sketch ? [{ type: "image", data: sketch.data.toString("base64"), mimeType: sketch.mimeType }] : [])],
           structuredContent: {
             kind: "estampes.visual_surface", protocol: VISUAL_PROTOCOL, imageId, width: entry.width, height: entry.height,
             views: rendered.map(({ label, region, derivedViewId }) => ({ label, region, derivedViewId })),
@@ -1159,6 +1195,7 @@ function makeServer() {
         "Whenever YOU ask the user to point at, circle or mark something, call this in the same turn so they have a canvas to draw on (imageId re-opens it with every mark); never ask without one. Also call it when the user asks for the canvas/drawing board again. Do not call it for text-only follow-ups. " +
         "A BLANK canvas ('open an empty canvas / drawing board', sketch or plot with no photo): `blank: {}` here (a Graph sheet by default; `blank:{kind:'image'}` for a blank image). `upload:true` is NOT that: it is only the page where the user picks a picture. " +
         "Pass the attached file as `image` (or `imageUrl`) to load and show it in ONE call, or imageId from an earlier Estampes call; `scene` is only for bundled SVG demos. " +
+        "DRAWING vs ANNOTATING: to draw a picture, diagram or chart overlay ('draw a bicycle', a geometric figure, construction circles) use `shapes`, all of it in one call; use `annotations` only to point at or say something about the picture, since every mark carries a label. " +
         "Marks PERSIST per photo with stable ids: the user's submitted marks and your earlier marks are kept automatically. `annotations` adds marks or edits one by re-using its id; `remove` deletes ids; `reset` clears all; `findings` attaches note/status to any mark, including the user's (never redraw a user's mark). Ids starting 'user-' and bare labels like 'YOU 3' belong to the user's marks; your own labels may refer to them, e.g. 'YOU 3 → C105'. " +
         "Marks are grouped in LAYERS the user can show, hide, rename, reorder, fade or LOCK: never change or remove marks in a locked layer (findings are still allowed). The user can also move, restyle or delete marks by hand; results list these USER EDITS once, so trust them over your memory. get_visual_state returns the whole canvas as JSON when you need to recall it without redrawing. Each user submission and each of your calls that adds marks becomes one layer. Give `layer` a short name for what this call draws (e.g. '第一輪', '第二次檢查'); re-using a name of one of your layers adds to it, which keeps related marks together over a long session. " + // model-facing (T3) text naming a zh-TW UI label; Phase 2. i18n-ignore
         "Put your answer ON the mark: `note` (e.g. the text or value you read) and `status:'inspected'` only after you looked at those pixels. " +
@@ -1205,10 +1242,10 @@ function makeServer() {
 
   // present_visual carries the canvas widget, so every call opens another card. This draws on the same canvas with no card (#346 did the same for
   // modules): an open card picks the change up by polling, and one present_visual at the end shows a drawing made this way.
-  const DRAW_FIELDS = ["imageId", "blank", "annotations", "findings", "remove", "reset", "layer", "coordinateFrame", "verify", "scratch", "dryRun"];
+  const DRAW_FIELDS = ["imageId", "blank", "annotations", "shapes", "removeShapes", "findings", "remove", "reset", "layer", "coordinateFrame", "verify", "scratch", "dryRun"];
   server.registerTool("draw_on_canvas", {
     title: "Draw on a canvas without opening a card",
-    description: "Add, change or remove marks on a canvas exactly like present_visual (same mark types, ids, layers and checks), but open NO card in the chat. " +
+    description: "Add, change or remove marks and drawn `shapes` on a canvas exactly like present_visual (same types, ids, layers and checks), but open NO card in the chat. " +
       "Use it for every step of a drawing and for every fix after looking at a result: split a large drawing into several calls (at most " + MAX_MODEL_MARKS + " marks each), then show it once with present_visual({imageId}). " +
       "If the user already has a card open on this canvas, it updates by itself within a few seconds; do not open another. The exception is a paired (side by side) card, which does not update: there, keep using present_visual with pairImageId. Start a new blank canvas with `blank: {}`, or give `imageId`.",
     inputSchema: z.object(Object.fromEntries(DRAW_FIELDS.map((k) => [k, presentShape[k]]))).strict(),
@@ -1542,7 +1579,7 @@ function makeServer() {
     async ({ imageId, pairImageId, history }) => {
       try {
         const left = await ensureImage(imageId), right = pairImageId ? await ensureImage(pairImageId) : null;
-        const doc = canvasDocument(left, right, history ? { history: await readHistory(imageId, history) } : {});
+        const doc = fitShapePoints(canvasDocument(left, right, history ? { history: await readHistory(imageId, history) } : {}));
         return {
           content: [{ type: "text", text: VISUAL_PROTOCOL + ": " + doc.marks.length + " marks, " + doc.layers.length + " layers, " + doc.links.length + " links. " + JSON.stringify(doc) }],
           structuredContent: doc,

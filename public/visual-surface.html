@@ -2629,10 +2629,39 @@ function strokeFacts(){
 // brought back with 上一步 like any other delete.
 let erasing=null,erasePrev=null;
 function eraseAt(p){
- const m=pickMark(p);if(!m||erasing.has(m.id))return;
+ const m=pickMark(p);
+ if(!m){eraseShape(p);return;}
+ if(erasing.has(m.id))return;
  erasing.add(m.id);
  if(!canDelete(m)){status.textContent=t("vs.erase.locked");return;}
  deleteMark(m);
+}
+// Figures the AI drew (present_visual shapes) are scene objects, not marks:
+// the eraser takes a whole one off where it is touched. 「復原刪除」 in the
+// object list brings it back.
+let shapeErasing=Promise.resolve();
+function shapeHit(o,p){
+ const tol=10*U(),P={x:px(p.x),y:py(p.y)},u=VW/1000;
+ return o.primitives.some(q=>{
+   if(q?.k==="path"&&Array.isArray(q.pts)){
+     const pts=q.pts.map(([x,y])=>({x:x*VW,y:y*VH}));if(q.closed)pts.push(pts[0]);
+     if(pts.some((b,i)=>i&&distSeg(P,pts[i-1],b)<tol))return true;
+     // Inside a filled outline counts too.
+     return !!q.fill&&pts.reduce((inside,b,i)=>{const a=pts[i-1]??pts.at(-1);return (a.y>P.y)!==(b.y>P.y)&&P.x<a.x+(P.y-a.y)/(b.y-a.y)*(b.x-a.x)?!inside:inside;},false);
+   }
+   if(q?.k==="circle"){const d=Math.hypot(P.x-q.x*VW,P.y-q.y*VH),r=q.r*u;return q.fill?d<r+tol:Math.abs(d-r)<tol;}
+   if(q?.k==="text"){const size=(q.size??14)*u,w=String(q.text??"").length*size*.6,x=q.x*VW-(q.anchor==="middle"?w/2:q.anchor==="end"?w:0);return P.x>x-tol&&P.x<x+w+tol&&Math.abs(P.y-q.y*VH)<size/2+tol;}
+   return false;
+ });
+}
+function eraseShape(p){
+ if(frames)return;
+ const top=[...objects].reverse().find(o=>o.type==="shape"&&!erasing.has("object:"+o.id)&&!hiddenLayers.has(o.layer)&&layerOf(o.layer)?.visible!==false&&shapeHit(o,p));
+ if(!top)return;
+ erasing.add("object:"+top.id);
+ if(top.locked){status.textContent=t("vs.erase.locked");return;}
+ // One server edit at a time, in the order touched.
+ shapeErasing=shapeErasing.then(()=>editObject(top.id,{remove:true}));
 }
 // A fast drag skips samples: look at every few pixels between two of them.
 function eraseSweep(a,b){

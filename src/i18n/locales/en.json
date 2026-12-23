@@ -573,7 +573,7 @@
   "vs.markStatus.uncertain": "The AI is not sure",
   "vs.mode.arrow.text": "Arrow",
   "vs.mode.erase.text": "Eraser",
-  "vs.mode.erase.title": "Touch or drag over a mark to delete the whole mark; marks in a locked layer stay",
+  "vs.mode.erase.title": "Touch or drag over a mark or a drawn shape to delete the whole of it; anything in a locked layer stays",
   "vs.erase.locked": "That mark is in a locked layer. Unlock the layer to erase it.",
   "vs.mode.pan.text": "Pan",
   "vs.mode.pan.title": "Drag to move the view; you can also hold Space or drag with the middle mouse button",
