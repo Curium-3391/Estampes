@@ -370,7 +370,29 @@ function createHost(){
  // Hosts such as ChatGPT can hand the widget its tool result (window.openai)
  // before the MCP Apps handshake. Nothing but ui/initialize may reach the host
  // until it has answered, or the host can drop the view as timed out.
- const request=async(method,params)=>{if(method!=="ui/initialize")await whenReady();return rawRequest(method,params)};
+ // A canvas with hundreds of marks does not fit one result: the server says
+// which load_visual_canvas arguments fetch them, and they are read in parts.
+const pagedMarks=async args=>{
+ for(let attempt=0;attempt<3;attempt++){
+  const all=[];let offset=0,revision=null;
+  for(;;){
+   const r=(await rawRequest("tools/call",{name:"load_visual_canvas",arguments:{...args,part:"marks",offset}}))?.structuredContent;
+   if(!Array.isArray(r?.annotations))throw Error("Unexpected response");
+   if(revision!==null&&r.revision!==revision)break;
+   revision=r.revision;all.push(...r.annotations);
+   if(r.next===undefined)return all;
+   offset=r.next;
+  }
+ }
+ throw Error("Unexpected response");
+};
+const request=async(method,params)=>{
+ if(method!=="ui/initialize")await whenReady();
+ const result=await rawRequest(method,params),body=result?.structuredContent;
+ for(const part of [body,...(Array.isArray(body?.documents)?body.documents.map(d=>d?.snapshot):[])])
+  if(part?.marksPaged){part.annotations=await pagedMarks(part.marksPaged);delete part.marksPaged;}
+ return result;
+};
  window.addEventListener("message",event=>{if(event.source!==window.parent)return;const msg=event.data;if(msg?.jsonrpc!=="2.0")return;
   if(typeof msg.id==="number"){const p=pending.get(msg.id);if(!p)return;pending.delete(msg.id);msg.error?p.reject(Error(msg.error.message||JSON.stringify(msg.error))):p.resolve(msg.result);if(p.settles)emit("settled");if(msg.result?._meta?.["estampes/card"])emit("card",msg.result._meta["estampes/card"]);return;}
   if(msg.method==="ui/notifications/tool-input")emit("tool-input",msg.params);

@@ -5,8 +5,27 @@ The version in `package.json` is the single source of truth. Earlier milestone d
 ## Unreleased
 
 - Drawing: solid or partly transparent fill, bold and aligned text, front/back order, and groups. In Select mode several figures can be chosen (Shift-click or Select more), moved, restyled and grouped together. Undoing a delete puts figures back where they were in the drawing order. Older versions keep these canvases and draw the shapes without fill opacity, bold or grouping. Tested with the scripted host; not run on a real host.
-- Image upload and connection errors: a 5xx or timeout now restarts the upload twice by itself (the server names an image by its content, so sending it again cannot make a second canvas), then shows one sentence with a retry button and the original text under "Details". Adding a layer is not repeated. Tested with the scripted host in Chromium; not run on a real host.
+- A canvas with a few hundred marks opens again: its result was past the 145,000-character limit, so no card could show it. The card now takes the marks in parts, `present_visual` lists as many as fit, and `get_visual_state` pages with `marksFrom`.
 
+## 0.21.0 — Draw on the canvas, Graphs, flows and two languages
+
+Highlights since 0.20.1; the full list follows.
+
+- Drawing: you and the assistant can draw figures on the canvas, not only annotations.
+- Graphs as documents, with marks fixed to the axes or pinned to a curve, and an eraser.
+- Large images and measuring: region sets, data frames and calibration, `trace_to_data`, scratch marks.
+- Modules and flows: module data and views, `estampes.module/2` (on by default), flows that chain steps.
+- English and Traditional Chinese interfaces.
+
+Before you upgrade:
+
+- A deployment that used to show Chinese should set `ESTAMPES_DEFAULT_LOCALE=zh-TW`.
+- Back up the data volume first. Older builds may not open, or may silently leave out, data written by this one (see the entries below and [Releasing: roll back](docs/RELEASE.md#roll-back)).
+- Refresh the connector's tools and start a new conversation.
+
+Much of this was tested only in-process or with a scripted host; each entry says what was checked on a real one.
+
+- Image upload and connection errors: a 5xx or timeout now restarts the upload twice by itself (the server names an image by its content, so sending it again cannot make a second canvas), then shows one sentence with a retry button and the original text under "Details". Adding a layer is not repeated. Tested with the scripted host in Chromium; not run on a real host.
 - `process_image` has `fill_holes` and `mask_combine` (and, or, xor, subtract against a second mask made from the same crop) for black and white images (#117). Segmentation primitives are now compared with SciPy and scikit-image in the tests.
 - Registration (#68): automatic alignment is now tested against OpenCV SIFT on a public photo pair of a circuit board (CC BY 4.0, `tests/fixtures/pcb/`). No behaviour change.
 - Background jobs (#119): new tool `cancel_module_job` stops a running job so that nothing it answers is applied, and asking again for a job that is still running returns it instead of starting a second one.
