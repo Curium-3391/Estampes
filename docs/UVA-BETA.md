@@ -344,15 +344,63 @@ was closed on 2026-12-14 on the maintainer's report, but neither that closure no
 this run changes the status at the top: production stays **NOT QUALIFIED**. This
 run does not cover:
 
-- a kill while a commit is in flight (`pendingSeq > committedSeq`), checking that
-  every acknowledged revision survives and the store opens without repair;
-- repeated kills of the live container (the scripted `uva-qualify.mjs` runs kill
-  a bare store process, not the Docker server);
+- a kill while a commit is in flight, or repeated kills (both were run later on
+  a test server, not the live one: see the thresholds section below);
 - fault injection at the commit and fsync steps of the live server;
 - a comparison of the full history and a hash of every document before and
   after, not only the current canvas;
 - true power loss (OrbStack keeps data in a Linux VM whose disk the host may
   cache; see [UVA-POWERLOSS.md](UVA-POWERLOSS.md)).
+
+## Performance and memory thresholds
+
+**Status: approved by the maintainer on 2026-12-24** as the profile that issues
+[#88](https://github.com/Curium-3391/Estampes/issues/88) and
+[#89](https://github.com/Curium-3391/Estampes/issues/89) ask for. Both issues
+stay open, no Beta limit is raised, and production stays **NOT QUALIFIED**.
+
+Measured on 2026-12-23, one run of each, in containers limited to 4 CPUs and
+6 GiB on an 8-core Mac (OrbStack), `linux-process-crash-test` profile. The
+thresholds leave roughly 1.3 to 2 times headroom over that single run, so they
+hold only for a comparable host. Raw output:
+[evidence](rfc/unified-visual-architecture/evidence/uva-qualification-2026-12-23/README.md).
+
+History (#88): one canvas of 120 marks, one mark changed per commit.
+
+| Measure | 200 commits | 1000 commits | 1000, real clock | Approved limit |
+| --- | --- | --- | --- | --- |
+| Commit p50 | 0.91 s | 0.83 s | 0.87 s | 1.5 s |
+| Commit p95 | 3.5 s | 2.5 s | 3.4 s | 6 s |
+| Slowest commit | 8.6 s | 8.6 s | 7.0 s | 15 s |
+| Open after restart | 2.0 s | 3.2 s | 7.7 s | 12 s |
+| Store on disk | 3.7 MB | 10.7 MB | 24.7 MB | 50 MB |
+| Peak RSS (sampled) | 157 MB | 163 MB | 158 MB | 256 MB |
+
+The first two columns simulate one day per 100 commits, so old history is
+retired during the run. Every case must also reopen at the last revision and
+pass `verify` and `checkpoint`; all three did. **Sustained maintenance drain
+remains unqualified:** the backlog was not measured, the reports end with
+`maintenance.state: "scheduled"`, and disk size alone does not show that it
+drains.
+
+Large documents (#89): one synthetic document whose size is one extension
+string, opened through the engine, not the server.
+
+| Document | Cold open | Peak RSS, cold open | Peak RSS, first commit | Approved limit |
+| --- | --- | --- | --- | --- |
+| 1 MiB (the Beta limit) | 1.2 s | 86 MiB | 107 MiB | open 3 s, RSS 256 MiB |
+| 32 MiB | 12.4 s | 655 MiB | 565 MiB | none |
+| 64 MiB less 32 KiB | 21.4 s | 936 MiB | 1158 MiB | open 30 s (the startup timeout), RSS 1.5 GiB |
+
+The near-64 MiB open has little margin under the 30 s startup timeout. Its error
+cases (over the size limit, interrupted open) were not run.
+
+Also passed: 100 kills of a bare store process (the latest acknowledged revision
+was there after each) and 30 kills of a test server while saves were uncommitted
+(1274 acknowledged saves; after each restart every mark showed its latest
+acknowledged value or a newer one). Earlier revisions and history were not
+compared. Export and recovery, and 40 documents, also passed. Not run: full
+filesystem, power loss.
 
 ## Evidence and reporting
 

@@ -1,0 +1,42 @@
+# history ...
+# commit 50: window p50 582.2 ms p95 893.4 ms, disk 1.23 MB, files 928, rss 156.28 MB, dir /uva-beta/uva-qual-KB6Vob
+# commit 100: window p50 1128.8 ms p95 4756.9 ms, disk 2.5 MB, files 1468, rss 149.74 MB, dir /uva-beta/uva-qual-KB6Vob
+# commit 150: window p50 1011.1 ms p95 4062.9 ms, disk 2.85 MB, files 1722, rss 129.59 MB, dir /uva-beta/uva-qual-KB6Vob
+# commit 200: window p50 768.2 ms p95 1789.5 ms, disk 3.7 MB, files 2126, rss 126.66 MB, dir /uva-beta/uva-qual-KB6Vob
+# history: PASS
+qualify-exit 0
+== usage
+{
+  "logicalBytes": 3914083,
+  "allocatedBytes": 10522624,
+  "files": 2142,
+  "pins": {
+    "sessions": 0,
+    "physicalBytes": 0,
+    "epoch": 0,
+    "active": 0
+  }
+}
+exit 0
+== verify
+{
+  "verified": true,
+  "files": 1336
+}
+exit 0
+== checkpoint
+{
+  "ack": null,
+  "replayed": false,
+  "result": {
+    "name": "qualify",
+    "removed": false
+  },
+  "envelope": {
+    "generation": 229,
+    "rootHash": "4a980600a1b6d7d9d3d4fe46ad3276c41e9c6245e1a43905ac7afd5286534fbf",
+    "commitId": "tx:d20af776-5bf5-4017-9c02-23701d4d09db",
+    "checksum": "1c2e67542320af301f5e34bb8e3f509bc4f35016caf96dc7fe8c8e832e22f1ea"
+  }
+}
+exit 0
