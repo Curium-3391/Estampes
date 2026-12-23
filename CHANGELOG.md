@@ -4,6 +4,8 @@ The version in `package.json` is the single source of truth. Earlier milestone d
 
 ## Unreleased
 
+- Image upload and connection errors: a 5xx or timeout now restarts the upload twice by itself (the server names an image by its content, so sending it again cannot make a second canvas), then shows one sentence with a retry button and the original text under "Details". Adding a layer is not repeated. Tested with the scripted host in Chromium; not run on a real host.
+
 - Drawing on the canvas yourself: line, box, circle, ellipse and polygon tools (fill, dashed), and in Select mode a figure can be moved, resized, turned, copied or deleted. Figures placed on axes can only be deleted. No stored-format change. Tested with the scripted host; not run on a real host.
 - Graph: `draw_circle`, `draw_point` and `draw_line` draw one figure from single number inputs, so flow steps can draw computed geometry (on the canvas or on axes).
 - Drawing: `present_visual` and `draw_on_canvas` take `shapes` (lines, polygons, rectangles, circles, ellipses, arcs, arrows, Bézier paths, dots, lettering; colour, translucent fill, width, dash) and `removeShapes`, for figures that are not annotations and so carry no label or review. The eraser also removes them. No stored-format change. Tested with the scripted host; not run on a real host.
