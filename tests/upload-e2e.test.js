@@ -175,10 +175,11 @@ test("upload slices shrink only for explicit payload limits and stop at the floo
       await frame.locator("#upload-file").setInputFiles({ name: "board.jpg", mimeType: "image/jpeg", buffer: photo });
       await frame.locator("#status").filter({ hasText: allowUpload ? "已上傳" : "Tool arguments too large" }).waitFor();
       const attempts = await page.evaluate(() => window.uploadAttempts);
-      assert.deepEqual(attempts.slice(0, 3).map(({ offset, size }) => [offset, size]), [[0, 240000], [0, 120000], [0, 60000]]);
+      const whole = photo.toString("base64").length;
+      assert.deepEqual(attempts.slice(0, 4).map(({ offset, size }) => [offset, size]), [[0, Math.min(960000, whole)], [0, 240000], [0, 120000], [0, 60000]]);
       if (allowUpload) {
         let expectedOffset = 60000;
-        for (const { offset, size, uploadId } of attempts.slice(3)) {
+        for (const { offset, size, uploadId } of attempts.slice(4)) {
           assert.equal(offset, expectedOffset);
           assert.ok(size <= 60000);
           assert.match(uploadId, /^up[0-9a-f]{16}$/);
@@ -187,7 +188,7 @@ test("upload slices shrink only for explicit payload limits and stop at the floo
         assert.equal(expectedOffset, photo.toString("base64").length);
         assert.ok(await frame.locator("#surface").isVisible());
       } else {
-        assert.deepEqual(attempts.slice(3), [{ offset: 0, size: 30000, uploadId: undefined }]);
+        assert.deepEqual(attempts.slice(4), [{ offset: 0, size: 30000, uploadId: undefined }]);
         assert.equal(await frame.locator("#surface").isVisible(), false);
       }
       assert.deepEqual(errors, []);
@@ -196,10 +197,40 @@ test("upload slices shrink only for explicit payload limits and stop at the floo
   } finally { await stack.close(); }
 });
 
+test("a host that cannot carry a big slice gets the whole picture in small ones", { skip: noBrowser, timeout: 90000 }, async () => {
+  const stack = await startStack({ cas: false });
+  try {
+    const photo = await noisyJpeg(3000, 2000);
+    const { page, frame, errors } = await stack.open({ result: () => stack.call("present_visual", { upload: true }) });
+    await frame.locator("#upload-big").waitFor();
+    await page.evaluate(() => {
+      const original = window.hostCall;
+      window.uploadSizes = [];
+      window.hostCall = async params => {
+        if (params.name !== "upload_visual_image") return original(params);
+        window.uploadSizes.push(params.arguments.data.length);
+        if (params.arguments.data.length > 240000) return { isError: true, content: [{ type: "text", text: "Invalid request" }] };
+        return original(params);
+      };
+    });
+    const pick = () => frame.locator("#upload-file").setInputFiles({ name: "board.jpg", mimeType: "image/jpeg", buffer: photo });
+    await pick();
+    await frame.locator("#status").filter({ hasText: "已上傳" }).waitFor({ timeout: 30000 });
+    const first = await page.evaluate(() => window.uploadSizes.splice(0));
+    assert.equal(first[0], 960000);
+    assert.ok(first.slice(1).every(size => size <= 240000));
+    await pick(); // the card remembers: no big slice the second time
+    await frame.locator("#status").filter({ hasText: "已上傳" }).waitFor({ timeout: 30000 });
+    await page.waitForFunction(count => window.uploadSizes.length >= count, first.length - 1);
+    assert.ok((await page.evaluate(() => window.uploadSizes)).every(size => size <= 240000));
+    assert.deepEqual(errors, []);
+  } finally { await stack.close(); }
+});
+
 test("upload stops after an empty refusal, a tool error or a transport failure", { skip: noBrowser, timeout: 90000 }, async () => {
   const stack = await startStack({ cas: false });
   try {
-    const photo = await noisyJpeg(1600, 1200);
+    const photo = await noisyJpeg(3000, 2000);
     for (const [failure, message] of [
       ["refusal", "可能是未批准"],
       ["tool", "Estampes: Slice out of order"],
@@ -223,7 +254,7 @@ test("upload stops after an empty refusal, a tool error or a transport failure",
       }, failure);
       await frame.locator("#upload-file").setInputFiles({ name: "board.jpg", mimeType: "image/jpeg", buffer: photo });
       await frame.locator("#status").filter({ hasText: message }).waitFor();
-      assert.deepEqual(await page.evaluate(() => window.uploadOffsets), failure === "acknowledgement" ? [0] : [0, 240000]);
+      assert.deepEqual(await page.evaluate(() => window.uploadOffsets), failure === "acknowledgement" ? [0] : [0, 960000]);
       assert.equal(await frame.locator("#surface").isVisible(), false);
       assert.equal(await page.evaluate(() => window.hostLog.includes("ui/update-model-context")), false);
       assert.deepEqual(errors, []);
@@ -250,7 +281,7 @@ test("LibreChat shows an upload explanation without sending the selected file", 
 test("an upload that meets a 502 starts over by itself; one that keeps failing shows a sentence, folded details and a retry", { skip: noBrowser, timeout: 120000 }, async () => {
   const stack = await startStack({ cas: false });
   try {
-    const photo = await noisyJpeg(1600, 1200);
+    const photo = await noisyJpeg(3000, 2000);
     const { page, frame, errors } = await stack.open({ result: () => stack.call("present_visual", { upload: true }) });
     await frame.locator("#upload-big").waitFor();
     await page.evaluate(() => {
@@ -273,7 +304,7 @@ test("an upload that meets a 502 starts over by itself; one that keeps failing s
     assert.doesNotMatch(await box.locator("> span").textContent(), /502|\{/);
     assert.match(await box.locator("pre").textContent(), /Bad gateway/);
     assert.equal(await box.locator("details").getAttribute("open"), null);
-    assert.deepEqual(await page.evaluate(() => window.uploadOffsets), [0, 240000, 0, 240000, 0, 240000], "the whole upload, three times");
+    assert.deepEqual(await page.evaluate(() => window.uploadOffsets), [0, 960000, 0, 240000, 0, 240000], "the whole upload, three times, small slices after the first");
     await page.evaluate(() => { window.fail = 1; }); // the retry button, and one more failure it gets past by itself
     await box.locator(".wb-retry").click();
     await frame.locator("#status").filter({ hasText: "已上傳" }).waitFor({ timeout: 30000 });
