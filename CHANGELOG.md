@@ -4,6 +4,7 @@ The version in `package.json` is the single source of truth. Earlier milestone d
 
 ## Unreleased
 
+- Docs: the owner's live Docker SIGKILL test (2026-11-18, OrbStack, one kill of an idle store) is recorded in `docs/UVA-BETA.md`: 21/21 marks, 11 layers, geometry and etags identical, 0 failed writes. It does not cover a kill during a commit or a power cut, and changes no qualification status. No code change.
 - Graph 1.2.0: 3D plots (`plot_3d`): surfaces `z = f(x, y)`, parametric surfaces and space curves, turned with buttons in the card or `update_plot`. Do not run an older build on a canvas that holds one. Tested without a real host.
 - Graph 1.1.0: parametric curves (`plot_parametric`, also polar curves) and implicit curves (`plot_implicit`, e.g. `x^2 + y^2 = 25`), editable in the card and with `update_plot`. Axis tick labels keep every decimal of the step (−7.5 was written −8). Do not run an older build on a canvas that holds the new curves. Tested without a real host.
 - The canvas is no longer presented as a function graph: a blank canvas is captioned 「畫布」 (it says 「函數圖」 only once it has axes), the panel is 「畫布」, the recall button is 「＋ 畫布」, and the separate 「函數圖」 button, which only brought the same canvas forward, is gone. Stored canvases are unchanged. Tested with the scripted host; not run on a real host.
