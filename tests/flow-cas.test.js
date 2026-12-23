@@ -133,3 +133,9 @@ test("a logarithm means the same in the calculator's results and on the graph", 
   const back = await latex({ latex: shown.latex });
   assert.equal((back.result ?? back).exact.plain, "ln(x)", "the LaTeX of a result reads back as the same function");
 });
+
+test("values given to an operation that does not substitute are refused with the one that does", { skip }, async () => {
+  const out = await run({ schema: FLOW_SCHEMA, nodes: [node("v", { operation: "evaluate", text: "(1+g)/(1-g)", subs: [{ name: "g", value: "1/3" }] })], edges: [] });
+  assert.deepEqual(out.failed, ["v"]);
+  assert.match(out.state.nodes.v.message, /use operation substitute/);
+});
