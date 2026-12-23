@@ -84,4 +84,12 @@ test("every registration in the source writes the four hints as literals equal t
     }
   }
   assert.deepEqual(seen.sort(), Object.keys(TOOL_ANNOTATIONS).sort(), "the source registrations and the table list the same tools");
+
+  // The host probe is its own server with no row in the table; a source scanner still reads it.
+  const probe = readFileSync(new URL("scripts/host-probe/probe-server.mjs", root), "utf8");
+  const registrations = [...probe.matchAll(/registerAppTool\(server, "(\w+)", \{\s*(annotations: \{[^}]*\})?/g)];
+  assert.ok(registrations.length > 0);
+  for (const [, name, literal] of registrations) {
+    for (const h of HINTS) assert.match(literal ?? "", new RegExp(h + ": (true|false)\\b"), "host probe: " + name + " is missing " + h);
+  }
 });
