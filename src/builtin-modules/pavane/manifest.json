@@ -1,0 +1,1651 @@
+{
+  "schema": "estampes.module/2",
+  "id": "org.estampes.pavane",
+  "name": "Pavane circuit engine",
+  "nameI18n": {
+    "zh-TW": "Pavane 電路引擎"
+  },
+  "description": "Simulate analog circuits with ngspice, check them against a specification and search component sizes. Runs the Pavane SDK in a separate offline sandbox. Simulation results are evidence, not design verification.",
+  "descriptionI18n": {
+    "zh-TW": "用 ngspice 模擬類比電路、依規格檢查並搜尋元件尺寸。Pavane SDK 在另一個離線沙箱中執行。模擬結果是證據，不代表設計已驗證。"
+  },
+  "version": "1.0.0",
+  "publisher": {
+    "name": "Estampes Project",
+    "url": "https://github.com/Curium-3391/Estampes"
+  },
+  "license": "MPL-2.0",
+  "source": "https://github.com/Curium-3391/Estampes/tree/main/src/builtin-modules/pavane",
+  "category": "electronics",
+  "coreCompatibility": ">=0.10.0 <1.0.0",
+  "runtime": {
+    "kind": "builtin",
+    "entry": "pavane",
+    "abi": 1
+  },
+  "permissions": [
+    "pavane.compute",
+    "module.storage.write",
+    "canvas.write",
+    "workspace.write"
+  ],
+  "limits": {
+    "timeMs": 30000,
+    "jobMs": 900000
+  },
+  "models": [
+    {
+      "id": "design",
+      "dataVersion": 1,
+      "maxBytes": 65536,
+      "maxInstances": 16,
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "ir_json": {
+            "type": "string",
+            "maxLength": 20000
+          },
+          "circuit_ir_hash": {
+            "type": "string",
+            "maxLength": 71,
+            "pattern": "^sha256:[0-9a-f]{64}$"
+          },
+          "candidate_id": {
+            "type": "string",
+            "maxLength": 21,
+            "pattern": "^cand-[0-9a-f]{16}$"
+          },
+          "criteria": {
+            "type": "array",
+            "maxItems": 16,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                "metric": {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                "min": {
+                  "oneOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "max": {
+                  "oneOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "metric",
+                "min",
+                "max"
+              ]
+            }
+          },
+          "conditions": {
+            "type": "array",
+            "maxItems": 60,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "process_corner": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "maxLength": 16
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "temp_c": {
+                  "oneOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "vsupp_v": {
+                  "oneOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "process_corner",
+                "temp_c",
+                "vsupp_v"
+              ]
+            }
+          },
+          "tran_edge_check": {
+            "type": "string",
+            "enum": [
+              "v1",
+              "v2",
+              "v3"
+            ]
+          },
+          "constraint_set_hash": {
+            "type": "string",
+            "maxLength": 71,
+            "pattern": "^sha256:[0-9a-f]{64}$"
+          },
+          "analysis_config_hash": {
+            "type": "string",
+            "maxLength": 71,
+            "pattern": "^sha256:[0-9a-f]{64}$"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "superseded"
+            ]
+          },
+          "superseded_by": {
+            "oneOf": [
+              {
+                "type": "string",
+                "maxLength": 15,
+                "pattern": "^md:[0-9a-f]{12}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "ir_json",
+          "circuit_ir_hash",
+          "candidate_id",
+          "criteria",
+          "conditions",
+          "tran_edge_check",
+          "constraint_set_hash",
+          "analysis_config_hash",
+          "status",
+          "superseded_by"
+        ]
+      },
+      "title": "Circuit design",
+      "titleI18n": {
+        "zh-TW": "電路設計"
+      },
+      "exports": [
+        "read"
+      ]
+    },
+    {
+      "id": "check",
+      "dataVersion": 1,
+      "maxBytes": 65536,
+      "maxInstances": 16,
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "design_id": {
+            "type": "string",
+            "maxLength": 15,
+            "pattern": "^md:[0-9a-f]{12}$"
+          },
+          "design_revision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "verdict": {
+            "type": "string",
+            "enum": [
+              "PASS",
+              "FAIL",
+              "INCOMPLETE",
+              "SIM_ERROR",
+              "INVALID_INPUT"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "binding": {
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "circuit_ir_hash": {
+                    "type": "string",
+                    "maxLength": 71,
+                    "pattern": "^sha256:[0-9a-f]{64}$"
+                  },
+                  "candidate_id": {
+                    "type": "string",
+                    "maxLength": 21,
+                    "pattern": "^cand-[0-9a-f]{16}$"
+                  },
+                  "analysis_config_hash": {
+                    "type": "string",
+                    "maxLength": 71,
+                    "pattern": "^sha256:[0-9a-f]{64}$"
+                  },
+                  "constraint_set_hash": {
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 71,
+                        "pattern": "^sha256:[0-9a-f]{64}$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "model_id": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "model_hash": {
+                    "type": "string",
+                    "maxLength": 80
+                  },
+                  "pdk_hash": {
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 80
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "sdk_version": {
+                    "type": "string",
+                    "maxLength": 32
+                  },
+                  "ngspice_version": {
+                    "type": "string",
+                    "maxLength": 128
+                  },
+                  "instrument_version": {
+                    "type": "string",
+                    "maxLength": 160
+                  },
+                  "seed": {
+                    "oneOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "circuit_ir_hash",
+                  "candidate_id",
+                  "analysis_config_hash",
+                  "constraint_set_hash",
+                  "model_id",
+                  "model_hash",
+                  "pdk_hash",
+                  "sdk_version",
+                  "ngspice_version",
+                  "instrument_version",
+                  "seed"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "axioms": {
+            "type": "array",
+            "maxItems": 16,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                "severity": {
+                  "type": "string",
+                  "enum": [
+                    "HARD",
+                    "SOFT"
+                  ]
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "PASS",
+                    "FAIL",
+                    "SKIPPED",
+                    "ERROR"
+                  ]
+                },
+                "note": {
+                  "type": "string",
+                  "maxLength": 300
+                }
+              },
+              "required": [
+                "id",
+                "severity",
+                "status",
+                "note"
+              ]
+            }
+          },
+          "criteria": {
+            "type": "array",
+            "maxItems": 16,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                "metric": {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                "min": {
+                  "oneOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "max": {
+                  "oneOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "PASS",
+                    "FAIL",
+                    "SKIP",
+                    "NA"
+                  ]
+                },
+                "worst_value": {
+                  "oneOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "worst_condition": {
+                  "oneOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "metric",
+                "min",
+                "max",
+                "status",
+                "worst_value",
+                "worst_condition"
+              ]
+            }
+          },
+          "conditions": {
+            "type": "array",
+            "maxItems": 60,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "process_corner": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "maxLength": 16
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "temp_c": {
+                  "oneOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "vsupp_v": {
+                  "oneOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "process_corner",
+                "temp_c",
+                "vsupp_v"
+              ]
+            }
+          },
+          "evidence": {
+            "type": "array",
+            "maxItems": 60,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                "condition": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "converged": {
+                  "type": "boolean"
+                },
+                "instrument_failure": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "maxLength": 64
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "values": {
+                  "type": "array",
+                  "maxItems": 16,
+                  "items": {
+                    "oneOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "condition",
+                "converged",
+                "instrument_failure",
+                "values"
+              ]
+            }
+          },
+          "diagnostics": {
+            "type": "array",
+            "maxItems": 16,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                "message": {
+                  "type": "string",
+                  "maxLength": 300
+                },
+                "path": {
+                  "type": "string",
+                  "maxLength": 128
+                }
+              },
+              "required": [
+                "code",
+                "message",
+                "path"
+              ]
+            }
+          },
+          "independently_verified": {
+            "const": false
+          }
+        },
+        "required": [
+          "design_id",
+          "design_revision",
+          "verdict",
+          "reason",
+          "binding",
+          "axioms",
+          "criteria",
+          "conditions",
+          "evidence",
+          "diagnostics",
+          "independently_verified"
+        ]
+      },
+      "title": "Check result",
+      "titleI18n": {
+        "zh-TW": "檢查結果"
+      },
+      "exports": [
+        "read"
+      ]
+    },
+    {
+      "id": "search",
+      "dataVersion": 1,
+      "maxBytes": 65536,
+      "maxInstances": 16,
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "design_id": {
+            "type": "string",
+            "maxLength": 15,
+            "pattern": "^md:[0-9a-f]{12}$"
+          },
+          "design_revision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "complete",
+              "partial",
+              "failed"
+            ]
+          },
+          "termination": {
+            "type": "string",
+            "enum": [
+              "max_evals",
+              "wall_time",
+              "cancelled",
+              "interrupted",
+              "invalid_input"
+            ]
+          },
+          "evals": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "max_evals": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "wall_s": {
+            "type": "number"
+          },
+          "elapsed_s": {
+            "type": "number"
+          },
+          "binding": {
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "circuit_ir_hash": {
+                    "type": "string",
+                    "maxLength": 71,
+                    "pattern": "^sha256:[0-9a-f]{64}$"
+                  },
+                  "candidate_id": {
+                    "type": "string",
+                    "maxLength": 21,
+                    "pattern": "^cand-[0-9a-f]{16}$"
+                  },
+                  "analysis_config_hash": {
+                    "type": "string",
+                    "maxLength": 71,
+                    "pattern": "^sha256:[0-9a-f]{64}$"
+                  },
+                  "constraint_set_hash": {
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 71,
+                        "pattern": "^sha256:[0-9a-f]{64}$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "model_id": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "model_hash": {
+                    "type": "string",
+                    "maxLength": 80
+                  },
+                  "pdk_hash": {
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 80
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "sdk_version": {
+                    "type": "string",
+                    "maxLength": 32
+                  },
+                  "ngspice_version": {
+                    "type": "string",
+                    "maxLength": 128
+                  },
+                  "instrument_version": {
+                    "type": "string",
+                    "maxLength": 160
+                  },
+                  "seed": {
+                    "oneOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "circuit_ir_hash",
+                  "candidate_id",
+                  "analysis_config_hash",
+                  "constraint_set_hash",
+                  "model_id",
+                  "model_hash",
+                  "pdk_hash",
+                  "sdk_version",
+                  "ngspice_version",
+                  "instrument_version",
+                  "seed"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "variables": {
+            "type": "array",
+            "maxItems": 32,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "component": {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                "param": {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                "min": {
+                  "type": "number"
+                },
+                "max": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "component",
+                "param",
+                "min",
+                "max"
+              ]
+            }
+          },
+          "best": {
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "candidate_id": {
+                    "type": "string",
+                    "maxLength": 21,
+                    "pattern": "^cand-[0-9a-f]{16}$"
+                  },
+                  "circuit_ir_hash": {
+                    "type": "string",
+                    "maxLength": 71,
+                    "pattern": "^sha256:[0-9a-f]{64}$"
+                  },
+                  "ir_json": {
+                    "type": "string",
+                    "maxLength": 20000
+                  },
+                  "score": {
+                    "oneOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "verdict_at_search": {
+                    "type": "string",
+                    "enum": [
+                      "PASS",
+                      "FAIL",
+                      "INCOMPLETE",
+                      "SIM_ERROR",
+                      "INVALID_INPUT"
+                    ]
+                  },
+                  "eval": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "candidate_id",
+                  "circuit_ir_hash",
+                  "ir_json",
+                  "score",
+                  "verdict_at_search",
+                  "eval"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "history": {
+            "type": "array",
+            "maxItems": 200,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "eval": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "candidate_id": {
+                  "type": "string",
+                  "maxLength": 21,
+                  "pattern": "^cand-[0-9a-f]{16}$"
+                },
+                "score": {
+                  "oneOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "verdict": {
+                  "type": "string",
+                  "enum": [
+                    "PASS",
+                    "FAIL",
+                    "INCOMPLETE",
+                    "SIM_ERROR",
+                    "INVALID_INPUT"
+                  ]
+                },
+                "accepted": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "eval",
+                "candidate_id",
+                "score",
+                "verdict",
+                "accepted"
+              ]
+            }
+          },
+          "history_truncated": {
+            "type": "boolean"
+          },
+          "diagnostics": {
+            "type": "array",
+            "maxItems": 16,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                "message": {
+                  "type": "string",
+                  "maxLength": 300
+                },
+                "path": {
+                  "type": "string",
+                  "maxLength": 128
+                }
+              },
+              "required": [
+                "code",
+                "message",
+                "path"
+              ]
+            }
+          },
+          "independently_verified": {
+            "const": false
+          }
+        },
+        "required": [
+          "design_id",
+          "design_revision",
+          "state",
+          "termination",
+          "evals",
+          "max_evals",
+          "wall_s",
+          "elapsed_s",
+          "binding",
+          "variables",
+          "best",
+          "history",
+          "history_truncated",
+          "diagnostics",
+          "independently_verified"
+        ]
+      },
+      "title": "Sizing search",
+      "titleI18n": {
+        "zh-TW": "尺寸搜尋"
+      },
+      "exports": [
+        "read"
+      ]
+    }
+  ],
+  "capabilities": [
+    {
+      "id": "simulate_netlist",
+      "title": "Simulate a circuit",
+      "titleI18n": {
+        "zh-TW": "模擬電路"
+      },
+      "description": "Measure one circuit with ngspice (DC gain, bandwidth, phase margin, slew rate) under the listed conditions. Judges no specification and stores nothing. A simulation reading is not a verified design.",
+      "target": "none",
+      "needs": [
+        "pavane.compute"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "netlist": {
+            "type": "string",
+            "maxLength": 16384,
+            "description": "SPICE netlist text with one .subckt (ports for INP, INM, OUT, VDD, VSS). Only M/X(sky130), R, C and DC I lines are accepted. Give netlist or ir_json."
+          },
+          "subckt": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "Which .subckt to use, when the netlist has several"
+          },
+          "portMap": {
+            "type": "array",
+            "maxItems": 16,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "from": {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                "to": {
+                  "type": "string",
+                  "maxLength": 64
+                }
+              },
+              "required": [
+                "from",
+                "to"
+              ]
+            }
+          },
+          "supplies": {
+            "type": "array",
+            "maxItems": 8,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "net": {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                "volts": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "net",
+                "volts"
+              ]
+            }
+          },
+          "ir_json": {
+            "type": "string",
+            "maxLength": 20000,
+            "description": "The circuit as circuit-ir/1 JSON text. Give netlist or ir_json."
+          },
+          "conditions": {
+            "type": "array",
+            "maxItems": 60,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "process_corner": {
+                  "type": "string",
+                  "maxLength": 16
+                },
+                "temp_c": {
+                  "type": "number",
+                  "minimum": -60,
+                  "maximum": 175
+                },
+                "vsupp_v": {
+                  "type": "number",
+                  "minimum": 0.1,
+                  "maximum": 5
+                }
+              }
+            }
+          },
+          "tran_edge_check": {
+            "type": "string",
+            "enum": [
+              "v1",
+              "v2",
+              "v3"
+            ]
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "OK",
+              "SIM_ERROR",
+              "INVALID_INPUT"
+            ]
+          },
+          "evidence": {
+            "type": "array",
+            "maxItems": 60,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "condition": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "converged": {
+                  "type": "boolean"
+                },
+                "instrument_failure": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "maxLength": 64
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "metrics": {
+                  "type": "array",
+                  "maxItems": 32,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "maxLength": 96
+                      },
+                      "value": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "value"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "condition",
+                "converged",
+                "instrument_failure",
+                "metrics"
+              ]
+            }
+          },
+          "diagnostics": {
+            "type": "array",
+            "maxItems": 16,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                "message": {
+                  "type": "string",
+                  "maxLength": 300
+                },
+                "path": {
+                  "type": "string",
+                  "maxLength": 128
+                }
+              },
+              "required": [
+                "code",
+                "message",
+                "path"
+              ]
+            }
+          },
+          "model_id": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "independently_verified": {
+            "const": false
+          }
+        },
+        "required": [
+          "status",
+          "evidence",
+          "diagnostics",
+          "independently_verified"
+        ]
+      }
+    },
+    {
+      "id": "save_design",
+      "title": "Save a design and its specification",
+      "titleI18n": {
+        "zh-TW": "儲存設計與規格"
+      },
+      "description": "Store a circuit with its pass criteria and conditions, to check or size later. Saving under an existing name replaces that design, and older results then count as stale. Runs in the background: check the job for the design id.",
+      "target": "none",
+      "needs": [
+        "pavane.compute",
+        "module.storage.write"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1
+          },
+          "netlist": {
+            "type": "string",
+            "maxLength": 16384,
+            "description": "SPICE netlist text with one .subckt (ports for INP, INM, OUT, VDD, VSS). Only M/X(sky130), R, C and DC I lines are accepted. Give netlist or ir_json."
+          },
+          "subckt": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "Which .subckt to use, when the netlist has several"
+          },
+          "portMap": {
+            "type": "array",
+            "maxItems": 16,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "from": {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                "to": {
+                  "type": "string",
+                  "maxLength": 64
+                }
+              },
+              "required": [
+                "from",
+                "to"
+              ]
+            }
+          },
+          "supplies": {
+            "type": "array",
+            "maxItems": 8,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "net": {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                "volts": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "net",
+                "volts"
+              ]
+            }
+          },
+          "ir_json": {
+            "type": "string",
+            "maxLength": 20000,
+            "description": "The circuit as circuit-ir/1 JSON text. Give netlist or ir_json."
+          },
+          "criteria": {
+            "type": "array",
+            "maxItems": 16,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                "metric": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "pattern": "^[a-z0-9_]+$",
+                  "description": "For example dc_gain_db, gbw_hz, phase_margin_deg, slew_rate_v_per_us"
+                },
+                "min": {
+                  "type": "number"
+                },
+                "max": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "metric"
+              ]
+            },
+            "minItems": 1
+          },
+          "conditions": {
+            "type": "array",
+            "maxItems": 60,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "process_corner": {
+                  "type": "string",
+                  "maxLength": 16
+                },
+                "temp_c": {
+                  "type": "number",
+                  "minimum": -60,
+                  "maximum": 175
+                },
+                "vsupp_v": {
+                  "type": "number",
+                  "minimum": 0.1,
+                  "maximum": 5
+                }
+              }
+            }
+          },
+          "tran_edge_check": {
+            "type": "string",
+            "enum": [
+              "v1",
+              "v2",
+              "v3"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "criteria"
+        ]
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "design_id": {
+            "type": "string",
+            "maxLength": 15,
+            "pattern": "^md:[0-9a-f]{12}$"
+          },
+          "created": {
+            "type": "boolean"
+          },
+          "candidate_id": {
+            "type": "string",
+            "maxLength": 21
+          },
+          "circuit_ir_hash": {
+            "type": "string",
+            "maxLength": 71
+          },
+          "diagnostics": {
+            "type": "array",
+            "maxItems": 16,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                "message": {
+                  "type": "string",
+                  "maxLength": 300
+                },
+                "path": {
+                  "type": "string",
+                  "maxLength": 128
+                }
+              },
+              "required": [
+                "code",
+                "message",
+                "path"
+              ]
+            }
+          }
+        },
+        "required": [
+          "created",
+          "candidate_id",
+          "circuit_ir_hash",
+          "diagnostics"
+        ]
+      },
+      "async": true,
+      "writes": [
+        "design"
+      ]
+    },
+    {
+      "id": "check_design",
+      "title": "Check a design against its specification",
+      "titleI18n": {
+        "zh-TW": "依規格檢查設計"
+      },
+      "description": "Run the hard circuit rules, simulate every condition and judge each criterion of a saved design. PASS only means the simulated readings meet the criteria under the listed models and conditions; it is not a design verification. Missing evidence is never PASS. Runs in the background.",
+      "target": "none",
+      "needs": [
+        "pavane.compute",
+        "module.storage.write"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "design": {
+            "type": "string",
+            "maxLength": 15,
+            "pattern": "^md:[0-9a-f]{12}$"
+          }
+        },
+        "required": [
+          "design"
+        ]
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "design_id": {
+            "type": "string",
+            "maxLength": 15,
+            "pattern": "^md:[0-9a-f]{12}$"
+          },
+          "verdict": {
+            "type": "string",
+            "enum": [
+              "PASS",
+              "FAIL",
+              "INCOMPLETE",
+              "SIM_ERROR",
+              "INVALID_INPUT"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "independently_verified": {
+            "const": false
+          },
+          "meaning": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "design_id",
+          "verdict",
+          "reason",
+          "independently_verified",
+          "meaning"
+        ]
+      },
+      "async": true,
+      "writes": [
+        "check"
+      ]
+    },
+    {
+      "id": "size_search",
+      "title": "Search component sizes",
+      "titleI18n": {
+        "zh-TW": "搜尋元件尺寸"
+      },
+      "description": "Search parameter values of a saved design (same topology) towards its criteria, within the bounds you give. Runs in the background; cancelling keeps what was found so far. The best candidate is not verified: save it as a design and check it. A finished search does not mean the specification is met.",
+      "target": "none",
+      "needs": [
+        "pavane.compute",
+        "module.storage.write"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "design": {
+            "type": "string",
+            "maxLength": 15,
+            "pattern": "^md:[0-9a-f]{12}$"
+          },
+          "variables": {
+            "type": "array",
+            "maxItems": 32,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "component": {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                "param": {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                "min": {
+                  "type": "number"
+                },
+                "max": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "component",
+                "param",
+                "min",
+                "max"
+              ]
+            },
+            "minItems": 1
+          },
+          "max_evals": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200
+          },
+          "seed": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "step": {
+            "type": "number",
+            "minimum": 0.01,
+            "maximum": 2
+          }
+        },
+        "required": [
+          "design",
+          "variables"
+        ]
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "design_id": {
+            "type": "string",
+            "maxLength": 15,
+            "pattern": "^md:[0-9a-f]{12}$"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "complete",
+              "partial",
+              "failed"
+            ]
+          },
+          "termination": {
+            "type": "string",
+            "enum": [
+              "max_evals",
+              "wall_time",
+              "cancelled",
+              "interrupted",
+              "invalid_input"
+            ]
+          },
+          "evals": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "best_verdict": {
+            "oneOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "PASS",
+                  "FAIL",
+                  "INCOMPLETE",
+                  "SIM_ERROR",
+                  "INVALID_INPUT"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "best_candidate_id": {
+            "oneOf": [
+              {
+                "type": "string",
+                "maxLength": 21
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "independently_verified": {
+            "const": false
+          },
+          "meaning": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "design_id",
+          "state",
+          "termination",
+          "evals",
+          "best_verdict",
+          "best_candidate_id",
+          "independently_verified",
+          "meaning"
+        ]
+      },
+      "async": true,
+      "writes": [
+        "search"
+      ],
+      "partialOnCancel": true
+    },
+    {
+      "id": "show_result",
+      "title": "Show a design's results",
+      "titleI18n": {
+        "zh-TW": "顯示設計結果"
+      },
+      "description": "Put an information card for a saved design on a document: the last check, the last search, and whether they are out of date.",
+      "target": "document-or-new",
+      "needs": [
+        "module.storage.write",
+        "canvas.write",
+        "workspace.write"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "design": {
+            "type": "string",
+            "maxLength": 15,
+            "pattern": "^md:[0-9a-f]{12}$"
+          }
+        },
+        "required": [
+          "design"
+        ]
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "design_id": {
+            "type": "string",
+            "maxLength": 15,
+            "pattern": "^md:[0-9a-f]{12}$"
+          },
+          "stale": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "design_id",
+          "stale"
+        ]
+      }
+    }
+  ]
+}

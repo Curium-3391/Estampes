@@ -363,6 +363,10 @@ Setup (administrator):
 3. Enable the module in the Store; it needs the administrator's approval because it sends images to an external host.
 4. Give the AI a night-sky photo and ask it to solve it. It starts a job, checks it with `get_module_job`, and when done the canvas shows the named objects. A failed job says why (no key set, key refused, no stored copy of the image, unsupported format, or Astrometry.net could not solve it).
 
+## Circuit engine (`org.estampes.pavane`)
+
+Simulates, checks and sizes analog circuits with the Pavane SDK in an optional offline sidecar. See [PAVANE.md](PAVANE.md).
+
 ## Roadmap
 
 Each phase is its own change and keeps the rules above.

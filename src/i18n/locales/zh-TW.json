@@ -238,6 +238,7 @@
   "perm.canvasRead": "讀取目標畫布上的物件與標記摘要",
   "perm.canvasWrite": "在目標畫布新增、修改自己建立的物件",
   "perm.casCompute": "使用本機的 SymPy 計算服務（只傳送算式，不連外網）",
+  "perm.pavaneCompute": "使用本機的 Pavane 電路引擎（只傳送電路與規格，不連外網）",
   "perm.moduleSecrets": "使用管理員設定的 API 金鑰等密鑰（模組看不到原文）",
   "perm.uiSandboxedFrame": "在隔離的框架裡執行模組自帶的網頁程式（無網路、無法讀取你的帳號與其他資料）",
   "perm.moduleStorageWrite": "在伺服器保存自己的設定與資料",

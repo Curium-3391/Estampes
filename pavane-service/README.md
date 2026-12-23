@@ -1,9 +1,10 @@
 # Pavane sidecar
 
-The circuit engine for the planned `org.estampes.pavane` module (#386): the
+The circuit engine of the `org.estampes.pavane` module
+([docs/PAVANE.md](../docs/PAVANE.md), #386): the
 Pavane SDK and ngspice behind a Unix socket, built like the calculator
-(`cas-service/`). It is optional. Estampes does not use it yet and works
-unchanged without it.
+(`cas-service/`). It is optional: without it Estampes works unchanged and only
+that module says it cannot run.
 
 ## Build and run
 

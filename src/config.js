@@ -71,6 +71,7 @@ export const config = Object.freeze({
   tunnelMetrics: str("ESTAMPES_TUNNEL_METRICS"),
   // Unix socket of the separate SymPy service (cas-service/). Empty = no calculator.
   casSocket: str("ESTAMPES_CAS_SOCKET"),
+  pavaneSocket: str("ESTAMPES_PAVANE_SOCKET"),
   // Optional: ESTAMPES_ADMIN_KEY overrides the generated <storage>/admin-key.
   adminKey: (process.env.ESTAMPES_ADMIN_KEY ?? "").trim(),
   // Install module packages that carry no signature (they are always shown as high risk).

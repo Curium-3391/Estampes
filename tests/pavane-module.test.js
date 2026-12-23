@@ -1,0 +1,221 @@
+// The Pavane module: designs, checks and searches kept as models, and Estampes
+// unaffected when the engine is absent or down. The engine here is either a fake
+// that speaks pavane-rpc/1, or (when PAVANE_SDK_SRC names a checkout's sdk/src
+// and ngspice is installed) the real sidecar and SDK.
+import test from "node:test";
+import assert from "node:assert/strict";
+import net from "node:net";
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createModuleHost } from "../src/modules/index.js";
+import { createBlankCanvas } from "../src/scene/blank-canvas.js";
+import { canvasObjects } from "../src/scene/scene-ops.js";
+import { ensureImage } from "../src/storage.js";
+import { createRecordStore } from "../src/uva/record-store.js";
+import { createModelStore } from "../src/models/store.js";
+import { exportModels } from "../src/models/export.js";
+import { hashJson } from "../src/documents/validation.js";
+import { createPavaneClient } from "../src/pavane/client.js";
+import { configure, health } from "../src/builtin-modules/pavane/index.js";
+
+const PAVANE = "org.estampes.pavane", GRAPH = "org.estampes.graph";
+const H = (c) => "sha256:" + c.repeat(64);
+const IR = { schema: "circuit-ir/1", components: [{ id: "r1", type: "resistor", params: { r: 1000 } }] };
+const CRITERIA = [{ metric: "dc_gain_db", min: 30 }];
+
+const binding = (ir, spec) => ({ circuit_ir_hash: H(ir.components[0].params.r === 1000 ? "a" : "b"), candidate_id: "cand-" + (ir.components[0].params.r === 1000 ? "a" : "b").repeat(16),
+  analysis_config_hash: H("c"), constraint_set_hash: spec ? H("d") : null, model_id: "level1", model_hash: H("e"), pdk_hash: null, sdk_version: "fake",
+  ngspice_version: "ngspice-fake", instrument_version: "fake", seed: null, evidence_refs: ["ev-1", "ev-2"] });
+const checkReply = ({ ir, spec }) => ({ verdict: "FAIL", reason: "CRITERION_FAIL", axioms: [{ id: "a.rule", severity: "HARD", status: "PASS", note: "", description: "x" }],
+  criteria: [{ id: "dc_gain_db", metric: "dc_gain_db", min: 30, max: null, status: "FAIL", measured: { "ev-1": 40, "ev-2": 20 }, worst_condition: {}, note: "", evidence_refs: [] }],
+  evidence: ["ev-1", "ev-2"].map((id, i) => ({ id, converged: true, instrument_failure: null, observations: { dc_gain_db: i ? 20 : 40 } })),
+  binding: binding(ir, spec), warnings: [], independently_verified: false });
+
+// A fake sidecar. `behaviour.search` may send progress frames and never answer.
+async function fakeEngine(t, behaviour = {}) {
+  const dir = await mkdtemp(join(tmpdir(), "pv-")), path = join(dir, "p.sock"), seen = [], closed = [];
+  const server = net.createServer((socket) => {
+    let buf = Buffer.alloc(0);
+    const send = (m) => { const body = Buffer.from(JSON.stringify(m)), head = Buffer.alloc(4); head.writeUInt32BE(body.length); socket.write(Buffer.concat([head, body])); };
+    socket.on("error", () => {});
+    socket.on("close", () => closed.push(true));
+    socket.on("data", (d) => {
+      buf = Buffer.concat([buf, d]);
+      if (buf.length < 4 || buf.length < 4 + buf.readUInt32BE(0)) return;
+      const { id, method, params } = JSON.parse(buf.subarray(4).toString("utf8"));
+      seen.push({ method, params });
+      const ok = (result) => send({ v: 1, id, ok: true, result });
+      const progress = (p) => send({ v: 1, id, progress: p });
+      if (behaviour[method]) return behaviour[method]({ params, ok, progress });
+      if (method === "hello") return ok({ protocol: "pavane-rpc/1", sdkVersion: "fake", sdkHash: H("f"), ngspiceVersion: "ngspice-fake" });
+      if (method === "check") return ok(checkReply(params));
+      if (method === "simulate") return ok({ status: "OK", evidence: [{ id: "ev-1", converged: true, instrument_failure: null, observations: { dc_gain_db: 40, "opa.internal": 1 } }], binding: binding(params.ir), independently_verified: false });
+      return send({ v: 1, id, ok: false, error: { code: "unsupported", message: "no" } });
+    });
+  });
+  await new Promise((r) => server.listen(path, r));
+  t.after(async () => { server.close(); await rm(dir, { recursive: true, force: true }); });
+  return { path, seen, closed };
+}
+
+function fakeService() {
+  const held = new Map();
+  return { noteMirror() {}, recordKeys: async () => [...held.keys()], recordState: async (key) => held.get(key) ?? null,
+    async syncRecord({ key, value, seq, log }) { held.set(key, { value, seq, log, valueHash: hashJson(value) }); return { status: "created", sourceHash: hashJson(value), logHash: hashJson(log ?? []), seq }; } };
+}
+
+async function setup(t, socketPath) {
+  const storage = await mkdtemp(join(tmpdir(), "pavane-module-"));
+  t.after(() => rm(storage, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
+  const h = await createModuleHost({ storageDir: storage, coreVersion: "0.22.0", canvases: { ensure: ensureImage, create: createBlankCanvas, save: async () => {} } });
+  configure({ client: createPavaneClient({ socketPath }) });
+  t.after(() => configure({ client: null }));
+  const records = await createRecordStore({ service: fakeService(), storageDir: storage, idleMs: 600000, retryEveryMs: 0 });
+  t.after(() => records.close());
+  h.models = createModelStore({ records });
+  const change = async (action, id) => { const plan = await h.lifecycle.prepare(action, id); return h.lifecycle.commit(plan.planId, { consent: plan.consent }); };
+  const run = (capability, params, extra = {}) => h.router.execute({ module: PAVANE, capability, params, ...extra });
+  const job = async (capability, params, ms = 60000) => {
+    const out = await h.router.jobs.wait((await run(capability, params)).job.id, ms);
+    assert.equal(out.status, "done", out.error);
+    return out;
+  };
+  const stored = async (model) => (await exportModels({ records })).instances.filter((i) => i.model === model);
+  return { h, change, run, job, stored };
+}
+
+test("with no engine configured or running, Estampes works and the module says why it cannot", async (t) => {
+  const s = await setup(t, "");
+  await s.change("enable", GRAPH);
+  const plot = await s.h.router.execute({ module: GRAPH, capability: "plot_function", params: { expression: "x^2" }, newCanvas: {} });
+  assert.equal(canvasObjects(plot.entry).length > 0, true);
+  await assert.rejects(s.run("simulate_netlist", { netlist: "x" }), /Only the user can enable/);
+  await s.change("enable", PAVANE);
+  await assert.rejects(s.run("simulate_netlist", { netlist: "x" }), /not configured/);
+  assert.equal((await health()).available, false);
+  configure({ client: createPavaneClient({ socketPath: join(tmpdir(), "no-such-pavane.sock") }) });
+  await assert.rejects(s.run("simulate_netlist", { netlist: "x" }), /not reachable/);
+  assert.equal((await health()).available, false);
+});
+
+test("an engine speaking another protocol is reported unavailable", async (t) => {
+  const engine = await fakeEngine(t, { hello: ({ ok }) => ok({ protocol: "pavane-rpc/9" }) });
+  await setup(t, engine.path);
+  const h = await health();
+  assert.equal(h.available, false);
+  assert.match(h.reason, /pavane-rpc\/9/);
+});
+
+test("simulate stores nothing and leaves out internal readings", async (t) => {
+  const engine = await fakeEngine(t);
+  const s = await setup(t, engine.path);
+  await s.change("enable", PAVANE);
+  const r = await s.run("simulate_netlist", { ir_json: JSON.stringify(IR) });
+  assert.deepEqual(r.data.evidence[0].metrics, [{ name: "dc_gain_db", value: 40 }]);
+  assert.equal(r.data.independently_verified, false);
+  assert.deepEqual(await s.stored("design"), []);
+});
+
+test("save, check and show: results are bound to the design and go stale when it changes", async (t) => {
+  const engine = await fakeEngine(t);
+  const s = await setup(t, engine.path);
+  await s.change("enable", PAVANE);
+  const saved = await s.job("save_design", { name: "amp", ir_json: JSON.stringify(IR), criteria: CRITERIA });
+  const id = saved.models[0].id;
+  await s.job("check_design", { design: id });
+  await s.job("check_design", { design: id });
+  const [check, ...more] = await s.stored("check");
+  assert.equal(more.length, 0, "one check instance per design, updated in place");
+  assert.equal(check.revision, 2);
+  assert.equal(check.value.verdict, "FAIL");
+  assert.deepEqual([check.value.criteria[0].worst_value, check.value.criteria[0].worst_condition], [20, 1]);
+  assert.deepEqual(check.value.evidence.map((e) => e.values), [[40], [20]]);
+  assert.equal(check.value.independently_verified, false);
+
+  const card = await s.run("show_result", { design: id }, { newCanvas: {} });
+  assert.equal(card.data.stale, false);
+  const object = canvasObjects(card.entry).find((o) => o.type === "info-card");
+  assert.ok(object.props.rows.some((r) => r.value.includes("FAIL")));
+  assert.ok(object.props.rows.some((r) => r.value.includes("不是設計驗證")));
+
+  const again = await s.job("save_design", { name: "amp", ir_json: JSON.stringify({ ...IR, components: [{ ...IR.components[0], params: { r: 2000 } }] }), criteria: CRITERIA });
+  assert.equal(again.models[0].id, id, "the same name replaces the design");
+  assert.equal((await s.run("show_result", { design: id }, { newCanvas: {} })).data.stale, true);
+});
+
+test("a refused circuit is not saved", async (t) => {
+  const engine = await fakeEngine(t, { check: ({ ok }) => ok({ verdict: "INVALID_INPUT", status: "INVALID_INPUT", diagnostics: [{ line: 3, code: "NETLIST_LINE", message: "not allowed" }] }) });
+  const s = await setup(t, engine.path);
+  await s.change("enable", PAVANE);
+  const out = await s.h.router.jobs.wait((await s.run("save_design", { name: "bad", netlist: ".include /etc/passwd", criteria: CRITERIA })).job.id, 10000);
+  assert.equal(out.status, "failed");
+  assert.match(out.error, /line 3: not allowed/);
+  assert.deepEqual(await s.stored("design"), []);
+});
+
+const best = { ir: IR, candidate_id: "cand-" + "a".repeat(16), score: -0.2, verdict_at_search: "FAIL", eval: 0 };
+const variables = [{ component: "r1", param: "r", min: 100, max: 5000 }];
+const row = { eval: 0, candidate_id: best.candidate_id, score: -0.2, verdict: "FAIL", accepted: true };
+async function designed(t, behaviour) {
+  const engine = await fakeEngine(t, behaviour);
+  const s = await setup(t, engine.path);
+  await s.change("enable", PAVANE);
+  const id = (await s.job("save_design", { name: "amp", ir_json: JSON.stringify(IR), criteria: CRITERIA })).models[0].id;
+  return { ...s, engine, id };
+}
+
+test("a finished search stores its history and best candidate, unverified", async (t) => {
+  const s = await designed(t, { search: ({ ok }) => ok({ status: "OK", termination: "max_evals", partial: false, evals: 1, best, history: [{ ...row, move: null }], elapsed_s: 1,
+    binding: { ...binding(IR, {}), seed: 0 }, independently_verified: false }) });
+  const out = await s.job("size_search", { design: s.id, variables });
+  assert.equal(out.data.state, "complete");
+  const [search] = await s.stored("search");
+  assert.equal(search.value.best.circuit_ir_hash, H("a"), "the hash comes from the engine");
+  assert.deepEqual(search.value.history, [row]);
+  assert.equal(search.value.independently_verified, false);
+});
+
+test("cancelling a search keeps what it had reported and stops the engine", async (t) => {
+  const s = await designed(t, { search: ({ progress }) => progress({ eval: 0, max_evals: 40, best_score: -0.2, best_verdict: "FAIL", row, best: { ...best, circuit_ir_hash: H("a") } }) });
+  const { job } = await s.run("size_search", { design: s.id, variables });
+  for (let i = 0; i < 100 && !s.h.router.jobs.get(job.id).progress; i++) await new Promise((r) => setTimeout(r, 20));
+  const before = s.engine.closed.length;
+  await s.h.router.cancelJob(job.id).ending;
+  for (let i = 0; i < 100 && s.engine.closed.length === before; i++) await new Promise((r) => setTimeout(r, 20));
+  assert.equal(s.engine.closed.length > before, true, "the connection is closed, which kills the engine's work");
+  const [search] = await s.stored("search");
+  assert.equal(search.partial, true);
+  assert.equal(search.value.state, "partial");
+  assert.equal(search.value.best.candidate_id, best.candidate_id);
+  assert.deepEqual(search.value.history, [row]);
+});
+
+// ---- the real engine ---------------------------------------------------------
+const sdk = process.env.PAVANE_SDK_SRC ?? "";
+const real = sdk && existsSync(join(sdk, "pavane_sdk")) && spawnSync("ngspice", ["-v"]).status === 0;
+
+test("real SDK and ngspice: netlist to saved design, check and search", { skip: !real && "set PAVANE_SDK_SRC to the SDK's sdk/src and install ngspice", timeout: 300000 }, async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "pv-real-")), path = join(dir, "p.sock");
+  const child = spawn(process.env.PYTHON ?? "python3", ["-m", "estampes_pavane"], { stdio: ["ignore", "pipe", "inherit"],
+    env: { ...process.env, ESTAMPES_PAVANE_SOCKET: path, PYTHONPATH: ["pavane-service", sdk].join(":") } });
+  t.after(async () => { child.kill(); await rm(dir, { recursive: true, force: true }); });
+  await new Promise((r, j) => { child.stdout.once("data", r); child.once("exit", (c) => j(new Error("sidecar exited " + c))); });
+  const s = await setup(t, path);
+  await s.change("enable", PAVANE);
+  const netlist = await readFile(new URL("./fixtures/pavane-5t-level1.sp", import.meta.url), "utf8");
+  assert.equal((await s.run("simulate_netlist", { netlist })).data.status, "OK");
+  const id = (await s.job("save_design", { name: "5T", netlist, criteria: [{ metric: "dc_gain_db", min: 30 }, { metric: "gbw_hz", min: 1e12 }],
+    conditions: [{ temp_c: 27 }, { temp_c: 85 }] }, 200000)).models[0].id;
+  assert.equal((await s.job("check_design", { design: id }, 200000)).data.verdict, "FAIL");
+  assert.equal((await s.run("show_result", { design: id }, { newCanvas: {} })).data.stale, false);
+  const [design] = await s.stored("design");
+  const first = JSON.parse(design.value.ir_json).components.find((c) => c.params.w);
+  const out = await s.job("size_search", { design: id, variables: [{ component: first.id, param: "w", min: first.params.w / 4, max: first.params.w * 4 }], max_evals: 3 }, 200000);
+  assert.equal(out.data.state, "complete");
+  const [search] = await s.stored("search");
+  assert.match(search.value.best.circuit_ir_hash, /^sha256:/);
+  assert.equal(search.value.history.length, 3);
+});
