@@ -6,6 +6,7 @@ import { z } from "zod";
 import { checkRenderer } from "./renderers.js";
 import { checkSchema } from "./json-schema.js";
 import { PERMISSION_NAMES } from "./permissions.js";
+import { READ_PERMISSION, readName } from "./shared-models.js";
 import { isVersion, parseRange, satisfies } from "./semver.js";
 
 export const MODULE_SCHEMA = "estampes.module/1";
@@ -173,6 +174,12 @@ export const ManifestSchema = z.object({
   panels: z.array(Panel).max(8).optional(),
 }).strict();
 
+// #389: another module's model type, named by the reader. `dataVersions` are the versions it understands; `as` is the name it goes by here.
+const SharedRead = z.object({
+  module: z.string().regex(MODULE_ID), model: z.string().regex(MODEL_ID),
+  dataVersions: z.array(z.number().int().min(1).max(1000)).min(1).max(8),
+  as: z.string().regex(MODEL_ID).optional(),
+}).strict();
 // v2 differs from v1 in four fields: the schema string, `runtime.abi` (a
 // required integer), and per capability a document `target` and an explicit
 // `needs` (v1's optional `permissions` subset).
@@ -191,6 +198,8 @@ const CapabilityV2 = Capability.omit({ permissions: true, target: true }).extend
   // #85 V1: the model types (manifest `models`) this capability may write. It returns `models` in its output instead of `operations`; the two
   // cannot be mixed in one answer. A capability that writes needs module.storage.write.
   writes: z.array(z.string().regex(MODEL_ID)).max(8).optional(),
+  // #389: model types of OTHER modules this capability reads through ctx.shared. Built-in modules only, like `uses`. Read-only.
+  reads: z.array(SharedRead).min(1).max(8).optional(),
   // #390: for a background job that writes models. It may report a partial result while it works (ctx.checkpoint), and the core writes the
   // latest one, marked `partial`, if the job is cancelled or runs out of time. Built-in modules only for now. Default: nothing is written.
   partialOnCancel: z.boolean().optional(),
@@ -211,6 +220,8 @@ const CapabilityV2 = Capability.omit({ permissions: true, target: true }).extend
 // independent of any canvas or view. `dataVersion` is the version this module writes; `readsVersions` lists the older versions it can still
 // read (default: only its own), and an instance of any other version is kept untouched and not opened.
 const ModelType = z.object({
+  // #389: ["read"] lets other modules that the person approved read this type's instances. Nothing is shared without it.
+  exports: z.array(z.literal("read")).max(1).optional(),
   id: z.string().regex(MODEL_ID),
   title: Text(60).optional(), titleI18n: I18n(60).optional(),
   dataVersion: z.number().int().min(1).max(1000),
@@ -223,7 +234,8 @@ const ModelType = z.object({
 const View = z.object({
   id: z.string().regex(/^[a-z][a-z0-9-]{0,30}$/),
   title: Text(60), titleI18n: I18n(60).optional(),
-  reads: z.array(z.string().regex(MODEL_ID)).max(8).default([]),
+  // An own model id, or another module's shared model (#389).
+  reads: z.array(z.union([z.string().regex(MODEL_ID), SharedRead])).max(8).default([]),
   actions: z.array(z.string().regex(CAPABILITY_ID)).max(16).default([]),
   // Short-lived state of the drawing (a drag, a running simulation). Never stored by the core.
   ephemeral: z.object({ schema: z.record(z.string(), z.unknown()) }).strict().optional(),
@@ -260,8 +272,9 @@ export function runtimeManifest(m) {
   const uses = Object.fromEntries(m.capabilities.filter((c) => c.uses?.length).map((c) => [c.id, c.uses]));
   const writes = Object.fromEntries(m.capabilities.filter((c) => c.writes?.length).map((c) => [c.id, c.writes]));
   const models = Object.fromEntries((m.models ?? []).map((t) => [t.id, t]));
+  const reads = Object.fromEntries(m.capabilities.filter((c) => c.reads?.length).map((c) => [c.id, c.reads]));
   const outputs = Object.fromEntries(m.capabilities.filter((c) => c.outputSchema).map((c) => [c.id, c.outputSchema]));
-  return { ...v1View(m), schema: MODULE_SCHEMA_V2, v2: { abi: m.runtime.abi, targets: Object.fromEntries(m.capabilities.map((c) => [c.id, c.target])), ...(Object.keys(derives).length ? { derives } : {}), ...(Object.keys(adopt).length ? { adopt } : {}), ...(Object.keys(uses).length ? { uses } : {}), ...(Object.keys(writes).length ? { writes } : {}), ...(Object.keys(models).length ? { models } : {}), ...(Object.keys(outputs).length ? { outputs } : {}) } };
+  return { ...v1View(m), schema: MODULE_SCHEMA_V2, v2: { abi: m.runtime.abi, targets: Object.fromEntries(m.capabilities.map((c) => [c.id, c.target])), ...(Object.keys(derives).length ? { derives } : {}), ...(Object.keys(adopt).length ? { adopt } : {}), ...(Object.keys(uses).length ? { uses } : {}), ...(Object.keys(writes).length ? { writes } : {}), ...(Object.keys(models).length ? { models } : {}), ...(Object.keys(outputs).length ? { outputs } : {}), ...(Object.keys(reads).length ? { reads } : {}) } };
 }
 
 // What changed between two ABI versions of a module, for the Store.
@@ -410,18 +423,40 @@ export function validateManifest(raw, { coreVersion, v2 = false, builtin = false
         if (original.runtime.kind !== "builtin") throw new ManifestError(where + ".partialOnCancel: only built-in modules can report a partial result yet");
       }
     });
+    // #389: a read of another module's model needs the permission, never names the module itself, and goes by a name that is not taken.
+    const checkShared = (list, where, permissions) => {
+      const names = new Set();
+      list.forEach((r, i) => {
+        const at = where + "[" + i + "]", name = readName(r);
+        if (names.has(name)) throw new ManifestError(at + ": " + name + " is read twice; give one of them another name with `as`");
+        names.add(name);
+        if (typeof r === "string") return;
+        if (r.module === m.id) throw new ManifestError(at + ": a module names its own models by id, without `module`");
+        if (modelIds.has(name)) throw new ManifestError(at + ": " + name + " is one of this module's own models; give the other one a name with `as`");
+        if (!permissions.includes(READ_PERMISSION)) throw new ManifestError(at + ": reading another module's model needs " + READ_PERMISSION);
+      });
+      return names;
+    };
+    original.capabilities.forEach((c, i) => {
+      if (!c.reads) return;
+      const where = "manifest.capabilities[" + i + "] (" + c.id + ").reads";
+      if (m.runtime.kind !== "builtin") throw new ManifestError(where + ": only built-in modules read other modules' models from a capability (a view may)");
+      checkShared(c.reads, where, c.needs);
+    });
     const viewIds = new Set();
     (original.views ?? []).forEach((v, i) => {
       const where = "manifest.views[" + i + "] (" + v.id + ")";
       if (viewIds.has(v.id)) throw new ManifestError(where + ": duplicate id");
       viewIds.add(v.id);
-      for (const r of v.reads) if (!modelIds.has(r)) throw new ManifestError(where + ".reads: no model " + r + " in manifest.models");
+      for (const r of v.reads) if (typeof r === "string" && !modelIds.has(r)) throw new ManifestError(where + ".reads: no model " + r + " in manifest.models");
+      const names = [...checkShared(v.reads, where + ".reads", original.permissions)];
+      const shared = new Set(v.reads.filter((r) => typeof r !== "string").map(readName));
       for (const a of v.actions) if (!ids.has(a)) throw new ManifestError(where + ".actions: no capability " + a);
       if (v.ephemeral) {
         try { checkSchema(v.ephemeral.schema, where + ".ephemeral.schema"); } catch (error) { throw new ManifestError(error.message); }
         if (v.ephemeral.schema.type !== "object") throw new ManifestError(where + ".ephemeral.schema: must be an object schema");
       }
-      try { checkRenderer(v.renderer, { view: v, permissions: original.permissions, models: Object.fromEntries((original.models ?? []).map((t) => [t.id, t])), actions: Object.fromEntries(original.capabilities.map((c) => [c.id, c])) }); } catch (error) { throw new ManifestError(where + ".renderer: " + error.message); }
+      try { checkRenderer(v.renderer, { view: { ...v, reads: names }, shared, permissions: original.permissions, models: Object.fromEntries((original.models ?? []).map((t) => [t.id, t])), actions: Object.fromEntries(original.capabilities.map((c) => [c.id, c])) }); } catch (error) { throw new ManifestError(where + ".renderer: " + error.message); }
     });
   }
   const panelIds = new Set();

@@ -19,6 +19,7 @@
 //   <storage>/modules/packages/<id>/<version>/package.json   verified, read-only
 //   <storage>/modules/lock.json                  active digest and history per module
 //   <storage>/modules/trusted-keys.json          [{keyId, publicKey (PEM), publisher, scopes}]
+import { describeReads, sharedKeysOf } from "./shared-models.js";
 import { createHash, createPublicKey, createPrivateKey, sign as edSign, verify as edVerify, generateKeyPairSync } from "node:crypto";
 import { chmod, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -309,7 +310,7 @@ export function createPackages({ dir, registry, audit, runtimes, coreVersion, tr
       // Catalog and record change in the same tick so nothing runs the new
       // manifest under the old grants (or the reverse) while the file saves.
       registry.addPackage(v.manifest, runtimeFor(v), infoOf(v, { installedAt: now }));
-      await registry.setRecord(id, { source: "package", state, version: v.manifest.version, granted, previous });
+      await registry.setRecord(id, { source: "package", state, version: v.manifest.version, granted, grantedReads: granted.length ? sharedKeysOf(v.manifest) : [], previous });
     } catch (error) {
       await lock.write(priorLock).catch(() => {});
       // The catalog already points at the new version: put the old one back.
@@ -339,7 +340,7 @@ export function createPackages({ dir, registry, audit, runtimes, coreVersion, tr
         const v = await findInInbox(id, options.version);
         const requested = v.manifest.permissions;
         const risk = !v.signer ? "high" : riskOf(requested);
-        return { name: localized(v.manifest, "name"), toVersion: v.manifest.version, requested, diff: permissionDiff([], requested), risk, requiresAdmin: true, abi: abiChange(undefined, v.manifest.v2?.abi),
+        return { name: localized(v.manifest, "name"), toVersion: v.manifest.version, requested, diff: permissionDiff([], requested), risk, requiresAdmin: true, abi: abiChange(undefined, v.manifest.v2?.abi), reads: describeReads(v.manifest, registry),
           notes: ["Package digest " + v.digest.slice(0, 16) + "…", ...(v.signer ? ["Signed by " + v.signer.publisher + " (" + v.signer.keyId + ")"] : []), ...v.warnings],
           dataFlow: v.manifest.network ? "Requests go to " + v.manifest.network.allow.join(", ") + ". " + v.manifest.network.dataFlow : null,
           options: { id, version: v.manifest.version, digest: v.digest } };
@@ -370,7 +371,7 @@ export function createPackages({ dir, registry, audit, runtimes, coreVersion, tr
         const fromKey = mod.package?.keyId ?? null, toKey = v.signer?.keyId ?? null;
         const signer = { from: fromKey, to: toKey, changed: fromKey !== toKey };
         const risk = !v.signer || signer.changed ? "high" : riskOf(diff.added.length ? diff.added : []);
-        return { name: localized(v.manifest, "name"), toVersion: v.manifest.version, requested, diff, risk, requiresAdmin: true, abi: abiChange(mod.manifest.v2?.abi, v.manifest.v2?.abi), signer,
+        return { name: localized(v.manifest, "name"), toVersion: v.manifest.version, requested, diff, risk, requiresAdmin: true, reads: describeReads(v.manifest, registry), abi: abiChange(mod.manifest.v2?.abi, v.manifest.v2?.abi), signer,
           notes: [...(signer.changed ? ["The signing key changed (" + (fromKey ?? "unsigned") + " → " + (toKey ?? "unsigned") + "): confirm you trust the new signer before approving."] : []), ...(diff.added.length ? ["The new version asks for more permissions; approving this grants them."] : []), "Previous version " + mod.record.version + " stays available for rollback.",
             "Package digest " + v.digest.slice(0, 16) + "…", ...v.warnings],
           dataFlow: v.manifest.network ? "Requests go to " + v.manifest.network.allow.join(", ") + ". " + v.manifest.network.dataFlow : null,
@@ -401,7 +402,7 @@ export function createPackages({ dir, registry, audit, runtimes, coreVersion, tr
         if (mod.source !== "package" || !prev) throw new LifecycleError(mod.manifest.id + " has no earlier version to go back to", "noop");
         const v = await loadVersion(mod.manifest.id, prev.version, prev.sha256);
         return { name: localized(v.manifest, "name"), toVersion: prev.version, requested: v.manifest.permissions, diff: permissionDiff(mod.record.granted ?? [], v.manifest.permissions),
-          risk: "low", requiresAdmin: false, notes: ["Restores the exact bytes of " + prev.version + " that were verified earlier."], options: { id: mod.manifest.id, version: prev.version, digest: prev.sha256, from: mod.record.version } };
+          risk: "low", requiresAdmin: false, reads: describeReads(v.manifest, registry), notes: ["Restores the exact bytes of " + prev.version + " that were verified earlier."], options: { id: mod.manifest.id, version: prev.version, digest: prev.sha256, from: mod.record.version } };
       },
       async commit(mod, plan) {
         const { id, version, digest, from } = plan.options;

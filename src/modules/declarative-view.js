@@ -41,11 +41,16 @@ function i18n(where, v, max = 120) {
   for (const [k, t] of Object.entries(v)) { if (!/^[a-z]{2}(-[A-Za-z]{2,4})?$/.test(k)) fail(where, "bad locale " + JSON.stringify(k)); text(where + "." + k, t, max); }
 }
 
-// The schema property a pointer reaches, or an Error naming where it stops.
-function leaf(where, model, path) {
+function pointerShape(where, path) {
   if (typeof path !== "string" || !path.startsWith("/")) fail(where + ".path", "must be a JSON pointer such as /a or /inputs/a");
   const segments = path.slice(1).split("/");
   if (segments.length > 4 || segments.some((s) => !SEGMENT.test(s))) fail(where + ".path", "at most 4 segments of letters, digits, _ or -");
+  return segments;
+}
+
+// The schema property a pointer reaches, or an Error naming where it stops.
+function leaf(where, model, path) {
+  const segments = pointerShape(where, path);
   let node = model.schema;
   for (const s of segments) {
     if (node?.type !== "object" || !isObject(node.properties) || !(s in node.properties)) fail(where + ".path", path + " is not a property of the model " + model.id);
@@ -93,13 +98,17 @@ export function validateDeclarative(payload, ctx) {
     text(where + ".label", node.label); i18n(where + ".labelI18n", node.labelI18n);
     if (node.model !== undefined || node.type === "readout" || ["toggle", "number", "select"].includes(node.type)) {
       if (!ctx.view.reads.includes(node.model)) fail(where + ".model", JSON.stringify(node.model) + " is not one of the view's reads (" + ctx.view.reads.join(", ") + ")");
-      const prop = leaf(where, ctx.models[node.model], node.path);
+      // Another module's model (#389): read-only, and its schema is that module's, so only a readout and only the pointer's shape are checked.
+      const shared = ctx.shared?.has(node.model);
+      if (shared && node.type !== "readout") fail(where + ".model", node.model + " belongs to another module and can only be shown with a readout");
+      const prop = shared ? (pointerShape(where, node.path), {}) : leaf(where, ctx.models[node.model], node.path);
       const want = { toggle: ["boolean"], number: ["integer", "number"] }[node.type];
       if (want && !want.includes(prop.type)) fail(where + ".path", "a " + node.type + " needs a " + want.join(" or ") + " field, " + node.path + " is " + prop.type);
     }
     if (node.type === "readout") { if (node.format !== undefined && !FORMATS.has(node.format)) fail(where + ".format", "text, bit or yes-no"); return; }
     if (CONTROLS.has(node.type)) {
       if (!ctx.view.actions.includes(node.action)) fail(where + ".action", JSON.stringify(node.action) + " is not one of the view's actions (" + ctx.view.actions.join(", ") + ")");
+      if (ctx.shared?.has(node.model ?? ctx.view.reads[0]) && Object.values(node.params ?? {}).some((v) => v?.$ === "instance" || v?.$ === "revision")) fail(where + ".params", "$instance and $revision are of this module's own models; name one in `model`");
       params(where, node, ctx);
     }
     if (node.type === "number") for (const k of ["min", "max", "step"]) if (node[k] !== undefined && !Number.isFinite(node[k])) fail(where + "." + k, "must be a number");
