@@ -4,6 +4,24 @@ The version in `package.json` is the single source of truth. Earlier milestone d
 
 ## Unreleased
 
+## 0.21.0 — Draw on the canvas, Graphs, flows and two languages
+
+Highlights since 0.20.1; the full list follows.
+
+- Drawing: you and the assistant can draw figures on the canvas, not only annotations.
+- Graphs as documents, with marks fixed to the axes or pinned to a curve, and an eraser.
+- Large images and measuring: region sets, data frames and calibration, `trace_to_data`, scratch marks.
+- Modules and flows: module data and views, `estampes.module/2` (on by default), flows that chain steps.
+- English and Traditional Chinese interfaces.
+
+Before you upgrade:
+
+- A deployment that used to show Chinese should set `ESTAMPES_DEFAULT_LOCALE=zh-TW`.
+- Back up the data volume first. Older builds may not open, or may silently leave out, data written by this one (see the entries below and [Releasing: roll back](docs/RELEASE.md#roll-back)).
+- Refresh the connector's tools and start a new conversation.
+
+Much of this was tested only in-process or with a scripted host; each entry says what was checked on a real one.
+
 - Drawing on the canvas yourself: line, box, circle, ellipse and polygon tools (fill, dashed), and in Select mode a figure can be moved, resized, turned, copied or deleted. Figures placed on axes can only be deleted. No stored-format change. Tested with the scripted host; not run on a real host.
 - Graph: `draw_circle`, `draw_point` and `draw_line` draw one figure from single number inputs, so flow steps can draw computed geometry (on the canvas or on axes).
 - Drawing: `present_visual` and `draw_on_canvas` take `shapes` (lines, polygons, rectangles, circles, ellipses, arcs, arrows, Bézier paths, dots, lettering; colour, translucent fill, width, dash) and `removeShapes`, for figures that are not annotations and so carry no label or review. The eraser also removes them. No stored-format change. Tested with the scripted host; not run on a real host.
