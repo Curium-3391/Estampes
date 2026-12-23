@@ -283,8 +283,14 @@ body.estampes-background,body.data-only{padding:4px}body.estampes-background mai
 <button data-mode="d-ellipse" aria-pressed="false" data-i18n="vs.shape.ellipse"></button>
 <button data-mode="d-polygon" aria-pressed="false" data-i18n-title="vs.shape.polygon.title" data-i18n="vs.shape.polygon"></button>
 <button id="draw-fill" aria-pressed="false" data-i18n="vs.shape.fill"></button>
+<button id="draw-solid" aria-pressed="false" data-i18n="vs.shape.solid"></button>
 <button id="draw-dash" aria-pressed="false" data-i18n="vs.shape.dash"></button>
+<button id="shape-multi" aria-pressed="false" hidden data-i18n="vs.shape.multi"></button>
 <button id="shape-copy" hidden data-i18n="vs.shape.copy"></button>
+<button id="shape-front" hidden data-i18n="vs.shape.front"></button>
+<button id="shape-back" hidden data-i18n="vs.shape.back"></button>
+<button id="shape-group" hidden data-i18n="vs.shape.group"></button>
+<button id="shape-ungroup" hidden data-i18n="vs.shape.ungroup"></button>
 <button id="shape-delete" hidden data-i18n="vs.objects.delete"></button>
 </div>
 <section id="text-editor" hidden data-i18n-aria-label="vs.text-editor.aria-label">
@@ -292,6 +298,7 @@ body.estampes-background,body.data-only{padding:4px}body.estampes-background mai
 <label data-i18n="vs.textEditor.contentLabel"><textarea id="text-content" maxlength="80" rows="3" data-i18n-aria-label="vs.text-content.aria-label"></textarea></label>
 <label data-i18n="vs.textEditor.sizeLabel"><input id="text-size" type="number" min="6" max="64" value="20" data-i18n-aria-label="vs.text-size.aria-label"></label>
 <label data-i18n="vs.textEditor.colorLabel"><input id="text-color" type="color" value="#579df6" data-i18n-aria-label="vs.text-color.aria-label"></label>
+<label id="text-bold-label"><input id="text-bold" type="checkbox"><span data-i18n="vs.shape.bold"></span></label>
 <button id="text-save" data-i18n="vs.text-save.text"></button><button id="text-delete" data-i18n="vs.text-delete.text"></button>
 <button id="text-undo" data-i18n="vs.text-undo.text"></button><button id="text-redo" data-i18n="vs.text-redo.text"></button><button id="text-refresh" data-i18n="vs.text-refresh.text"></button><button id="text-close" data-i18n="vs.text-close.text"></button>
 <p data-i18n="vs.textEditor.hint"></p>
@@ -1333,7 +1340,7 @@ let objects=[],editingObject=null,canRestoreObjects=false,baseAsObject=false;
 const HEX=/^#[0-9a-fA-F]{6}$/,num=v=>typeof v==="number"&&Number.isFinite(v);
 const cleanObjects=list=>(Array.isArray(list)?list:[]).filter(o=>o&&/^o\d{1,6}$/.test(o.id)&&Array.isArray(o.primitives)).slice(0,200)
  .map(o=>({id:o.id,type:String(o.type??"").slice(0,24),layer:typeof o.layer==="string"?o.layer:null,label:String(o.label??"").slice(0,64),
-   module:typeof o.module==="string"?o.module.slice(0,100):null,locked:o.locked===true,editable:o.editable&&typeof o.editable==="object"?o.editable:null,
+   module:typeof o.module==="string"?o.module.slice(0,100):null,locked:o.locked===true,group:typeof o.group==="string"?o.group.slice(0,40):"",editable:o.editable&&typeof o.editable==="object"?o.editable:null,
    card:o.card&&typeof o.card==="object"&&Array.isArray(o.card.rows)?{title:String(o.card.title??"").slice(0,80),shown:o.card.shown!==false,
      rows:o.card.rows.slice(0,24).filter(r=>r&&typeof r==="object").map(r=>({label:String(r.label??"").slice(0,40),value:String(r.value??"").slice(0,240),
        href:/^https:\/\//.test(String(r.href??""))?String(r.href).slice(0,300):""}))}:null,
@@ -1555,10 +1562,10 @@ function renderObjects(){
      }else if(p?.k==="path"&&Array.isArray(p.pts)&&p.pts.length>=2&&p.pts.length<=5000){
        const pts=p.pts.filter(q=>Array.isArray(q)&&num(q[0])&&num(q[1]));if(pts.length<2)continue;
        const d="M"+pts.map(q=>X(q[0]).toFixed(1)+" "+Y(q[1]).toFixed(1)).join("L")+(p.closed?"Z":"");
-       node("path",{d,fill:HEX.test(p.fill)?p.fill:"none","fill-opacity":HEX.test(p.fill)?.25:1,stroke:HEX.test(p.stroke)?p.stroke:"#888","stroke-width":(num(p.width)?Math.min(p.width,40):2)*u,
+       node("path",{d,fill:HEX.test(p.fill)?p.fill:"none","fill-opacity":HEX.test(p.fill)?(num(p.fillOpacity)?p.fillOpacity:.25):1,stroke:HEX.test(p.stroke)?p.stroke:"#888","stroke-width":(num(p.width)?Math.min(p.width,40):2)*u,
          "stroke-linejoin":"round","stroke-linecap":"round",...(Array.isArray(p.dash)&&p.dash.every(num)?{"stroke-dasharray":p.dash.map(v=>v*u).join(" ")}:{}),...(num(p.opacity)?{opacity:p.opacity}:{})},g);
      }else if(p?.k==="circle"&&num(p.x)&&num(p.y)&&num(p.r)){
-       node("circle",{cx:X(p.x),cy:Y(p.y),r:Math.min(p.r,2000)*u,fill:HEX.test(p.fill)?p.fill:"none",...(HEX.test(p.stroke)?{stroke:p.stroke,"stroke-width":(num(p.width)?p.width:1.5)*u}:{})},g);
+       node("circle",{cx:X(p.x),cy:Y(p.y),r:Math.min(p.r,2000)*u,fill:HEX.test(p.fill)?p.fill:"none",...(num(p.fillOpacity)?{"fill-opacity":p.fillOpacity}:{}),...(HEX.test(p.stroke)?{stroke:p.stroke,"stroke-width":(num(p.width)?p.width:1.5)*u}:{})},g);
      }else if(p?.k==="text"&&num(p.x)&&num(p.y)&&typeof p.text==="string"){
        const t=node("text",{x:X(p.x),y:Y(p.y),"font-size":(num(p.size)?Math.min(p.size,64):14)*u,fill:HEX.test(p.fill)?p.fill:"#222",
          "text-anchor":["start","middle","end"].includes(p.anchor)?p.anchor:"start","dominant-baseline":{hanging:"hanging",middle:"central"}[p.baseline]??"auto",
@@ -1740,7 +1747,7 @@ async function editObject(id,args){
    const r=result?.structuredContent;
    if(result?.isError||r?.kind!=="estampes.scene_objects")throw Error(r?.message||result?.content?.[0]?.text||t("vs.err.failed"));
    setObjects(r.objects);if(typeof r.baseAsObject==="boolean")baseAsObject=r.baseAsObject;canRestoreObjects=!!r.canRestoreObjects;if(Array.isArray(r.layers))setLayers(r.layers);
-   const shown=r.created??id;
+   const shown=r.created??id??args.ids?.join(", ");
    status.textContent=t("vs.objects.done",{what:args.restore?t("vs.objects.restored"):t(r.created?"vs.shape.drawn":args.remove?"vs.objects.removed":"vs.objects.updated",{id:shown}),notes:r.notes?.length?t("vs.paren",{text:r.notes.map(n=>n.note).join(t("vs.sep.semicolon"))}):""});
    return r;
  }catch(err){status.textContent=t("wb.err.notApplied",{message:errText(err)});}
@@ -2095,6 +2102,8 @@ styleTools.addEventListener("click",e=>{
    for(const other of styleTools.querySelectorAll("[data-"+key+"]"))other.setAttribute("aria-pressed",String(other===b));
  }
  restyleSelected();
+ if(b.dataset.color)restyleShapes({color:penStyle.color,...(fillOn()?{fill:penStyle.color}:{})});
+ else if(b.dataset.size)restyleShapes({width:figureWidth()});
 });
 // Only non-default style is stored on the mark.
 const styleFields=()=>({...(penStyle.color!=="blue"?{color:penStyle.color}:{}),...(penStyle.size!=="medium"?{size:penStyle.size}:{}),...(penStyle.pen!=="pen"?{pen:penStyle.pen}:{})});
@@ -2495,7 +2504,8 @@ onKey("keydown",e=>{
  if(arrows[e.key]){e.preventDefault();nudgeSelected(...arrows[e.key]);}
 });
 // Standalone text shares scene objects, source coordinates and layer state.
-const textEditor=scope.querySelector("#text-editor"),textInput=scope.querySelector("#text-content"),textSize=scope.querySelector("#text-size"),textColor=scope.querySelector("#text-color");
+const textEditor=scope.querySelector("#text-editor"),textInput=scope.querySelector("#text-content"),textSize=scope.querySelector("#text-size"),textColor=scope.querySelector("#text-color"),textBold=scope.querySelector("#text-bold");
+const isBold=o=>!!o?.primitives.some(p=>p.k==="text"&&p.weight===700);
 let textSession=null,textDrag=null,textOpening=0,textBusy=false;
 const textContext=()=>JSON.stringify([imageId,pair?.imageId,ws?.id,ws?.items.map(it=>[it.id,it.set])]);
 function textTarget(side){
@@ -2526,12 +2536,14 @@ async function refreshPairText(){
 function fillTextEditor(){
  if(!textSession)return;const p=textSession.props;
  textEditor.hidden=false;scope.querySelector("#text-subject").textContent=(frames?sideTitle(textSession.side)+t("vs.sep.dot"):"")+(textSession.id?t("vs.text.edit"):t("vs.text.new"));textInput.value=p.text??"";textSize.value=String(p.size??15);textColor.value=textSession.displayColor??(HEX.test(p.fill)?p.fill:COLORS[p.fill]??(HEX.test(p.style?.color)?p.style.color:COLORS[p.style?.color])??"#579DF6");
+ textBold.checked=isBold(textSession.id?textObjects(textSession.side).find(o=>o.id===textSession.id):null);
+ scope.querySelector("#text-bold-label").hidden=!!frames;
  textButtons();
 }
 function textButtons(){
  if(!textSession)return;
  for(const id of ["text-save","text-delete"])scope.querySelector("#"+id).disabled=textBusy||textSession.locked||id==="text-delete"&&!textSession.id;
- textInput.readOnly=textSession.locked||textBusy;textSize.disabled=textColor.disabled=textSession.locked||textBusy;
+ textInput.readOnly=textSession.locked||textBusy;textSize.disabled=textColor.disabled=textBold.disabled=textSession.locked||textBusy;
  scope.querySelector("#text-undo").disabled=textBusy||!textSession.history.canUndo;
  scope.querySelector("#text-redo").disabled=textBusy||!textSession.history.canRedo;
  undoBtn.disabled=textBusy||!textSession.history.canUndo;redoBtn.disabled=textBusy||!textSession.history.canRedo;
@@ -2565,8 +2577,16 @@ async function textAction(action,props){
 scope.querySelector("#text-save").addEventListener("click",()=>{
  if(!textSession||!textInput.value.trim()){status.textContent=t("vs.text.empty");return;}
  const props={x:textSession.props.x,y:textSession.props.y,text:textInput.value,size:Number(textSize.value),fill:textColor.value};
- textAction(textSession.id?"update":"create",props);
+ saveText(textSession.id?"update":"create",props);
 });
+// Bold is kept beside the text's props, so it is set after the text is saved.
+async function saveText(action,props){
+ const bold=textBold.checked,session=textSession;
+ await textAction(action,props);
+ const id=session?.id,shown=objects.find(o=>o.id===id);
+ if(frames||session!==textSession||!shown||bold===isBold(shown))return;
+ if(await editObject(null,{ids:[id],restyle:{bold}})&&textSession===session)await openText(session.side,session.props,id,false);
+}
 textInput.addEventListener("keydown",e=>{if(e.key==="Enter"&&(e.ctrlKey||e.metaKey)&&!e.isComposing){e.preventDefault();scope.querySelector("#text-save").click();}});
 for(const action of ["delete","undo","redo"])scope.querySelector("#text-"+action).addEventListener("click",()=>textAction(action));
 scope.querySelector("#text-refresh").addEventListener("click",()=>{if(textSession)openText(textSession.side,textSession.props,textSession.id);});
@@ -2711,11 +2731,19 @@ function eraseShape(p){
 // the ones the assistant draws. In select mode one is moved by dragging it,
 // resized by the square handle and turned by the round one.
 let shapeSel=null,shapeDrag=null,polygon=null,drawStart=null,cornerDown=false;
-const fillBtn=scope.querySelector("#draw-fill"),dashBtn=scope.querySelector("#draw-dash"),copyBtn=scope.querySelector("#shape-copy"),deleteBtn=scope.querySelector("#shape-delete");
-for(const b of [fillBtn,dashBtn])b.addEventListener("click",()=>b.setAttribute("aria-pressed",String(b.getAttribute("aria-pressed")!=="true")));
+const fillBtn=scope.querySelector("#draw-fill"),solidBtn=scope.querySelector("#draw-solid"),dashBtn=scope.querySelector("#draw-dash"),multiBtn=scope.querySelector("#shape-multi"),copyBtn=scope.querySelector("#shape-copy"),deleteBtn=scope.querySelector("#shape-delete");
+const frontBtn=scope.querySelector("#shape-front"),backBtn=scope.querySelector("#shape-back"),groupBtn=scope.querySelector("#shape-group"),ungroupBtn=scope.querySelector("#shape-ungroup");
+const pressed=b=>b.getAttribute("aria-pressed")==="true";
+for(const b of [fillBtn,solidBtn,dashBtn,multiBtn])b.addEventListener("click",()=>b.setAttribute("aria-pressed",String(!pressed(b))));
+// Solid implies filled. With figures selected, each toggle also restyles them.
+const fillOn=()=>pressed(fillBtn)||pressed(solidBtn);
+fillBtn.addEventListener("click",()=>{if(!pressed(fillBtn))solidBtn.setAttribute("aria-pressed","false");restyleShapes({fill:pressed(fillBtn)?penStyle.color:null,fillOpacity:.25});});
+solidBtn.addEventListener("click",()=>restyleShapes({fill:fillOn()?penStyle.color:null,fillOpacity:pressed(solidBtn)?1:.25}));
+dashBtn.addEventListener("click",()=>restyleShapes({dash:pressed(dashBtn)?"dashed":"solid"}));
 const shapeLayerEl=document.createElementNS(NS,"g");shapeLayerEl.id="shape-selection";hit.before(shapeLayerEl);
-const figureLook=()=>({color:penStyle.color,width:{fine:1,thin:1.6,medium:2.5,thick:5}[penStyle.size]??2.5,
-  ...(dashBtn.getAttribute("aria-pressed")==="true"?{dash:"dashed"}:{}),...(fillBtn.getAttribute("aria-pressed")==="true"?{fill:penStyle.color}:{})});
+const figureWidth=()=>({fine:1,thin:1.6,medium:2.5,thick:5}[penStyle.size]??2.5);
+const figureLook=()=>({color:penStyle.color,width:figureWidth(),
+  ...(pressed(dashBtn)?{dash:"dashed"}:{}),...(fillOn()?{fill:penStyle.color}:{}),...(pressed(solidBtn)?{fillOpacity:1}:{})});
 const unit=(a,b)=>Math.hypot(b.x-a.x,(b.y-a.y)*VH/VW);
 function figureFrom(kind,a,b){
  if(kind==="line")return {kind,x:a.x,y:a.y,x2:b.x,y2:b.y};
@@ -2770,7 +2798,7 @@ function cancelFigure(){
  if(cornerDown){polygon?.pop();cornerDown=false;}
  const d=shapeDrag;shapeDrag=null;drawStart=null;
  if(!d)return;
- shapeLayerEl.removeAttribute("transform");for(const n of groupsOf(d.id))n.removeAttribute("transform");
+ shapeLayerEl.removeAttribute("transform");for(const n of d.ids.flatMap(groupsOf))n.removeAttribute("transform");
 }
 hit.addEventListener("pointercancel",()=>{cancelFigure();previewEl.replaceChildren();});
 onKey("keydown",e=>{
@@ -2786,21 +2814,31 @@ function shapeBox(o){
  for(const q of o.primitives){
    if(q?.k==="path"&&Array.isArray(q.pts))for(const [x,y] of q.pts)add(px(x),py(y));
    else if(q?.k==="circle"){const r=q.r*VW/1000;add(px(q.x)-r,py(q.y)-r);add(px(q.x)+r,py(q.y)+r);}
-   else if(q?.k==="text"){const size=(q.size??14)*VW/1000,w=String(q.text??"").length*size*.6;add(px(q.x),py(q.y)-size/2);add(px(q.x)+w,py(q.y)+size/2);}
+   else if(q?.k==="text"){const size=(q.size??14)*VW/1000,w=String(q.text??"").length*size*.6,x=px(q.x)-(q.anchor==="middle"?w/2:q.anchor==="end"?w:0);add(x,py(q.y)-size/2);add(x+w,py(q.y)+size/2);}
  }
  return xs.length?{x:Math.min(...xs),y:Math.min(...ys),x2:Math.max(...xs),y2:Math.max(...ys)}:null;
 }
-const selectedShape=()=>shapeSel&&mode==="select"&&!frames?objects.find(o=>o.id===shapeSel&&o.type==="shape"):null;
+// The selection is a list of ids; the figures of one group are taken together.
+const selectedShapes=()=>shapeSel&&mode==="select"&&!frames?objects.filter(o=>shapeSel.includes(o.id)&&o.type==="shape"):[];
+const membersOf=o=>o.group?objects.filter(m=>m.type==="shape"&&m.group===o.group):[o];
+function boxOf(list){
+ const boxes=list.map(shapeBox).filter(Boolean);
+ return boxes.length?{x:Math.min(...boxes.map(b=>b.x)),y:Math.min(...boxes.map(b=>b.y)),x2:Math.max(...boxes.map(b=>b.x2)),y2:Math.max(...boxes.map(b=>b.y2))}:null;
+}
 const gripsOf=b=>({scale:{x:b.x2+6*U(),y:b.y2+6*U()},rotate:{x:(b.x+b.x2)/2,y:b.y-22*U()}});
 function drawShapeSelection(){
  shapeLayerEl.replaceChildren();
- const o=selectedShape(),b=o&&viewMode==="annotated"?shapeBox(o):null;
- copyBtn.hidden=deleteBtn.hidden=!b;
+ const list=selectedShapes(),b=viewMode==="annotated"?boxOf(list):null,locked=list.some(o=>o.locked);
+ for(const el of [copyBtn,deleteBtn,frontBtn,backBtn,multiBtn])el.hidden=!b;
+ // "Select more" stays reachable while it is on, so it can be turned off.
+ multiBtn.hidden=!b&&!pressed(multiBtn);
+ const grouped=list.some(o=>o.group),oneGroup=list.length>0&&list.every(o=>o.group&&o.group===list[0].group);
+ groupBtn.hidden=!b||list.length<2||oneGroup;ungroupBtn.hidden=!b||!grouped;
  if(!b)return;
- copyBtn.disabled=deleteBtn.disabled=!ready||!!o.locked||!!editingObject;
+ for(const el of [copyBtn,deleteBtn,frontBtn,backBtn,groupBtn,ungroupBtn])el.disabled=!ready||locked||!!editingObject;
  const u=U();
  node("rect",{x:b.x-6*u,y:b.y-6*u,width:b.x2-b.x+12*u,height:b.y2-b.y+12*u,...outline,"stroke-width":1.5*u,"stroke-dasharray":5*u},shapeLayerEl);
- if(o.locked)return;
+ if(locked)return;
  const g=gripsOf(b);
  node("rect",{x:g.scale.x-6*u,y:g.scale.y-6*u,width:12*u,height:12*u,fill:"#fff",stroke:"#356BD6","stroke-width":2*u,"data-grip":"scale"},shapeLayerEl);
  node("circle",{cx:g.rotate.x,cy:g.rotate.y,r:6*u,fill:"#fff",stroke:"#356BD6","stroke-width":2*u,"data-grip":"rotate"},shapeLayerEl);
@@ -2813,19 +2851,23 @@ const groupsOf=id=>[...scope.querySelectorAll("#unified-layers g[data-object],#s
 hit.addEventListener("pointerdown",e=>{
  if(mode!=="select"||!ready||!imageId||frames||viewMode!=="annotated"||dragHandle||textDrag)return;
  const p=fromPointer(e);if(!p)return;
- let o=selectedShape(),b=o&&!o.locked?shapeBox(o):null,how=null;
+ let list=selectedShapes(),b=!list.some(o=>o.locked)?boxOf(list):null,how=null,drop=null;
  const P={x:px(p.x),y:py(p.y)};
  if(b)for(const [name,g] of Object.entries(gripsOf(b)))if(Math.hypot(P.x-g.x,P.y-g.y)<12*U())how=name;
  if(!how){
    // Whichever is drawn on top of the other: layer order, marks over figures in one layer.
-   const mark=pickMark(p),rank=id=>layers.findIndex(l=>l.id===id);
-   o=shapeAt(p);
-   if(!o||mark&&(isFresh(mark)||rank(mark.layer)>=rank(o.layer))){if(shapeSel){shapeSel=null;render();}return;}
-   shapeSel=o.id;selected=null;dragMove=null;findingPointer=null;how="move";b=shapeBox(o);
-   status.textContent=t("vs.select.selected",{name:o.label||o.id});render();
+   const mark=pickMark(p),rank=id=>layers.findIndex(l=>l.id===id),o=shapeAt(p),add=e.shiftKey||pressed(multiBtn);
+   if(!o||mark&&(isFresh(mark)||rank(mark.layer)>=rank(o.layer))){if(shapeSel&&!add){shapeSel=null;render();}return;}
+   const members=membersOf(o).map(m=>m.id),held=list.some(s=>s.id===o.id);
+   // A press on a selected figure moves them all; with "select more" a plain tap on it lets it go.
+   if(add&&held)drop=members;
+   else if(add)shapeSel=[...new Set([...list.map(s=>s.id),...members])];
+   else if(!held)shapeSel=members;
+   selected=null;dragMove=null;findingPointer=null;how="move";list=selectedShapes();b=boxOf(list);
+   status.textContent=t("vs.select.selected",{name:list.map(s=>s.label||s.id).join(t("vs.sep.list"))});render();
  }else{selected=null;dragMove=null;findingPointer=null;}
- if(o.locked||editingObject||!b)return;
- shapeDrag={id:o.id,how,start:P,centre:{x:(b.x+b.x2)/2,y:(b.y+b.y2)/2},next:null,slop:dragSlop(e)};
+ if(list.some(o=>o.locked)||editingObject||!b)return;
+ shapeDrag={ids:list.map(o=>o.id),how,drop,start:P,centre:{x:(b.x+b.x2)/2,y:(b.y+b.y2)/2},next:null,slop:dragSlop(e)};
  hit.setPointerCapture(e.pointerId);
 });
 hit.addEventListener("pointermove",e=>{
@@ -2838,18 +2880,29 @@ hit.addEventListener("pointermove",e=>{
  else{rotate=(Math.atan2(P.y-c.y,P.x-c.x)-Math.atan2(d.start.y-c.y,d.start.x-c.x))*180/Math.PI;rotate=((rotate+540)%360)-180;}
  d.next={dx:dx/VW,dy:dy/VH,scale,rotate,...(d.how==="move"?{}:{center:[c.x/VW,c.y/VH]})};
  const moved="translate("+(c.x+dx)+" "+(c.y+dy)+") rotate("+rotate+") scale("+scale+") translate("+(-c.x)+" "+(-c.y)+")";
- for(const n of [...groupsOf(d.id),shapeLayerEl])n.setAttribute("transform",moved);
+ for(const n of [...d.ids.flatMap(groupsOf),shapeLayerEl])n.setAttribute("transform",moved);
 });
 async function endShapeDrag(){
  const d=shapeDrag;if(!d)return;shapeDrag=null;
- if(d.next)await editObject(d.id,{transform:d.next});
+ if(d.next)await editObject(null,{ids:d.ids,transform:d.next});
+ else if(d.drop){const kept=(shapeSel??[]).filter(id=>!d.drop.includes(id));shapeSel=kept.length?kept:null;}
  shapeLayerEl.removeAttribute("transform");
- for(const n of groupsOf(d.id))n.removeAttribute("transform");
+ for(const n of d.ids.flatMap(groupsOf))n.removeAttribute("transform");
  render();
 }
 hit.addEventListener("pointerup",endShapeDrag);
-copyBtn.addEventListener("click",async()=>{const r=await editObject(shapeSel,{duplicate:true});if(r?.created){shapeSel=r.created;render();}});
-deleteBtn.addEventListener("click",()=>{const id=shapeSel;if(!id||selectedShape()?.locked)return;shapeSel=null;editObject(id,{remove:true});});
+// One change to everything selected; unlocked figures only.
+function changeShapes(args){
+ const list=selectedShapes();if(!list.length||!ready||editingObject||list.some(o=>o.locked))return null;
+ return editObject(null,{ids:list.map(o=>o.id),...args});
+}
+function restyleShapes(restyle){changeShapes({restyle});}
+copyBtn.addEventListener("click",async()=>{const r=await changeShapes({duplicate:true});if(r?.createdIds){shapeSel=r.createdIds;render();}});
+deleteBtn.addEventListener("click",()=>{const change=changeShapes({remove:true});if(change){shapeSel=null;render();}});
+frontBtn.addEventListener("click",()=>changeShapes({order:"front"}));
+backBtn.addEventListener("click",()=>changeShapes({order:"back"}));
+groupBtn.addEventListener("click",()=>changeShapes({group:true}));
+ungroupBtn.addEventListener("click",()=>changeShapes({group:false}));
 // A fast drag skips samples: look at every few pixels between two of them.
 function eraseSweep(a,b){
  const n=Math.max(1,Math.ceil(Math.hypot(px(b.x-a.x),py(b.y-a.y))/(6*U())));

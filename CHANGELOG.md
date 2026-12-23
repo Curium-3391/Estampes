@@ -4,6 +4,7 @@ The version in `package.json` is the single source of truth. Earlier milestone d
 
 ## Unreleased
 
+- Drawing: solid or partly transparent fill, bold and aligned text, front/back order, and groups. In Select mode several figures can be chosen (Shift-click or Select more), moved, restyled and grouped together. Undoing a delete puts figures back where they were in the drawing order. Older versions keep these canvases and draw the shapes without fill opacity, bold or grouping. Tested with the scripted host; not run on a real host.
 - A canvas with a few hundred marks opens again: its result was past the 145,000-character limit, so no card could show it. The card now takes the marks in parts, `present_visual` lists as many as fit, and `get_visual_state` pages with `marksFrom`.
 
 ## 0.21.0 — Draw on the canvas, Graphs, flows and two languages
