@@ -105,15 +105,18 @@ export function checkWasmPackage(manifest, files) {
   inspectWasm(wasmFileOf(manifest, files), { memoryMb: manifest.limits?.memoryMb ?? DEFAULT_MEMORY_MB });
 }
 
-function runInChild(wasm, request, { timeMs, outputBytes, maxPages }) {
+function runInChild(wasm, request, { timeMs, outputBytes, maxPages, signal }) {
   return new Promise((resolve, reject) => {
     const child = fork(WORKER, [], { env: {}, execArgv: ["--max-old-space-size=64", "--stack-size=900"], stdio: ["ignore", "ignore", "ignore", "ipc"], serialization: "json" });
     let done = false;
-    const finish = (fn, value) => { if (done) return; done = true; clearTimeout(timer); child.kill("SIGKILL"); fn(value); };
+    const stop = () => finish(reject, new WasmError("the run was cancelled and the module was stopped"));
+    const finish = (fn, value) => { if (done) return; done = true; clearTimeout(timer); signal?.removeEventListener("abort", stop); child.kill("SIGKILL"); fn(value); };
     const timer = setTimeout(() => finish(reject, new WasmError("the module ran longer than " + timeMs + " ms and was stopped")), timeMs);
     child.once("message", (m) => (m?.error ? finish(reject, new WasmError(m.error)) : finish(resolve, m?.result)));
     child.once("error", (e) => finish(reject, new WasmError("the module could not start: " + (e?.message ?? e))));
     child.once("exit", (code, signal) => finish(reject, new WasmError("the module stopped unexpectedly (" + (signal ?? "exit " + code) + "), for example by running out of memory")));
+    if (signal?.aborted) return stop();
+    signal?.addEventListener("abort", stop, { once: true });
     child.send({ wasm: wasm.toString("base64"), request, outputBytes, maxPages });
   });
 }
@@ -129,7 +132,7 @@ export const wasmRuntime = {
     runtime.compiled ??= inspectWasm(runtime.wasm, { memoryMb });
     const request = JSON.stringify({ capability, params, module: ctx.module ?? { id: manifest.id, version: manifest.version }, canvas: ctx.canvas ?? null });
     const out = await runInChild(runtime.wasm, request, {
-      timeMs: limits.timeMs ?? DEFAULT_TIME_MS, outputBytes: (limits.outputKb ?? DEFAULT_OUTPUT_KB) * 1024, maxPages: Math.floor(memoryMb * 1024 * 1024 / PAGE),
+      timeMs: limits.timeMs ?? DEFAULT_TIME_MS, outputBytes: (limits.outputKb ?? DEFAULT_OUTPUT_KB) * 1024, maxPages: Math.floor(memoryMb * 1024 * 1024 / PAGE), signal: ctx.signal,
     });
     let parsed;
     try { parsed = JSON.parse(out); } catch { throw new WasmError("the module did not return valid JSON"); }

@@ -105,9 +105,25 @@ function canvasContext(entry, moduleId, granted, v2 = false) {
 // built-in modules (never to other runtimes) when their grant allows.
 export function createRouter({ registry, audit, canvases, runtimes, jobs = null, egress = null, readSource = null, derivedIndex = null, models = null }) {
   const DEFAULT_JOB_MS = 10 * 60 * 1000;
+  // Background jobs this process is working on: what they were asked, and how to stop them. Not kept over a restart (they are interrupted then).
+  const live = new Map();
   const modelStore = () => { const store = models?.(); if (!store) throw new ModuleError("model storage is not available on this server", "unavailable"); return store; };
   return {
     jobs,
+    // Stops a running job: its runtime is told to stop and nothing it answers is applied. Too late once the result is being written.
+    cancelJob(id) {
+      const job = jobs?.get(id);
+      if (!job) throw new ModuleError("no job " + id + " (jobs are kept for the last 100 runs)", "not-found");
+      const run = live.get(id);
+      if (job.status !== "running" || !run) return { job, cancelled: false };
+      if (run.stop.applying) return { job, cancelled: false, applying: true };
+      run.stop.cancelled = true;
+      run.stop.abort.abort();
+      jobs.finish(id, { status: "cancelled", error: "cancelled before it finished; nothing was applied" });
+      live.delete(id);
+      audit.record({ kind: "run.cancelled", module: job.module, capability: job.capability, canvas: job.canvas, job: id });
+      return { job: jobs.get(id), cancelled: true };
+    },
     // `internal` is for the core's own refresh of a derived object: { refreshObject, dryRun? } (a dry run reports what would be written and applies nothing). It is never reachable from a tool.
     async execute({ module: moduleId, capability: capId, params = {}, canvas: imageId, newCanvas, expectedRevision, visibility = "public", layer, internal, replaces }) {
       const started = Date.now();
@@ -175,6 +191,12 @@ export function createRouter({ registry, audit, canvases, runtimes, jobs = null,
       const effective = manifest.v2 ? granted.filter((p) => capabilityPermissions(manifest, cap).includes(p)) : granted;
       const runtime = runtimes[mod.runtime.kind];
       if (!runtime) throw new ModuleError("runtime " + mod.runtime.kind + " is not available on this server", "runtime");
+      // A background job asked for again with the same request while it is still working is that job: a retry must not publish twice.
+      const requestKey = cap.async && !createdCanvas ? JSON.stringify([manifest.id, record.version, capId, input, entry?.imageId ?? null, visibility, layer ?? null, replaces ?? null]) : null;
+      for (const [id, run] of requestKey ? live : []) {
+        const same = run.key === requestKey ? jobs?.get(id) : null;
+        if (same?.status === "running") return { module: manifest, capability: cap, entry, createdCanvas, scene: { created: [], updated: [], deleted: [], published: [], refs: {}, notes: [], revision: seen }, job: same, repeated: true, ms: Date.now() - started };
+      }
       const ctx = {
         module: { id: manifest.id, version: manifest.version },
         capability: capId, permissions: effective, limits: manifest.limits ?? {},
@@ -239,7 +261,7 @@ export function createRouter({ registry, audit, canvases, runtimes, jobs = null,
       // Runs the capability and lands its result on the canvas. A background
       // job calls it without a revision check: it was started on purpose and
       // may finish long after the canvas moved on.
-      const stop = { cancelled: false };
+      const stop = { cancelled: false, applying: false, abort: new AbortController() };
       // What must still be true when the module answers (5C-1, "late effects 0"): the module is still the same enabled module with the same grants,
       // and, for a refresh of one object, that object is as it was when the call began. Compared by value; a module that was disabled, updated or
       // given other permissions, or an object the person edited meanwhile, makes the answer stale: nothing is applied.
@@ -253,7 +275,7 @@ export function createRouter({ registry, audit, canvases, runtimes, jobs = null,
       const work = async (checkRevision, jobId) => {
         let output;
         try {
-          const raw = await runtime.run(mod, capId, input, jobId ? { ...ctx, progress: (note) => jobs.progress(jobId, note), cancelled: () => stop.cancelled } : ctx);
+          const raw = await runtime.run(mod, capId, input, jobId ? { ...ctx, progress: (note) => jobs.progress(jobId, note), cancelled: () => stop.cancelled, signal: stop.abort.signal } : ctx);
           const parsed = OutputSchema.safeParse(raw ?? {});
           if (!parsed.success) throw new ModuleError("module output is not valid: " + parsed.error.issues[0].message + " at " + parsed.error.issues[0].path.join("."), "output");
           output = parsed.data;
@@ -285,6 +307,7 @@ export function createRouter({ registry, audit, canvases, runtimes, jobs = null,
           audit.record({ kind: "run.late", module: manifest.id, capability: capId, canvas: entry?.imageId, why: "target changed", ms: Date.now() - started });
           throw new ModuleError("the object changed while it was being updated; its result was not applied", "conflict");
         }
+        stop.applying = true;
         // Model changes (#85 V1-3): module/2, declared (`writes`), never mixed with scene operations (the two stores cannot commit together), and
         // checked before anything is applied or written.
         const wantsModels = output.models?.length > 0;
@@ -440,13 +463,14 @@ export function createRouter({ registry, audit, canvases, runtimes, jobs = null,
       const job = jobs.create({ module: manifest.id, capability: capId, canvas: entry?.imageId });
       const limitMs = manifest.limits?.jobMs ?? DEFAULT_JOB_MS;
       let timer;
-      const timeout = new Promise((_, reject) => { timer = setTimeout(() => { stop.cancelled = true; reject(new ModuleError("it took longer than " + Math.round(limitMs / 1000) + " s and was stopped", "timeout")); }, limitMs); });
+      const timeout = new Promise((_, reject) => { timer = setTimeout(() => { if (stop.applying) return; stop.cancelled = true; stop.abort.abort(); reject(new ModuleError("it took longer than " + Math.round(limitMs / 1000) + " s and was stopped", "timeout")); }, limitMs); });
+      live.set(job.id, { key: requestKey, stop });
       Promise.race([work(false, job.id), timeout]).then((r) => {
         jobs.finish(job.id, { status: "done", ...(r.summary ? { summary: r.summary } : {}), ...(r.data !== undefined ? { data: r.data } : {}),
           created: r.scene.created, updated: r.scene.updated, deleted: r.scene.deleted, revision: r.scene.revision });
       }, (error) => {
         jobs.finish(job.id, { status: "failed", error: String(error?.message || error).slice(0, 300) });
-      }).finally(() => clearTimeout(timer));
+      }).finally(() => { clearTimeout(timer); live.delete(job.id); });
       return { module: manifest, capability: cap, entry, createdCanvas, scene: { created: [], updated: [], deleted: [], published: [], refs: {}, notes: [], revision: seen },
         job, ms: Date.now() - started };
     },
