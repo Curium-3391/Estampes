@@ -4,6 +4,8 @@ The version in `package.json` is the single source of truth. Earlier milestone d
 
 ## Unreleased
 
+- New optional built-in module `org.estampes.pavane-explorer` (#386): a read-only look at the stored circuit designs, check readings and search history, through shared model reads (#389). Not tried from a real MCP host.
+
 - New optional built-in module `org.estampes.pavane` (#386): save an analog circuit with its specification, simulate it, check it and search component sizes with the Pavane SDK and ngspice in a separate offline sidecar (`compose.pavane.yaml`, `ESTAMPES_PAVANE_SOCKET`). Needs the new permission `pavane.compute`. A passing check is a simulation result, not a design verification. Level-1 models only in the image. Not tried from a real MCP host.
 
 ## 0.22.0 — 3D and curve plots, shared module data, online demo

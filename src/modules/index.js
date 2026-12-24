@@ -21,8 +21,9 @@ import * as astrometry from "../builtin-modules/astrometry/index.js";
 import * as cas from "../builtin-modules/cas/index.js";
 import * as flow from "../builtin-modules/flow/index.js";
 import * as pavane from "../builtin-modules/pavane/index.js";
+import * as pavaneExplorer from "../builtin-modules/pavane-explorer/index.js";
 
-export const BUILTIN_MODULES = [graph, astrometry, cas, flow, pavane];
+export const BUILTIN_MODULES = [graph, astrometry, cas, flow, pavane, pavaneExplorer];
 
 // canvases: { ensure(imageId), create(options), save(entry, history) }
 // adminKey: from admin.js; without it (and without storage) changes that

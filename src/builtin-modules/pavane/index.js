@@ -5,6 +5,7 @@
 // hash comes from the engine. A simulation result is not a design verification.
 import { readFileSync } from "node:fs";
 import { PavaneClientError, createPavaneClient } from "../../pavane/client.js";
+import { isStale, range, shown } from "../../pavane/results.js";
 
 export const manifest = JSON.parse(readFileSync(new URL("./manifest.json", import.meta.url), "utf8"));
 
@@ -204,17 +205,6 @@ async function sizeSearch(p, ctx) {
 }
 
 // ---- card --------------------------------------------------------------------
-// Whether a result was made for something else than what the design is now.
-export function isStale(design, result) {
-  const b = result.binding;
-  if (!b) return result.design_revision !== design.design.revision;
-  return b.circuit_ir_hash !== design.value.circuit_ir_hash || b.analysis_config_hash !== design.value.analysis_config_hash
-    || (b.constraint_set_hash !== null && b.constraint_set_hash !== design.value.constraint_set_hash);
-}
-
-const shown = (v) => (v === null || v === undefined ? "—" : String(Number(v.toPrecision(4))));
-const range = (c) => (c.min === null ? "≤ " + shown(c.max) : c.max === null ? "≥ " + shown(c.min) : shown(c.min) + " … " + shown(c.max));
-
 async function showResult(p, ctx) {
   const design = await readDesign(ctx, p.design);
   const models = modelsOf(ctx);
