@@ -5,7 +5,7 @@
 // the Store widget receives, and high-risk plans also need administrator
 // approval (admin.js). Committing the same plan twice does nothing more.
 import { randomBytes } from "node:crypto";
-import { permissionDiff, riskOf, describePermission } from "./permissions.js";
+import { permissionDiff, riskOf, describePermission, pendingApproval } from "./permissions.js";
 import { sameSecret } from "../security.js";
 import { localized } from "./manifest.js";
 import { describeReads } from "./shared-models.js";
@@ -32,7 +32,8 @@ export function createLifecycle({ registry, audit, admin = null, actions = {} })
   const handlers = {
     enable: {
       prepare(mod) {
-        if (mod.record.state === "enabled") throw new LifecycleError(mod.manifest.id + " is already enabled", "noop");
+        // An enabled module that now asks for more than was approved is approved again here.
+        if (mod.record.state === "enabled" && !pendingApproval(mod.manifest, mod.record)) throw new LifecycleError(mod.manifest.id + " is already enabled", "noop");
         const requested = mod.manifest.permissions;
         return { toVersion: mod.manifest.version, requested, diff: permissionDiff(mod.record.granted ?? [], requested), reads: describeReads(mod.manifest, registry) };
       },

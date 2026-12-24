@@ -247,6 +247,8 @@
   "perm.unknown": "Unknown permission",
   "perm.workspaceWrite": "Create new blank canvases",
   "store.action.disable": "Disable",
+  "store.approval.needed": "This update asks for more than you approved: {list}. Features that need it do not work until you approve.",
+  "store.button.approveNew": "Approve new permissions",
   "store.action.enable": "Enable",
   "store.action.install": "Install",
   "store.action.purge": "Delete module data",

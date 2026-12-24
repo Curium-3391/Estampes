@@ -5,7 +5,7 @@
 // hash comes from the engine. A simulation result is not a design verification.
 import { readFileSync } from "node:fs";
 import { PavaneClientError, createPavaneClient } from "../../pavane/client.js";
-import { isStale, modelName, range, shown } from "../../pavane/results.js";
+import { convergenceWarning, isStale, modelName, notConverged, range, shown } from "../../pavane/results.js";
 
 export const manifest = JSON.parse(readFileSync(new URL("./manifest.json", import.meta.url), "utf8"));
 
@@ -42,6 +42,8 @@ const irText = (ir) => {
 };
 const modelNote = (result) => (result.binding?.model_id ? "，" + modelName(result.binding.model_id) + " 模型" : "");
 const cut = (s, n) => String(s ?? "").slice(0, n);
+const convergenceRows = (evidence) => (notConverged(evidence)
+  ? [{ label: "收斂警告", value: evidence.length + " 個條件中有 " + notConverged(evidence) + " 個回報未收斂（converged=false），讀值與判定尚未確認" }] : []);
 const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const present = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== null && v !== undefined));
 
@@ -83,9 +85,11 @@ async function simulate(p, ctx) {
     metrics: Object.entries(e.observations ?? {}).filter(([name, v]) => !name.startsWith("opa.") && num(v) !== null).slice(0, 32).map(([name, value]) => ({ name: cut(name, 96), value })),
   }));
   const status = r.status === "OK" || r.status === "SIM_ERROR" ? r.status : "INVALID_INPUT";
-  const data = { status, evidence, diagnostics: diagnosticsOf(r.diagnostics ?? r.importWarnings ?? r.warnings), ...(r.binding ? { model_id: cut(r.binding.model_id, 64) } : {}), independently_verified: false };
+  const warned = convergenceWarning(evidence);
+  const diagnostics = [...(warned ? [{ code: "NOT_CONVERGED", message: warned, path: "" }] : []), ...diagnosticsOf(r.diagnostics ?? r.importWarnings ?? r.warnings)].slice(0, 16);
+  const data = { status, evidence, diagnostics, ...(r.binding ? { model_id: cut(r.binding.model_id, 64) } : {}), independently_verified: false };
   const first = evidence[0]?.metrics.map((m) => m.name + " " + Number(m.value.toPrecision(5))).join(", ");
-  return { data, summary: cut(status === "INVALID_INPUT" ? refusal(r) : "simulated " + evidence.length + " condition(s)" + (data.model_id ? " with the " + modelName(data.model_id) + " models" : "") + ", " + status + (first ? ": " + first : "") + " (not a verification)", 300) };
+  return { data, summary: cut(status === "INVALID_INPUT" ? refusal(r) : (warned ? warned + ". " : "") + "simulated " + evidence.length + " condition(s)" + (data.model_id ? " with the " + modelName(data.model_id) + " models" : "") + ", " + status + (first ? ": " + first : "") + " (not a verification)", 300) };
 }
 
 // ---- designs -----------------------------------------------------------------
@@ -154,9 +158,10 @@ async function checkDesign(p, ctx) {
   const value = checkValue(design, r);
   await readDesign(ctx, p.design); // deleted while simulating: nothing to store a result for
   const existing = await findBy(modelsOf(ctx), "check", (v) => v.design_id === design.design.id);
+  const warned = convergenceWarning(value.evidence);
   return { ...change("check", existing, value),
-    data: { design_id: value.design_id, verdict: value.verdict, reason: value.reason, independently_verified: false, meaning: MEANING_CHECK },
-    summary: cut(design.value.name + ": " + value.verdict + " (" + value.reason + "); a simulation check, not a design verification", 300) };
+    data: { design_id: value.design_id, verdict: value.verdict, reason: value.reason, independently_verified: false, meaning: cut(warned ? warned + ". Not a design verification" : MEANING_CHECK, 200) },
+    summary: cut(design.value.name + ": " + value.verdict + " (" + value.reason + "); " + (warned ? warned + "; " : "") + "a simulation check, not a design verification", 300) };
 }
 
 // ---- search ------------------------------------------------------------------
@@ -297,11 +302,11 @@ async function showResult(p, ctx) {
   if (search) rows.push({ label: "尺寸搜尋", value: cut((isStale(design, search) ? "已過期：" : "") + search.state + "（" + search.termination + "），" + search.evals + " 次" + (search.best ? "，最佳 " + search.best.candidate_id + " " + search.best.verdict_at_search : "") + modelNote(search), 240) });
   // Next to the design name, so a long list of criteria and rules cannot push it off the card.
   const hits = search && !isStale(design, search) ? atBounds(search.variables, search.best, search.model_limits) : [];
-  rows.splice(1, 0, ...limitRows(hits));
+  rows.splice(1, 0, ...convergenceRows(check?.evidence), ...limitRows(hits));
   const note = { label: "注意", value: "模擬結果，不是設計驗證" };
   return { operations: [{ op: "object.create", type: "info-card", props: { title: "Pavane 電路結果", rows: [...rows.slice(0, 23), note] } }],
     method: "Pavane SDK results stored for " + design.design.id, data: { design_id: design.design.id, stale },
-    summary: cut(design.value.name + ": " + (check ? check.verdict : "not checked") + (stale ? " (out of date)" : ""), 300) };
+    summary: cut(design.value.name + ": " + (check ? check.verdict : "not checked") + (stale ? " (out of date)" : "") + (convergenceWarning(check?.evidence) ? "; " + convergenceWarning(check.evidence) : ""), 300) };
 }
 
 const CAPABILITIES = { simulate_netlist: simulate, save_design: saveDesign, check_design: checkDesign, size_search: sizeSearch, delete_design: deleteDesign, show_result: showResult };

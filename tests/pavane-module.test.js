@@ -185,6 +185,17 @@ test("a best candidate on a device model's limit is not told to widen the range,
   assert.match(rows.find((r) => r.label === "尺寸搜尋").value, /SKY130 模型/);
 });
 
+test("readings that did not converge are said in the replies and on the card", async (t) => {
+  const engine = await fakeEngine(t, {
+    simulate: ({ ok, params }) => ok({ status: "OK", evidence: [{ id: "ev-1", converged: false, instrument_failure: null, observations: { dc_gain_db: 40 } }], binding: binding(params.ir), independently_verified: false }),
+  });
+  const s = await setup(t, engine.path);
+  await s.change("enable", PAVANE);
+  const r = await s.run("simulate_netlist", { ir_json: JSON.stringify(IR) });
+  assert.equal(r.data.diagnostics[0].code, "NOT_CONVERGED");
+  assert.match(r.summary, /did not converge/);
+});
+
 test("simulate stores nothing and leaves out internal readings", async (t) => {
   const engine = await fakeEngine(t);
   const s = await setup(t, engine.path);

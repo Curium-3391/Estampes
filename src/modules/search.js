@@ -9,7 +9,7 @@
 import { allCapabilities } from "./model-capabilities.js";
 import { createHash } from "node:crypto";
 import { localized } from "./manifest.js";
-import { capabilityPermissions, riskOf } from "./permissions.js";
+import { capabilityPermissions, pendingApproval, riskOf } from "./permissions.js";
 
 export const SEARCH_DEFAULTS = { limit: 10, maxLimit: 25, maxBytes: 16 * 1024, summaryChars: 120, titleChars: 60 };
 
@@ -151,7 +151,7 @@ export function searchCapabilities(index, { query = "", category, state = "enabl
 export function compactModules(mods, { state = "any", limit = SEARCH_DEFAULTS.limit, cursor, maxBytes = SEARCH_DEFAULTS.maxBytes, lang = "zh-TW" } = {}) {
   const cap = Math.min(Math.max(1, Math.floor(limit) || SEARCH_DEFAULTS.limit), SEARCH_DEFAULTS.maxLimit);
   const list = mods.filter((m) => state === "any" || m.record.state === "enabled").sort((a, b) => a.manifest.id.localeCompare(b.manifest.id));
-  const fingerprint = sha(mods.map((x) => [x.manifest.id, x.manifest.version, x.record.state].join("|")).sort().join("\n") + "\n" + lang).slice(0, 12);
+  const fingerprint = sha(mods.map((x) => [x.manifest.id, x.manifest.version, x.record.state, (x.record.granted ?? []).join(",")].join("|")).sort().join("\n") + "\n" + lang).slice(0, 12);
   const key = sha("list|" + state).slice(0, 8);
   let offset = 0;
   if (cursor) {
@@ -166,7 +166,7 @@ export function compactModules(mods, { state = "any", limit = SEARCH_DEFAULTS.li
   for (const mod of list.slice(offset, offset + cap)) {
     const m = mod.manifest;
     const r = { id: m.id, name: cut(localized(m, "name", lang) ?? m.id, SEARCH_DEFAULTS.titleChars).text, version: m.version, state: mod.record.state, category: m.category,
-      capabilities: m.capabilities.map((c) => c.id) };
+      capabilities: m.capabilities.map((c) => c.id), ...(pendingApproval(m, mod.record) ? { needsApproval: pendingApproval(m, mod.record) } : {}) };
     const size = Buffer.byteLength(JSON.stringify(r));
     if (rows.length && bytes + size > maxBytes) { byBudget = true; break; }
     rows.push(r); bytes += size;

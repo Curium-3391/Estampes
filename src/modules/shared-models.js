@@ -39,7 +39,7 @@ export function sharedSource(registry, consumerId, source) {
 }
 
 const WHY = {
-  "not-approved": "this module was not approved to read it; the user disables and enables the module in the Store to approve",
+  "not-approved": "this module was not approved to read it; the user approves it in the Store",
   "not-installed": "that module is not installed",
   disabled: "that module is not enabled; only the user can enable it, in the Store",
   "not-shared": "that module does not share this model",
