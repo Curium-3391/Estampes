@@ -9,7 +9,7 @@ export async function exportModels({ records, module = null, now = () => new Dat
   const instances = [];
   for (const id of (await records.list("model")).sort()) {
     const r = await records.read("model", id);
-    if (!r || (module && r.owner.module !== module)) continue;
+    if (!r || r.deleted || (module && r.owner.module !== module)) continue;
     instances.push({ id: r.id, module: r.owner.module, model: r.type.model, dataVersion: r.type.dataVersion, revision: r.revision, createdAt: r.createdAt, updatedAt: r.updatedAt, value: r.value, ...(r.partial ? { partial: true } : {}) });
   }
   return { schema: EXPORT_SCHEMA, exportedAt: now(), ...(module ? { module } : {}), count: instances.length, instances };
