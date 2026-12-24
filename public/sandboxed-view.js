@@ -447,6 +447,10 @@ function renderSandboxedView(p){
  if(!def.frame)return note(t("wb.view.none"));
  const key=svKey(def);
  if(s.key!==key){svDispose(id);s.key=key;s.stopped=false;s.inst=null;}
+ // The view was bound to another stored instance (#402): the frame starts again, so nothing it holds about the old one (its id, a running
+ // simulation) is carried over to the new one. Not for its own action (s.own), which arrives as `changed` as before.
+ const bound=def.bound?.[svModel(def)];
+ if(s.inst?.id&&bound&&bound!==s.inst.id&&!s.own){svDispose(id);s.inst=null;}
  if(s.phase==="idle"&&!s.stopped)svStart(id);
  else if(s.stopped&&!body.querySelector(".sv-reload"))svDraw(id);
  else if(s.root&&s.root.parentNode!==body)body.replaceChildren(s.root);
