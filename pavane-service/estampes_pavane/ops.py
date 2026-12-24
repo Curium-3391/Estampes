@@ -4,6 +4,7 @@ The SDK builds what ngspice runs and inserts only registered models."""
 from functools import lru_cache
 from pathlib import Path
 
+from . import geometry
 from .limits import PavaneError
 from .pin import source_hash
 
@@ -100,12 +101,21 @@ def measure(method, ir, params, wall_s, cancelled, progress):
     from pavane_sdk import api
 
     analysis = params.get("analysis")
+    if method == "check":
+        return api.check_design(ir, params["spec"], analysis)  # the SDK judges the sizes itself
+    refused = geometry.outside(ir)
+    if refused:
+        refusal = {"status": "INVALID_INPUT", "verdict": "INVALID_INPUT", "diagnostics": refused[:50],
+                   "independently_verified": False}
+        return refusal if method == "simulate" else dict(refusal, termination="invalid_input", partial=False)
     if method == "simulate":
         return api.simulate(ir, analysis)
-    if method == "check":
-        return api.check_design(ir, params["spec"], analysis)
-    return api.size_search(
-        ir, params["spec"], params["variables"], analysis=analysis,
+    variables, limited = geometry.clamp(ir, params["variables"])
+    # Sent with every step too, so a search stopped part-way still says which bounds were the model's.
+    extra = {"model_limits": limited} if limited else {}
+    result = api.size_search(
+        ir, params["spec"], variables, analysis=analysis,
         seed=params.get("seed", 0), max_evals=params.get("maxEvals", 40), step=params.get("step", 0.25),
-        wall_s=wall_s, cancelled=cancelled, progress=progress,
+        wall_s=wall_s, cancelled=cancelled, progress=lambda step: progress(dict(step, **extra)),
     )
+    return dict(result, **extra)

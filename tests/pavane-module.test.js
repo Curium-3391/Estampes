@@ -163,6 +163,28 @@ test("a best candidate on a search limit is reported in the answer and on the ca
   assert.equal((await rows()).some((r) => r.label === "範圍提醒"), false);
 });
 
+test("a best candidate on a device model's limit is not told to widen the range, and the card names the model", async (t) => {
+  const engine = await fakeEngine(t, {
+    search: ({ ok }) => {
+      const ir = { ...IR, components: [{ id: "r1", type: "resistor", params: { r: 500 } }] };
+      ok({ status: "OK", termination: "max_evals", evals: 1, elapsed_s: 0, history: [], binding: { ...binding(IR, {}), model_id: "sky130" },
+        best: { candidate_id: "cand-" + "b".repeat(16), circuit_ir_hash: H("b"), ir, score: 1, verdict_at_search: "PASS", eval: 0 },
+        model_limits: [{ component: "r1", param: "r", max: 500 }] });
+    },
+  });
+  const s = await setup(t, engine.path);
+  await s.change("enable", PAVANE);
+  const design = (await s.job("save_design", { name: "d", ir_json: JSON.stringify(IR), criteria: CRITERIA })).models[0].id;
+  const out = await s.job("size_search", { design, variables: [{ component: "r1", param: "r", min: 1, max: 2000 }] });
+  assert.deepEqual(out.data.model_limits, [{ component: "r1", param: "r", max: 500 }]);
+  assert.deepEqual(out.data.at_bounds, [{ component: "r1", param: "r", bound: "max", value: 500, model_limit: true }]);
+  assert.match(out.data.advice, /device model limit/);
+  assert.doesNotMatch(out.data.advice, /widen/);
+  const rows = canvasObjects((await s.run("show_result", { design }, { newCanvas: {} })).entry).at(-1).props.rows;
+  assert.match(rows.find((r) => r.label === "範圍提醒").value, /尺寸極限/);
+  assert.match(rows.find((r) => r.label === "尺寸搜尋").value, /SKY130 模型/);
+});
+
 test("simulate stores nothing and leaves out internal readings", async (t) => {
   const engine = await fakeEngine(t);
   const s = await setup(t, engine.path);
@@ -193,6 +215,7 @@ test("save, check and show: results are bound to the design and go stale when it
   assert.equal(card.data.stale, false);
   const object = canvasObjects(card.entry).find((o) => o.type === "info-card");
   assert.ok(object.props.rows.some((r) => r.value.includes("FAIL")));
+  assert.ok(object.props.rows.some((r) => r.value.includes("Level-1 模型")), "the card says which models the result came from");
   assert.ok(object.props.rows.some((r) => r.value.includes("不是設計驗證")));
 
   const again = await s.job("save_design", { name: "amp", ir_json: JSON.stringify({ ...IR, components: [{ ...IR.components[0], params: { r: 2000 } }] }), criteria: CRITERIA });

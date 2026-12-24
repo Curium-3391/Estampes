@@ -919,6 +919,34 @@
               ]
             }
           },
+          "model_limits": {
+            "type": "array",
+            "maxItems": 32,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "component": {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                "param": {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                "min": {
+                  "type": "number"
+                },
+                "max": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "component",
+                "param"
+              ]
+            }
+          },
           "history_truncated": {
             "type": "boolean"
           },
@@ -1481,7 +1509,7 @@
       "titleI18n": {
         "zh-TW": "搜尋元件尺寸"
       },
-      "description": "Search a saved design's parameter values (same topology) towards its criteria, within your bounds. Parts that must stay equal (input pair, 1:1 mirror): list them in a variable's `match` (or {component, ratio} for 1:2). Background job; cancelling keeps what was found. The best candidate is not verified: save it and check it. Finishing does not mean the specification is met.",
+      "description": "Search a saved design's parameter values (same topology) towards its criteria, within your bounds (SKY130 sizes are kept in range). Keep parts equal (input pair, mirror) with a variable's `match` (or {component, ratio} for 1:2). Background job; cancelling keeps what was found. The best candidate is not verified: save and check it. Finishing does not mean the specification is met.",
       "target": "none",
       "needs": [
         "pavane.compute",
@@ -1677,6 +1705,9 @@
                 },
                 "value": {
                   "type": "number"
+                },
+                "model_limit": {
+                  "type": "boolean"
                 }
               },
               "required": [
@@ -1684,6 +1715,34 @@
                 "param",
                 "bound",
                 "value"
+              ]
+            }
+          },
+          "model_limits": {
+            "type": "array",
+            "maxItems": 32,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "component": {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                "param": {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                "min": {
+                  "type": "number"
+                },
+                "max": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "component",
+                "param"
               ]
             }
           },

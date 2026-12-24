@@ -4,6 +4,8 @@ The version in `package.json` is the single source of truth. Earlier milestone d
 
 ## Unreleased
 
+- Pavane with SKY130: a transistor size the models do not cover is refused with the reason (it used to simulate as `OK` with no readings), a size search stays inside the models' W/L range instead of spending evaluations outside it, and result cards name the models (Level-1 or SKY130) used. Rebuild the pavane service.
+
 - Marks not yet sent to the AI are now kept on the server as you draw them, so closing the card loses none; the AI still does not see them until you send them. Single canvases only (not paired or workspace views). They share one record in the store (the 40 most recent canvases). Tested with the scripted host only.
 - Marks and figures have the same selection handles, and can be selected together (Shift-click or Select more) to move, turn, resize, restyle, copy or delete them in one undoable step. A circle or freehand mark can now be resized. Tested with the scripted host only.
 - The canvas has one row of drawing tools above it, with a switch between Draw and Mark for AI; every tool works for both (Quad stays for marks), so lines, circles, ellipses and polygons can now be marks and points, arrows and freehand lines can be figures. Box select is now called Box, and fill is one button with three steps. Tested with the scripted host only.

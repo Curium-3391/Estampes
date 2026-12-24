@@ -48,6 +48,8 @@ A second, read-only module over the three stored models. It asks for `module.mod
 
 The image has two sets of MOS models. `NMOS_OTA` / `PMOS_OTA` netlist lines use the built-in Level-1 card. `X` lines naming `sky130_fd_pr__nfet_01v8` / `sky130_fd_pr__pfet_01v8` (w and l in µm) use SkyWater SKY130, with a `process_corner` of `tt`, `ss`, `ff`, `sf` or `fs` per condition. A circuit uses one set, not both. No other SKY130 device is included.
 
+SKY130 has models for W from 0.36 µm (nfet) or 0.42 µm (pfet) and L from 0.15 µm, both up to 100 µm. `simulate_netlist` refuses a size outside that and says which; `check_design` fails it on the `device_geometry` rule. A size search keeps its `min`/`max` inside the range (also for matched ratios), reports the narrowed bounds in `model_limits`, and says so when the best candidate sits on one. Result cards name the models (Level-1 or SKY130) each result came from.
+
 SKY130 is slower: in a two-CPU container, a 5T OTA search of 20 evaluations over 3 conditions took about 90 s. A long search can reach the engine's 10-minute limit and then returns a partial result.
 
 There are no waveform plots: the engine returns scalar readings.
