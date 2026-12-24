@@ -4,6 +4,8 @@ The version in `package.json` is the single source of truth. Earlier milestone d
 
 ## Unreleased
 
+- The pavane service includes the SKY130 1.8 V nfet and pfet models (Apache-2.0) in five process corners, so netlists with `sky130_fd_pr__nfet_01v8` / `pfet_01v8` can be simulated and searched. Rebuild the pavane service; the build downloads the model files.
+
 - Pavane specifications can limit gate area (`gate_area_um2`, sum of W×L), so a size search no longer just widens devices. Rebuild the pavane service to use it.
 
 - Pavane size search can keep components matched: a variable's `match` lists parts that share its value (input pair, current mirror, also at a fixed ratio such as 1:2). Rebuild the pavane service to use it; an older one is refused. Level-1 simulation only.
