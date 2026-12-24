@@ -765,8 +765,31 @@
                   "type": "array",
                   "maxItems": 31,
                   "items": {
-                    "type": "string",
-                    "maxLength": 64
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 64
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "component": {
+                            "type": "string",
+                            "maxLength": 64
+                          },
+                          "ratio": {
+                            "type": "number",
+                            "minimum": 0.01,
+                            "maximum": 100
+                          }
+                        },
+                        "required": [
+                          "component",
+                          "ratio"
+                        ]
+                      }
+                    ]
                   }
                 },
                 "param": {
@@ -1458,7 +1481,7 @@
       "titleI18n": {
         "zh-TW": "搜尋元件尺寸"
       },
-      "description": "Search a saved design's parameter values (same topology) towards its criteria, within your bounds. Parts that must stay equal (input pair, 1:1 mirror): list the others in a variable's `match`. Background job; cancelling keeps what was found. The best candidate is not verified: save it and check it. Finishing does not mean the specification is met.",
+      "description": "Search a saved design's parameter values (same topology) towards its criteria, within your bounds. Parts that must stay equal (input pair, 1:1 mirror): list them in a variable's `match` (or {component, ratio} for 1:2). Background job; cancelling keeps what was found. The best candidate is not verified: save it and check it. Finishing does not mean the specification is met.",
       "target": "none",
       "needs": [
         "pavane.compute",
@@ -1488,8 +1511,31 @@
                   "type": "array",
                   "maxItems": 31,
                   "items": {
-                    "type": "string",
-                    "maxLength": 64
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 64
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "component": {
+                            "type": "string",
+                            "maxLength": 64
+                          },
+                          "ratio": {
+                            "type": "number",
+                            "minimum": 0.01,
+                            "maximum": 100
+                          }
+                        },
+                        "required": [
+                          "component",
+                          "ratio"
+                        ]
+                      }
+                    ]
                   }
                 },
                 "param": {

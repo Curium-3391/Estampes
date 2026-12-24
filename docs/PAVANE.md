@@ -60,6 +60,9 @@ same value at every step:
 
 Use one variable per pair and per parameter (input pair, current mirror). Members
 must have the same type and start value, and may not appear in another variable
-for that parameter. Ratioed mirrors (1:2 and the like) are not supported. Without
+for that parameter. For a ratioed mirror, write a member as
+`{"component": "mu_out", "ratio": 2}`: it stays at twice the value of
+`component`, and must already start there. `min` and `max` bound `component`
+only. Without
 `match` the search changes each component on its own. A pavane service built
 with an SDK that has no matching is refused rather than ignoring `match`.

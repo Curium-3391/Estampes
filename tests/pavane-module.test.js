@@ -120,12 +120,18 @@ test("matched components: refused on an older engine, sent and stored on one tha
   await s.change("enable", PAVANE);
   const saved = await s.job("save_design", { name: "d", ir_json: JSON.stringify(IR), criteria: CRITERIA });
   const design = saved.models[0].id;
-  await assert.rejects(s.job("size_search", { design, variables }), /too old to keep matched components/);
+  await assert.rejects(s.job("size_search", { design, variables }), /too old for this matching/);
   assert.equal(engine.seen.some((c) => c.method === "search"), false);
   features = ["matched_variables"];
   await s.job("size_search", { design, variables });
   assert.deepEqual(engine.seen.find((c) => c.method === "search").params.variables, variables);
   assert.deepEqual((await s.stored("search"))[0].value.variables, variables);
+  // a ratio needs an engine that says it keeps ratios
+  const ratioed = [{ component: "r1", match: [{ component: "r2", ratio: 2 }], param: "r", min: 1, max: 2000 }];
+  await assert.rejects(s.job("size_search", { design, variables: ratioed }), /too old for this matching/);
+  features = ["matched_variables", "matched_ratios"];
+  await s.job("size_search", { design, variables: ratioed });
+  assert.deepEqual((await s.stored("search"))[0].value.variables, ratioed);
 });
 
 test("simulate stores nothing and leaves out internal readings", async (t) => {
