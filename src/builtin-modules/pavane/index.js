@@ -66,7 +66,10 @@ function circuitOf(p) {
 }
 
 const conditionRow = (c) => ({ process_corner: c?.process_corner ?? null, temp_c: c?.temp_c ?? null, vsupp_v: c?.vsupp_v ?? null });
-const analysisInput = (p) => ({ ...(p.conditions?.length ? { conditions: p.conditions } : {}), ...(p.tran_edge_check ? { tran_edge_check: p.tran_edge_check } : {}) });
+// The slew bench used when none is named. It is sent with every request: SDK releases differ in their own default, and under "v1"
+// any circuit slewing faster than that bench's 200 ns input ramp is reported as not converged.
+const DEFAULT_TRAN_EDGE = "v3";
+const analysisInput = (p) => ({ ...(p.conditions?.length ? { conditions: p.conditions } : {}), tran_edge_check: p.tran_edge_check ?? DEFAULT_TRAN_EDGE });
 // The spec and analysis of a stored design, always built the same way, so the engine's hashes of them stay the same.
 const specOf = (d) => ({ criteria: d.criteria.map(present) });
 const analysisOf = (d) => ({ conditions: d.conditions.map(present), tran_edge_check: d.tran_edge_check });
@@ -106,7 +109,7 @@ async function saveDesign(p, ctx) {
   const models = modelsOf(ctx);
   const criteria = p.criteria.map((c) => ({ id: c.id ?? c.metric, metric: c.metric, min: c.min ?? null, max: c.max ?? null }));
   const conditions = (p.conditions?.length ? p.conditions : [{}]).map(conditionRow);
-  const tran_edge_check = p.tran_edge_check ?? "v1";
+  const tran_edge_check = p.tran_edge_check ?? DEFAULT_TRAN_EDGE;
   const draft = { criteria, conditions, tran_edge_check };
   const circuit = circuitOf(p);
   ctx.progress?.("checking the circuit and specification");
@@ -158,7 +161,9 @@ async function checkDesign(p, ctx) {
   const value = checkValue(design, r);
   await readDesign(ctx, p.design); // deleted while simulating: nothing to store a result for
   const existing = await findBy(modelsOf(ctx), "check", (v) => v.design_id === design.design.id);
-  const warned = convergenceWarning(value.evidence);
+  // Designs saved before v3 became the default hold "v1", and keep it until they are saved again.
+  const oldBench = convergenceWarning(value.evidence) && design.value.tran_edge_check === "v1";
+  const warned = convergenceWarning(value.evidence) + (oldBench ? "; this design uses slew bench v1, save it again with tran_edge_check v3" : "");
   return { ...change("check", existing, value),
     data: { design_id: value.design_id, verdict: value.verdict, reason: value.reason, independently_verified: false, meaning: cut(warned ? warned + ". Not a design verification" : MEANING_CHECK, 200) },
     summary: cut(design.value.name + ": " + value.verdict + " (" + value.reason + "); " + (warned ? warned + "; " : "") + "a simulation check, not a design verification", 300) };
