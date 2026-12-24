@@ -15,8 +15,11 @@ The version in `package.json` is the single source of truth. Earlier milestone d
 - A figure drawn with the canvas shape tools now shows as soon as it is let go, and a moved, resized or turned one stays put, while the server is still storing it. Tested with the scripted host, not on a real ChatGPT or Claude.
 
 - Pavane size search says when the best candidate sits on a variable's `min` or `max`, in the answer and on the result card, and suggests searching again with a wider range.
+- Pavane specifications can limit gate area (`gate_area_um2`, sum of W×L), so a size search no longer just widens devices. Rebuild the pavane service to use it.
 
-- Pavane size search can keep components matched: a variable's `match` lists parts that share its value (input pair, 1:1 current mirror). Rebuild the pavane service to use it; an older one is refused. Level-1 simulation only.
+- Pavane size search can keep components matched: a variable's `match` lists parts that share its value (input pair, current mirror, also at a fixed ratio such as 1:2). Rebuild the pavane service to use it; an older one is refused. Level-1 simulation only.
+
+- Pavane size search says when the best candidate sits on a variable's `min` or `max`, in the answer and on the result card, and suggests searching again with a wider range.
 
 - New optional built-in module `org.estampes.pavane-explorer` (#386): a read-only look at the stored circuit designs, check readings and search history, through shared model reads (#389). Not tried from a real MCP host.
 

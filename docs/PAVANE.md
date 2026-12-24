@@ -63,7 +63,10 @@ same value at every step:
 
 Use one variable per pair and per parameter (input pair, current mirror). Members
 must have the same type and start value, and may not appear in another variable
-for that parameter. Ratioed mirrors (1:2 and the like) are not supported. Without
+for that parameter. For a ratioed mirror, write a member as
+`{"component": "mu_out", "ratio": 2}`: it stays at twice the value of
+`component`, and must already start there. `min` and `max` bound `component`
+only. Without
 `match` the search changes each component on its own. A pavane service built
 with an SDK that has no matching is refused rather than ignoring `match`.
 
@@ -72,3 +75,14 @@ with an SDK that has no matching is refused rather than ignoring `match`.
 When the best candidate's value for a variable equals that variable's `min` or
 `max`, `size_search` reports it (`at_bounds`, `advice`) and the result card shows
 it: the search could not look past the limit, so widen the range and search again.
+
+## Gate area limit
+
+A design may bound `gate_area_um2`, the sum of W×L over its MOS devices, like
+any other criterion: `{"metric": "gate_area_um2", "max": 200}`. It is worked out
+from the sizes, not simulated, and is gate area only, not layout area. Without
+it a search can keep widening devices while gain and bandwidth improve. The
+score is the smallest margin over all criteria, so the search balances area
+against the other limits; it does not look for the smallest passing area. An
+engine older than this reports the criterion as `NA` and the check as
+`INCOMPLETE`.
