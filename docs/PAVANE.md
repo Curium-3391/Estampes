@@ -69,3 +69,14 @@ for that parameter. For a ratioed mirror, write a member as
 only. Without
 `match` the search changes each component on its own. A pavane service built
 with an SDK that has no matching is refused rather than ignoring `match`.
+
+## Gate area limit
+
+A design may bound `gate_area_um2`, the sum of W×L over its MOS devices, like
+any other criterion: `{"metric": "gate_area_um2", "max": 200}`. It is worked out
+from the sizes, not simulated, and is gate area only, not layout area. Without
+it a search can keep widening devices while gain and bandwidth improve. The
+score is the smallest margin over all criteria, so the search balances area
+against the other limits; it does not look for the smallest passing area. An
+engine older than this reports the criterion as `NA` and the check as
+`INCOMPLETE`.

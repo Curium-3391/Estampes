@@ -4,6 +4,8 @@ The version in `package.json` is the single source of truth. Earlier milestone d
 
 ## Unreleased
 
+- Pavane specifications can limit gate area (`gate_area_um2`, sum of W×L), so a size search no longer just widens devices. Rebuild the pavane service to use it.
+
 - Pavane size search can keep components matched: a variable's `match` lists parts that share its value (input pair, current mirror, also at a fixed ratio such as 1:2). Rebuild the pavane service to use it; an older one is refused. Level-1 simulation only.
 
 - New optional built-in module `org.estampes.pavane-explorer` (#386): a read-only look at the stored circuit designs, check readings and search history, through shared model reads (#389). Not tried from a real MCP host.
