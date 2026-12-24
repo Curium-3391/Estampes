@@ -168,6 +168,8 @@ test("the user draws, moves, resizes, turns and copies figures on the canvas", {
     };
     const close = (a, b, tolerance = 0.015) => assert.ok(Math.abs(a - b) <= tolerance, a + " is not about " + b);
 
+    await ui.frame.locator('[data-purpose="figure"]').click();
+
     await ui.frame.locator('[data-mode="d-rect"]').click();
     await drag([0.2, 0.2], [0.4, 0.6]);
     let list = await until((l) => l.length === 1);
@@ -359,10 +361,10 @@ test("the user fills solid, selects several, groups, reorders and makes text bol
 
     await ui.frame.locator('[data-mode="select"]').click();
     await click(0.1, 0.4);
-    await press("#draw-solid");
+    await press("#draw-fill"); await press("#draw-fill"); // none, light, solid
     let list = await until((l) => byId(l, "o1").look?.fillOpacity === 1);
     assert.ok(byId(list, "o1").props.fill);
-    assert.equal(await ui.frame.locator('g[data-object="o1"] path').first().getAttribute("fill-opacity"), "1");
+    await ui.frame.locator('g[data-object="o1"] path[fill-opacity="1"]').first().waitFor(); // the canvas follows the answer
 
     // Shift adds the other box; grouped, a press on either one takes both.
     await ui.frame.locator("#shape-copy:enabled").waitFor();
@@ -449,6 +451,7 @@ test("drawing and moving snap to other figures, and the canvas downloads with it
     // A blank canvas is a canvas; it is called a function graph only once it has axes.
     await ui.frame.locator("#caption", { hasText: /^(畫布|照片) / }).waitFor();
     // A line that starts just off the box's corner starts on it.
+    await ui.frame.locator('[data-purpose="figure"]').click();
     await ui.frame.locator('[data-mode="d-line"]').click();
     await drag([0.405, 0.608], [0.7, 0.8]);
     let list = await until((l) => l.length === 2);

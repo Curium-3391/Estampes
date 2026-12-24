@@ -18,6 +18,8 @@ test("a drawn figure, and a moved one, stay on screen while the server stores th
     const stored = f.locator("#unified-layers g[data-object] :is(path,circle)");
     const waiting = f.locator("#pending-shapes > g");
 
+    await f.locator('[data-purpose="figure"]').click();
+
     await f.locator('[data-mode="d-rect"]').click();
     const first = net.holdReply("edit_scene_object");
     await drag([0.2, 0.2], [0.4, 0.6]);

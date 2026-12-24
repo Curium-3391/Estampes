@@ -22,6 +22,7 @@ test("undo takes back the last thing done, figure or mark; clear removes the use
     await f.locator('[data-mode="rect"]').click(); await drag([0.1, 0.2], [0.25, 0.5]);
     const marked = await marks.count();
     assert.ok(marked > 0);
+    await f.locator('[data-purpose="figure"]').click();
     await f.locator('[data-mode="d-rect"]').click(); await drag([0.4, 0.2], [0.55, 0.5]);
     await f.locator("#undo").click(); // pressed at once: the figure, not the mark
     await count(figures, 1);

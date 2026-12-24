@@ -18,7 +18,7 @@ cpSync(join(ROOT, "demo"), OUT, { recursive: true });
 const version = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")).version;
 const widget = inlineWorkbench(readFileSync(join(ROOT, "public", "visual-surface.html"), "utf8").replaceAll("__ESTAMPES_VERSION__", version));
 // The workbench, shape tools, image layers, regions and uploads need the real server: the demo hides them.
-write("widget.html", widget.replace("</head>", () => "<style>#wb-bar,#draw-tools,#objects,#regions,#upload{display:none!important}</style></head>"));
+write("widget.html", widget.replace("</head>", () => "<style>#wb-bar,#purpose,#draw-tools,#objects,#regions,#upload{display:none!important}</style></head>"));
 
 // Two server modules read the environment or the disk; the demo gets small
 // stand-ins. Everything else is copied as it is.

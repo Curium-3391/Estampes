@@ -19,8 +19,14 @@ button:disabled{opacity:.45;cursor:not-allowed}
 #focus-choice{font:inherit;font-size:.84rem;border:1px solid #8887;color:CanvasText;background:Canvas;border-radius:8px;padding:7px}
 #text-editor[hidden]{display:none}
 #text-editor{border:1px solid #8aa4c8;border-radius:8px;padding:10px;margin:8px 0}#text-editor textarea{display:block;width:95%;white-space:pre-wrap}#text-editor input[type=number]{width:5em}#selection label{display:flex;flex-direction:column;flex:1 1 12em}#selection textarea{white-space:pre-wrap}
-#edit-tools[hidden],#focus-choice[hidden],#zoom-tools[hidden]{display:none}
-#zoom-level{min-width:3.5em;text-align:center;font-variant-numeric:tabular-nums}#zoom-tools .hint{font-size:.78rem;color:GrayText}
+#edit-tools[hidden],#focus-choice[hidden],#zoom-tools[hidden],#tool-panel[hidden],#draw-tools[hidden]{display:none}
+#tool-panel{border:1px solid #8884;border-radius:12px;padding:6px 8px;margin:8px 0;display:grid;grid-template-columns:minmax(0,1fr);gap:6px}#tool-panel button{padding:5px 10px}#top-row{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;justify-content:space-between}#history-tools[hidden]{display:none}#tool-panel .toolbar,#tool-panel #style-tools{margin:0}#tool-panel button[hidden],#style-tools .sep[hidden]{display:none}
+/* One line, scrolling when it must: selecting a figure adds buttons here and the canvas must not move. */
+#tool-panel #draw-tools{flex-wrap:nowrap;overflow-x:auto;padding:4px}#draw-tools button{flex:none}
+#purpose{display:inline-flex;gap:2px;border:1px solid #8886;border-radius:12px;padding:2px}#purpose button{border-color:transparent}
+/* On a phone each row scrolls sideways, so the tools do not push the canvas off the screen. */
+@media (max-width:600px){#tool-panel .toolbar,#tool-panel #style-tools{flex-wrap:nowrap;overflow-x:auto;padding:4px}#tool-panel button,#purpose{flex:none}}
+#zoom-level{min-width:3.5em;text-align:center;font-variant-numeric:tabular-nums}
 body.fullscreen #surface{max-height:calc(100vh - 280px)}
 #surface.panning{cursor:grab}
 #surface,#check-view img{transition:max-height .18s ease-out}
@@ -221,7 +227,7 @@ body.estampes-background,body.data-only{padding:4px}body.estampes-background mai
 .awaiting-upload #upload-empty{display:flex;flex-direction:column;align-items:center;gap:10px;padding:48px 16px;border:2px dashed #8aa4c8;border-radius:12px;text-align:center}
 #data-only{display:none}
 .data-only main>*:not(#data-only){display:none!important}.data-only #data-only{display:block;padding:2px 8px;font-size:.82rem;color:GrayText}
-.awaiting-upload #upload,.awaiting-upload #surface,.awaiting-upload #caption,.awaiting-upload #edit-tools,.awaiting-upload #style-tools,.awaiting-upload #draw-tools,.awaiting-upload #zoom-tools,.awaiting-upload .view-tabs,.awaiting-upload #context-details,.awaiting-upload .actions:not(#extra-actions){display:none}
+.awaiting-upload #upload,.awaiting-upload #surface,.awaiting-upload #caption,.awaiting-upload #tool-panel,.awaiting-upload #style-tools,.awaiting-upload #draw-tools,.awaiting-upload #zoom-tools,.awaiting-upload .view-tabs,.awaiting-upload #context-details,.awaiting-upload .actions:not(#extra-actions){display:none}
 </style></head><body><div id="wb" class="solo"><div id="wb-bar"></div><p id="wb-help" hidden data-i18n="vs.wb-help.text"></p><div id="wb-area"><template id="viewer-tpl"><main id="panel-canvas">
 <header><h2>Estampes · Visual Surface</h2><small>v__ESTAMPES_VERSION__</small></header>
 <p class="help" data-i18n-html="vs.help.html"></p>
@@ -232,16 +238,31 @@ body.estampes-background,body.data-only{padding:4px}body.estampes-background mai
 <button data-view="check" aria-pressed="false" hidden data-i18n-title="vs.view.check.title" data-i18n="vs.view.check.text"></button>
 <select id="focus-choice" hidden data-i18n-aria-label="vs.focus-choice.aria-label"></select>
 </nav>
+<div id="tool-panel">
+<div id="top-row">
+<div class="toolbar" id="history-tools">
+<span id="purpose" role="group" data-i18n-aria-label="vs.purpose.aria-label"><button data-purpose="figure" aria-pressed="false" data-i18n-title="vs.purpose.figure.title" data-i18n="vs.purpose.figure"></button><button data-purpose="mark" aria-pressed="true" data-i18n-title="vs.purpose.mark.title" data-i18n="vs.purpose.mark"></button></span>
+<button id="undo" title="Ctrl+Z" data-i18n="vs.undo.text"></button><button id="redo" title="Ctrl+Shift+Z / Ctrl+Y" data-i18n="vs.redo.text"></button><button id="clear" data-i18n="vs.clear.text"></button>
+</div>
+<div class="toolbar" id="zoom-tools" role="group" data-i18n-aria-label="vs.zoom-tools.aria-label">
+<button id="zoom-out" data-i18n-title="vs.zoom-out.title" data-i18n-aria-label="vs.zoom-out.aria-label" data-i18n="vs.zoom-out.text"></button><span id="zoom-level" data-i18n-title="vs.zoom.hint">100%</span><button id="zoom-in" data-i18n-title="vs.zoom-in.title" data-i18n-aria-label="vs.zoom-in.aria-label" data-i18n="vs.zoom-in.text"></button>
+<button id="zoom-fit" data-i18n="vs.zoom-fit.text"></button>
+<button data-mode="pan" aria-pressed="false" data-i18n-title="vs.mode.pan.title" data-i18n="vs.mode.pan.text"></button>
+</div>
+</div>
 <div class="toolbar" id="edit-tools" role="group" data-i18n-aria-label="vs.edit-tools.aria-label">
 <button data-mode="select" aria-pressed="false" data-i18n-title="vs.mode.select.title" data-i18n="vs.mode.select.text"></button>
-<button data-mode="point" aria-pressed="true" data-i18n="vs.mode.point.text"></button>
+<button data-kind="point" data-mode="point" aria-pressed="true" data-i18n="vs.mode.point.text"></button>
 <button data-mode="text" aria-pressed="false" data-i18n="vs.mode.text.text"></button>
-<button data-mode="rect" aria-pressed="false" data-i18n="vs.mode.rect.text"></button>
-<button data-mode="arrow" aria-pressed="false" data-i18n="vs.mode.arrow.text"></button>
-<button data-mode="quad" aria-pressed="false" data-i18n-title="vs.mode.quad.title" data-i18n="vs.mode.quad.text"></button>
-<button data-mode="polyline" aria-pressed="false" data-i18n-title="vs.mode.polyline.title" data-i18n="vs.mode.polyline.text"></button>
+<button data-kind="line" data-mode="line" aria-pressed="false" data-i18n="vs.shape.line"></button>
+<button data-kind="arrow" data-mode="arrow" aria-pressed="false" data-i18n="vs.mode.arrow.text"></button>
+<button data-kind="rect" data-mode="rect" aria-pressed="false" data-i18n="vs.shape.rect"></button>
+<button data-kind="circle" data-mode="circle" aria-pressed="false" data-i18n="vs.shape.circle"></button>
+<button data-kind="ellipse" data-mode="ellipse" aria-pressed="false" data-i18n="vs.shape.ellipse"></button>
+<button data-kind="polygon" data-mode="polygon" aria-pressed="false" data-i18n-title="vs.shape.polygon.title" data-i18n="vs.shape.polygon"></button>
+<button data-kind="freehand" data-mode="polyline" aria-pressed="false" data-i18n-title="vs.mode.polyline.title" data-i18n="vs.mode.polyline.text"></button>
+<button data-kind="quad" data-mode="quad" aria-pressed="false" data-i18n-title="vs.mode.quad.title" data-i18n="vs.mode.quad.text"></button>
 <button data-mode="erase" aria-pressed="false" data-i18n-title="vs.mode.erase.title" data-i18n="vs.mode.erase.text"></button>
-<button id="undo" title="Ctrl+Z" data-i18n="vs.undo.text"></button><button id="redo" title="Ctrl+Shift+Z / Ctrl+Y" data-i18n="vs.redo.text"></button><button id="clear" data-i18n="vs.clear.text"></button>
 </div>
 <div id="style-tools" role="group" data-i18n-aria-label="vs.style-tools.aria-label">
 <button class="swatch" data-color="blue" aria-pressed="true" data-i18n-aria-label="vs.color.blue.aria-label" style="background:#579DF6"></button>
@@ -261,29 +282,8 @@ body.estampes-background,body.data-only{padding:4px}body.estampes-background mai
 <button data-pen="pen" aria-pressed="true" data-i18n="vs.pen.pen.text"></button>
 <button data-pen="highlighter" aria-pressed="false" data-i18n-title="vs.pen.highlighter.title" data-i18n="vs.pen.highlighter.text"></button>
 </div>
-<div class="toolbar" id="zoom-tools" role="group" data-i18n-aria-label="vs.zoom-tools.aria-label">
-<button id="zoom-out" data-i18n-title="vs.zoom-out.title" data-i18n-aria-label="vs.zoom-out.aria-label" data-i18n="vs.zoom-out.text"></button><span id="zoom-level">100%</span><button id="zoom-in" data-i18n-title="vs.zoom-in.title" data-i18n-aria-label="vs.zoom-in.aria-label" data-i18n="vs.zoom-in.text"></button>
-<button id="zoom-fit" data-i18n="vs.zoom-fit.text"></button>
-<button data-mode="pan" aria-pressed="false" data-i18n-title="vs.mode.pan.title" data-i18n="vs.mode.pan.text"></button>
-<span class="hint" data-i18n="vs.zoom.hint"></span>
-</div>
-<div id="data-only" role="status" data-i18n="vs.dataOnly.text"></div>
-<div id="upload-empty"><p data-i18n="vs.uploadEmpty.text"></p><button id="upload-big" class="primary" data-i18n="vs.upload-big.text"></button></div>
-<svg id="surface" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" role="img" data-i18n-aria-label="vs.surface.aria-label">
-
-<g id="scene"></g><g id="processed"></g><g id="scene-objects"></g><g id="stored-annotations"></g><g id="unified-layers"></g><g id="fresh-annotations"></g><g id="link-annotations"></g><g id="evidence-box"></g><g id="gesture-outline"></g><g id="selection-outline"></g><g id="pending-shapes" pointer-events="none"></g><g id="preview"></g>
-<rect id="hit" width="640" height="360" fill="transparent"/>
-</svg>
-<figure id="check-view" hidden><img id="check-img" data-i18n-alt="vs.check-img.alt"><figcaption id="check-caption"></figcaption></figure>
-<p id="caption" data-i18n="vs.caption.text"></p>
 <div class="toolbar" id="draw-tools" role="group" data-i18n-aria-label="vs.draw-tools.aria-label">
-<button data-mode="d-line" aria-pressed="false" data-i18n="vs.shape.line"></button>
-<button data-mode="d-rect" aria-pressed="false" data-i18n="vs.shape.rect"></button>
-<button data-mode="d-circle" aria-pressed="false" data-i18n="vs.shape.circle"></button>
-<button data-mode="d-ellipse" aria-pressed="false" data-i18n="vs.shape.ellipse"></button>
-<button data-mode="d-polygon" aria-pressed="false" data-i18n-title="vs.shape.polygon.title" data-i18n="vs.shape.polygon"></button>
-<button id="draw-fill" aria-pressed="false" data-i18n="vs.shape.fill"></button>
-<button id="draw-solid" aria-pressed="false" data-i18n="vs.shape.solid"></button>
+<button id="draw-fill" aria-pressed="false" data-i18n-title="vs.fill.title" data-i18n="vs.fill.none"></button>
 <button id="draw-dash" aria-pressed="false" data-i18n="vs.shape.dash"></button>
 <button id="draw-snap" aria-pressed="true" data-i18n-title="vs.shape.snap.title" data-i18n="vs.shape.snap"></button>
 <button id="shape-multi" aria-pressed="false" hidden data-i18n="vs.shape.multi"></button>
@@ -294,6 +294,16 @@ body.estampes-background,body.data-only{padding:4px}body.estampes-background mai
 <button id="shape-ungroup" hidden data-i18n="vs.shape.ungroup"></button>
 <button id="shape-delete" hidden data-i18n="vs.objects.delete"></button>
 </div>
+</div>
+<div id="data-only" role="status" data-i18n="vs.dataOnly.text"></div>
+<div id="upload-empty"><p data-i18n="vs.uploadEmpty.text"></p><button id="upload-big" class="primary" data-i18n="vs.upload-big.text"></button></div>
+<svg id="surface" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" role="img" data-i18n-aria-label="vs.surface.aria-label">
+
+<g id="scene"></g><g id="processed"></g><g id="scene-objects"></g><g id="stored-annotations"></g><g id="unified-layers"></g><g id="fresh-annotations"></g><g id="link-annotations"></g><g id="evidence-box"></g><g id="gesture-outline"></g><g id="selection-outline"></g><g id="pending-shapes" pointer-events="none"></g><g id="preview"></g>
+<rect id="hit" width="640" height="360" fill="transparent"/>
+</svg>
+<figure id="check-view" hidden><img id="check-img" data-i18n-alt="vs.check-img.alt"><figcaption id="check-caption"></figcaption></figure>
+<p id="caption" data-i18n="vs.caption.text"></p>
 <section id="text-editor" hidden data-i18n-aria-label="vs.text-editor.aria-label">
 <strong id="text-subject" data-i18n="vs.text-subject.text"></strong>
 <label data-i18n="vs.textEditor.contentLabel"><textarea id="text-content" maxlength="80" rows="3" data-i18n-aria-label="vs.text-content.aria-label"></textarea></label>
@@ -1324,7 +1334,13 @@ function renderView(){
  outlineEl.style.display=hideMarks?"none":"";
  previewEl.style.display=hideMarks?"none":"";
  hit.style.pointerEvents=hideMarks?"none":"auto";
- editTools.hidden=hideMarks;styleTools.hidden=hideMarks;drawTools.hidden=hideMarks||!imageId||!!frames;
+ // Figures belong to one image: a paired or workspace view only takes marks.
+ const figures=!!imageId&&!frames;
+ if(!figures&&purpose==="figure"){const next=applyPurpose("mark");if(next){mode=next;for(const b of scope.querySelectorAll("[data-mode]"))b.setAttribute("aria-pressed",String(b.dataset.mode===mode));}}
+ purposeButtons[0].disabled=!figures;
+ scope.querySelector("#history-tools").hidden=hideMarks;editTools.hidden=hideMarks;styleTools.hidden=hideMarks;drawTools.hidden=hideMarks||!figures;
+ // The row stays put, greyed when it has nothing to act on: a row that came and went would move the canvas under the pointer.
+ for(const id of ["#draw-fill","#draw-dash","#draw-snap"])scope.querySelector(id).disabled=purpose!=="figure"&&!shapeSel?.length;
  svg.style.cursor=hideMarks||mode==="select"?"default":"crosshair";
  const marks=markOptions();
  focusChoice.hidden=viewMode!=="zoom"||marks.length<2;
@@ -1778,12 +1794,12 @@ function renderObjectsPanel(){
  }
 }
 // The figures just moved, resized or turned stay where they were put while the server stores it.
-let pendingMove=null;
+let pendingMove=null,sceneEdits=0;
 async function editObject(id,args,noted=null){
  if(!ready||!imageId)return;
  const forget=noted??noteServerEdit(),target=imageId;
  // As with a mark edit, no poll is applied until the answer is in: it could show the change twice.
- editingObject=id??"restore";editsInFlight++;render();
+ editingObject=id??"restore";sceneEdits++;editsInFlight++;render();
  try{
    // One queue with the mark edits and undo, so the server sees them in the order they were made.
    const run=editTail.then(()=>request("tools/call",{name:"edit_scene_object",arguments:{imageId:target,...(id?{id}:{}),...args}}));editTail=run.catch(()=>{});
@@ -1797,7 +1813,7 @@ async function editObject(id,args,noted=null){
    status.textContent=t("vs.objects.done",{what:args.restore?t("vs.objects.restored"):t(r.created?"vs.shape.drawn":args.remove?"vs.objects.removed":"vs.objects.updated",{id:shown}),notes:r.notes?.length?t("vs.paren",{text:r.notes.map(n=>n.note).join(t("vs.sep.semicolon"))}):""});
    return r;
  }catch(err){forget();status.textContent=t("wb.err.notApplied",{message:errText(err)});}
- finally{editingObject=null;if(args.transform)pendingMove=null;render();editsInFlight--;editSerial++;if(!editsInFlight)queueMicrotask(()=>{window.estampesSurface?.pollNow?.().catch(()=>{})});}
+ finally{if(!--sceneEdits)editingObject=null;if(args.transform)pendingMove=null;render();editsInFlight--;editSerial++;if(!editsInFlight)queueMicrotask(()=>{window.estampesSurface?.pollNow?.().catch(()=>{})});}
 }
 function render(){
  scope.querySelector('[data-mode="text"]').disabled=!ready||!imageId;
@@ -2161,13 +2177,36 @@ function nextLabel(){
 // 四邊形 (#70): a closed four-vertex polyline. It starts as the dragged box;
 // its corners are then moved one by one (perspective) or rotated together.
 function quadFrom(a,b){return polylineMark([{x:a.x,y:a.y},{x:b.x,y:a.y},{x:b.x,y:b.y},{x:a.x,y:b.y}],{closed:true});}
+// A line, circle or ellipse mark is a polyline, so the AI reads it like any other.
+function outlineMark(kind,a,b){
+ if(kind==="line")return polylineMark([a,b]);
+ const c=kind==="circle"?a:{x:(a.x+b.x)/2,y:(a.y+b.y)/2};
+ const rx=kind==="circle"?unit(a,b):Math.abs(b.x-a.x)/2,ry=kind==="circle"?rx*VW/VH:Math.abs(b.y-a.y)/2;
+ return polylineMark(Array.from({length:24},(_,i)=>({x:round(clamp(c.x+rx*Math.cos(i*Math.PI/12),0,1)),y:round(clamp(c.y+ry*Math.sin(i*Math.PI/12),0,1))})),{closed:true,smooth:true});
+}
 function draft(a,b){if(mode==="quad")return {id:"preview",...quadFrom(a,b),label:nextLabel(),...styleFields()};
+ if(mode==="line"||mode==="circle"||mode==="ellipse")return {id:"preview",...outlineMark(mode,a,b),label:nextLabel(),...styleFields()};
  return {id:"preview",type:mode,x:a.x,y:a.y,...(mode==="point"?{}:{x2:b.x,y2:b.y}),label:nextLabel(),...styleFields()};}
 function pickMode(next){mode=next;shapeSel=null;polygon=null;previewEl.replaceChildren();for(const b of scope.querySelectorAll("[data-mode]"))b.setAttribute("aria-pressed",String(b.dataset.mode===mode));
  if(mode!=="select"&&selected){selected=null;}
  if(mode!=="text"&&mode!=="select"){textOpening++;textSession=null;textEditor.hidden=true;cancelTextDrag();}
  render();}
 for(const b of scope.querySelectorAll("[data-mode]"))b.addEventListener("click",()=>pickMode(b.dataset.mode));
+// One row of tools for two purposes: a figure on the canvas, or a mark for the AI.
+let purpose="mark";
+const kindButtons=[...scope.querySelectorAll("#edit-tools [data-kind]")],purposeButtons=[...scope.querySelectorAll("[data-purpose]")];
+const modeFor=(kind,to)=>to==="figure"?"d-"+kind:kind==="freehand"?"polyline":kind;
+function applyPurpose(to){
+ const held=kindButtons.find(b=>b.dataset.mode===mode)?.dataset.kind;
+ purpose=to;
+ for(const b of kindButtons){b.hidden=to==="figure"&&b.dataset.kind==="quad";b.dataset.mode=modeFor(b.dataset.kind,to);}
+ for(const b of purposeButtons)b.setAttribute("aria-pressed",String(b.dataset.purpose===to));
+ // The pen kinds, and the divider before them, belong to marks.
+ const pens=[...scope.querySelectorAll("#style-tools [data-pen]")];
+ for(const b of [pens[0].previousElementSibling,...pens])b.hidden=to==="figure";
+ return held?modeFor(held==="quad"&&to==="figure"?"polygon":held,to):null;
+}
+for(const b of purposeButtons)b.addEventListener("click",()=>{const next=applyPurpose(b.dataset.purpose);if(next)pickMode(next);else render();});
 let stroke=[];
 // ---- Zoom and pan --------------------------------------------------------
 // Pinch (touch, or a trackpad as Ctrl+wheel / Safari gesture events) and
@@ -2778,20 +2817,24 @@ function eraseShape(p){
 // the ones the assistant draws. In select mode one is moved by dragging it,
 // resized by the square handle and turned by the round one.
 let shapeSel=null,shapeDrag=null,polygon=null,drawStart=null,cornerDown=false;
-const fillBtn=scope.querySelector("#draw-fill"),solidBtn=scope.querySelector("#draw-solid"),dashBtn=scope.querySelector("#draw-dash"),multiBtn=scope.querySelector("#shape-multi"),copyBtn=scope.querySelector("#shape-copy"),deleteBtn=scope.querySelector("#shape-delete");
+const fillBtn=scope.querySelector("#draw-fill"),dashBtn=scope.querySelector("#draw-dash"),multiBtn=scope.querySelector("#shape-multi"),copyBtn=scope.querySelector("#shape-copy"),deleteBtn=scope.querySelector("#shape-delete");
 const frontBtn=scope.querySelector("#shape-front"),backBtn=scope.querySelector("#shape-back"),groupBtn=scope.querySelector("#shape-group"),ungroupBtn=scope.querySelector("#shape-ungroup");
 const pressed=b=>b.getAttribute("aria-pressed")==="true";
 const snapBtn=scope.querySelector("#draw-snap");
-for(const b of [fillBtn,solidBtn,dashBtn,snapBtn,multiBtn])b.addEventListener("click",()=>b.setAttribute("aria-pressed",String(!pressed(b))));
-// Solid implies filled. With figures selected, each toggle also restyles them.
-const fillOn=()=>pressed(fillBtn)||pressed(solidBtn);
-fillBtn.addEventListener("click",()=>{if(!pressed(fillBtn))solidBtn.setAttribute("aria-pressed","false");restyleShapes({fill:pressed(fillBtn)?penStyle.color:null,fillOpacity:.25});});
-solidBtn.addEventListener("click",()=>restyleShapes({fill:fillOn()?penStyle.color:null,fillOpacity:pressed(solidBtn)?1:.25}));
+for(const b of [dashBtn,snapBtn,multiBtn])b.addEventListener("click",()=>b.setAttribute("aria-pressed",String(!pressed(b))));
+// Fill steps through none, translucent and solid. With figures selected it restyles them too.
+let fillStep=0;
+const FILL_KEYS=["vs.fill.none","vs.fill.light","vs.fill.solid"],fillOn=()=>fillStep>0;
+fillBtn.addEventListener("click",()=>{
+ fillStep=(fillStep+1)%3;
+ fillBtn.dataset.i18n=FILL_KEYS[fillStep];fillBtn.textContent=t(FILL_KEYS[fillStep]);fillBtn.setAttribute("aria-pressed",String(fillOn()));
+ restyleShapes({fill:fillOn()?penStyle.color:null,fillOpacity:fillStep===2?1:.25});
+});
 dashBtn.addEventListener("click",()=>restyleShapes({dash:pressed(dashBtn)?"dashed":"solid"}));
 const shapeLayerEl=document.createElementNS(NS,"g");shapeLayerEl.id="shape-selection";hit.before(shapeLayerEl);
 const figureWidth=()=>({fine:1,thin:1.6,medium:2.5,thick:5}[penStyle.size]??2.5);
 const figureLook=()=>({color:penStyle.color,width:figureWidth(),
-  ...(pressed(dashBtn)?{dash:"dashed"}:{}),...(fillOn()?{fill:penStyle.color}:{}),...(pressed(solidBtn)?{fillOpacity:1}:{})});
+  ...(pressed(dashBtn)?{dash:"dashed"}:{}),...(fillOn()?{fill:penStyle.color}:{}),...(fillStep===2?{fillOpacity:1}:{})});
 const unit=(a,b)=>Math.hypot(b.x-a.x,(b.y-a.y)*VH/VW);
 // Snapping: a point being drawn or moved takes a corner, end or centre of
 // another figure that is close by; failing that, a grid line of the axes.
@@ -2840,19 +2883,30 @@ function figurePoint(e){
  return found?{x:round(clamp((px(p.x)+found.dx)/VW,0,1)),y:round(clamp((py(p.y)+found.dy)/VH,0,1))}:p;
 }
 function figureFrom(kind,a,b){
+ if(kind==="point")return {kind,x:b.x,y:b.y};
+ if(kind==="arrow")return {kind,x:a.x,y:a.y,x2:b.x,y2:b.y};
  if(kind==="line")return {kind,x:a.x,y:a.y,x2:b.x,y2:b.y};
  if(kind==="rect")return {kind,x:Math.min(a.x,b.x),y:Math.min(a.y,b.y),x2:Math.max(a.x,b.x),y2:Math.max(a.y,b.y)};
  if(kind==="circle")return {kind,x:a.x,y:a.y,r:unit(a,b)};
  return {kind,x:(a.x+b.x)/2,y:(a.y+b.y)/2,rx:Math.abs(b.x-a.x)/2,ry:Math.abs(b.y-a.y)/2};
 }
 const outline={fill:"none",stroke:"#356BD6"};
+function figureNodes(f,a,g){
+ if(f.kind==="line"||f.kind==="arrow"){
+   node("line",{x1:px(f.x),y1:py(f.y),x2:px(f.x2),y2:py(f.y2),...a},g);
+   if(f.kind==="arrow"){const at=Math.atan2(py(f.y2-f.y),px(f.x2-f.x)),r=14*VW/1000,tip=[px(f.x2),py(f.y2)];
+     const side=d=>(tip[0]-r*Math.cos(at+d))+","+(tip[1]-r*Math.sin(at+d));
+     node("polyline",{points:side(.45)+" "+tip.join(",")+" "+side(-.45),...a,fill:"none"},g);}
+ }
+ else if(f.kind==="point")node("circle",{cx:px(f.x),cy:py(f.y),r:5*VW/1000,...a},g);
+ else if(f.kind==="rect")node("rect",{x:px(f.x),y:py(f.y),width:px(f.x2-f.x),height:py(f.y2-f.y),...a},g);
+ else if(f.kind==="circle")node("circle",{cx:px(f.x),cy:py(f.y),r:px(f.r),...a},g);
+ else if(f.kind==="ellipse")node("ellipse",{cx:px(f.x),cy:py(f.y),rx:px(f.rx),ry:py(f.ry),...a},g);
+ else node(f.kind==="polygon"?"polygon":"polyline",{points:f.points.map(([x,y])=>px(x)+","+py(y)).join(" "),...a},g);
+}
+// An open line while the corners are still being placed.
 function previewFigure(f){
- previewEl.replaceChildren();const a={...outline,"stroke-width":2*U()};
- if(f.kind==="line")node("line",{x1:px(f.x),y1:py(f.y),x2:px(f.x2),y2:py(f.y2),...a},previewEl);
- else if(f.kind==="rect")node("rect",{x:px(f.x),y:py(f.y),width:px(f.x2-f.x),height:py(f.y2-f.y),...a},previewEl);
- else if(f.kind==="circle")node("circle",{cx:px(f.x),cy:py(f.y),r:px(f.r),...a},previewEl);
- else if(f.kind==="ellipse")node("ellipse",{cx:px(f.x),cy:py(f.y),rx:px(f.rx),ry:py(f.ry),...a},previewEl);
- else node("polyline",{points:f.points.map(([x,y])=>px(x)+","+py(y)).join(" "),...a},previewEl);
+ previewEl.replaceChildren();figureNodes(f.kind==="polygon"?{...f,kind:"polyline"}:f,{...outline,"stroke-width":2*U()},previewEl);
 }
 // A figure shows the moment it is let go, as a stand-in, until the server has
 // stored it.
@@ -2860,12 +2914,7 @@ const pendingEl=scope.querySelector("#pending-shapes");
 function standIn(f,look){
  const u=VW/1000,a={stroke:look.color,"stroke-width":look.width*u,"stroke-linejoin":"round","stroke-linecap":"round",
    fill:look.fill??"none",...(look.fill?{"fill-opacity":look.fillOpacity??.25}:{}),...(look.dash?{"stroke-dasharray":[8,6].map(v=>v*u).join(" ")}:{})};
- const g=node("g",{"data-canvas":imageId},pendingEl);
- if(f.kind==="line")node("line",{x1:px(f.x),y1:py(f.y),x2:px(f.x2),y2:py(f.y2),...a},g);
- else if(f.kind==="rect")node("rect",{x:px(f.x),y:py(f.y),width:px(f.x2-f.x),height:py(f.y2-f.y),...a},g);
- else if(f.kind==="circle")node("circle",{cx:px(f.x),cy:py(f.y),r:px(f.r),...a},g);
- else if(f.kind==="ellipse")node("ellipse",{cx:px(f.x),cy:py(f.y),rx:px(f.rx),ry:py(f.ry),...a},g);
- else node("polygon",{points:f.points.map(([x,y])=>px(x)+","+py(y)).join(" "),...a},g);
+ const g=node("g",{"data-canvas":imageId},pendingEl);figureNodes(f,a,g);
  return g;
 }
 function drawFigure(figure){
@@ -2877,12 +2926,17 @@ function drawFigure(figure){
 }
 function finishPolygon(){
  const pts=polygon;polygon=null;cornerDown=false;previewEl.replaceChildren();
- if(pts&&pts.length>=3)drawFigure({kind:"polygon",points:pts});
+ if(!pts||pts.length<3)return;
+ if(mode==="d-polygon")drawFigure({kind:"polygon",points:pts});
+ else{addMark({...polylineMark(pts.map(([x,y])=>({x,y})),{closed:true}),label:nextLabel(),...styleFields()},{x:pts[0][0],y:pts[0][1]});render();}
 }
-const drawing=()=>mode.startsWith("d-")&&ready&&imageId&&!frames&&viewMode==="annotated";
+// The pointer tools that are not the plain drag-a-mark ones: every figure, and a mark's polygon.
+const cornering=()=>mode==="d-polygon"||mode==="polygon";
+const drawing=()=>ready&&viewMode==="annotated"&&(mode==="polygon"||mode.startsWith("d-")&&imageId&&!frames);
 hit.addEventListener("pointerdown",e=>{
- if(!drawing())return;const p=figurePoint(e);if(!p)return;e.preventDefault();
- if(mode!=="d-polygon"){drawStart=p;hit.setPointerCapture(e.pointerId);return;}
+ if(!drawing())return;const p=mode==="polygon"?fromPointer(e):figurePoint(e);if(!p)return;e.preventDefault();
+ if(!cornering()){drawStart=p;stroke=[p];hit.setPointerCapture(e.pointerId);return;}
+ if(!polygon&&mode==="polygon"){strokeStart=performance.now();batchStart??=strokeStart;strokePointer=e.pointerType;}
  // Corner by corner; a press on the first corner (or a double click) closes it.
  polygon??=[];
  const near=q=>Math.hypot(px(p.x-q[0]),py(p.y-q[1]))<10*U();
@@ -2892,15 +2946,24 @@ hit.addEventListener("pointerdown",e=>{
  status.textContent=t("vs.shape.polygon.title");
 });
 hit.addEventListener("pointermove",e=>{
- if(!drawing())return;const p=figurePoint(e);if(!p)return;
- if(drawStart)previewFigure(figureFrom(mode.slice(2),drawStart,p));
+ if(!drawing())return;const p=mode==="polygon"?fromPointer(e):figurePoint(e);if(!p)return;
+ if(drawStart&&mode==="d-freehand"){
+   for(const ev of e.getCoalescedEvents?.()??[e]){const q=fromPointer(ev),last=stroke.at(-1);if(q&&Math.hypot(px(q.x-last.x),py(q.y-last.y))>=1.5*U())stroke.push(q);}
+   if(stroke.length>1)previewFigure({kind:"polyline",points:stroke.map(q=>[q.x,q.y])});
+ }
+ else if(drawStart)previewFigure(figureFrom(mode.slice(2),drawStart,p));
  else if(polygon)previewFigure({kind:"polygon",points:[...polygon,[p.x,p.y]]});
 });
 hit.addEventListener("pointerup",e=>{
  cornerDown=false;
  if(!drawStart)return;const a=drawStart,p=figurePoint(e);drawStart=null;previewEl.replaceChildren();showSnap(null);
  if(!p||!drawing())return;
- if(Math.hypot(px(p.x-a.x),py(p.y-a.y))<7*U()){status.textContent=t("vs.draw.tooShort");return;}
+ if(mode==="d-freehand"){
+   stroke.push(p);const points=thin(stroke).map(q=>[q.x,q.y]);
+   if(points.length<2||stroke.every(q=>Math.hypot(px(q.x-a.x),py(q.y-a.y))<7*U())){status.textContent=t("vs.draw.tooShort");return;}
+   drawFigure({kind:"polyline",points,smooth:true});return;
+ }
+ if(mode!=="d-point"&&Math.hypot(px(p.x-a.x),py(p.y-a.y))<7*U()){status.textContent=t("vs.draw.tooShort");return;}
  drawFigure(figureFrom(mode.slice(2),a,p));
 });
 // A pinch, a resize or another canvas ends a half-made figure gesture: nothing
@@ -3015,7 +3078,8 @@ function changeShapes(args){
  const list=selectedShapes();if(!list.length||!ready||editingObject||list.some(o=>o.locked))return null;
  return editObject(null,{ids:list.map(o=>o.id),...args});
 }
-function restyleShapes(restyle){changeShapes({restyle});}
+// A restyle does not wait for the last answer: edits are queued, and every press counts.
+function restyleShapes(restyle){const list=selectedShapes();if(list.length&&ready&&!list.some(o=>o.locked))editObject(null,{ids:list.map(o=>o.id),restyle});}
 copyBtn.addEventListener("click",async()=>{const r=await changeShapes({duplicate:true});if(r?.createdIds){shapeSel=r.createdIds;render();}});
 deleteBtn.addEventListener("click",()=>{const change=changeShapes({remove:true});if(change){shapeSel=null;render();}});
 frontBtn.addEventListener("click",()=>changeShapes({order:"front"}));
@@ -3037,9 +3101,9 @@ hit.addEventListener("pointermove",e=>{
  for(const ev of e.getCoalescedEvents?.()??[e]){const q=fromPointer(ev);if(!q)continue;eraseSweep(erasePrev,q);erasePrev=q;}
 });
 for(const type of ["pointerup","pointercancel"])hit.addEventListener(type,()=>{erasing=null;});
-hit.addEventListener("pointerdown",e=>{if(mode==="select"||mode==="text"||mode==="erase"||mode.startsWith("d-")||!ready||userMarks.length>=MAX_MARKS)return;start=fromPointer(e);if(!start)return;stroke=[start];
+hit.addEventListener("pointerdown",e=>{if(mode==="select"||mode==="text"||mode==="erase"||mode==="polygon"||mode.startsWith("d-")||!ready||userMarks.length>=MAX_MARKS)return;start=fromPointer(e);if(!start)return;stroke=[start];
  strokeStart=performance.now();batchStart??=strokeStart;strokePointer=e.pointerType;hit.setPointerCapture(e.pointerId);});
-hit.addEventListener("pointermove",e=>{if(!start||mode==="point"||mode==="select"||mode==="text"||mode==="erase"||mode.startsWith("d-"))return;const p=fromPointer(e);if(!p)return;
+hit.addEventListener("pointermove",e=>{if(!start||mode==="point"||mode==="select"||mode==="text"||mode==="erase"||mode==="polygon"||mode.startsWith("d-"))return;const p=fromPointer(e);if(!p)return;
  if(mode==="polyline"){
    // Pens and tablets report more samples than pointermove fires; use them all.
    for(const ev of e.getCoalescedEvents?.()??[e]){
@@ -3050,15 +3114,21 @@ hit.addEventListener("pointermove",e=>{if(!start||mode==="point"||mode==="select
    return;
  }
  renderMarks(previewEl,[{...draft(start,p),label:""}],"#579DF6","YOU");});
-hit.addEventListener("pointerup",e=>{if(!start||mode==="select"||mode==="text"||mode==="erase"||mode.startsWith("d-"))return;const p=fromPointer(e);if(p){
+// A finished mark: kept here until it is sent to the AI.
+function addMark(shape,first){
+ let mark={...shape,id:shape.id&&shape.id!=="preview"?shape.id:ID_PREFIX+(++seq)};
+ Object.assign(mark,strokeFacts());
+ // Paired view: a mark belongs to the image it was started on and stays inside it.
+ if(frames)mark=toView(toSide({...mark,side:sideAt(first)}));
+ if(mode!=="point"&&Math.hypot(px(mark.x2-mark.x),py(mark.y2-mark.y))<7*U()){status.textContent=t("vs.draw.tooShort");}else{commitMarks([...userMarks,mark]);selectedFocusId="mine-"+(userMarks.length-1);status.textContent=t("vs.draw.added");}
+
+}
+hit.addEventListener("pointerup",e=>{if(!start||mode==="select"||mode==="text"||mode==="erase"||mode==="polygon"||mode.startsWith("d-"))return;const p=fromPointer(e);if(p){
  if(mode==="polyline")stroke.push(p);
  let mark=mode==="polyline"
    ?{...freehandMark(thin(stroke)),id:ID_PREFIX+(++seq),label:nextLabel(),...styleFields()}
    :{...draft(start,p),id:ID_PREFIX+(++seq)};
- Object.assign(mark,strokeFacts());
- // Paired view: a mark belongs to the image it was started on and stays inside it.
- if(frames)mark=toView(toSide({...mark,side:sideAt(start)}));
- if(mode!=="point"&&Math.hypot(px(mark.x2-mark.x),py(mark.y2-mark.y))<7*U()){status.textContent=t("vs.draw.tooShort");}else{commitMarks([...userMarks,mark]);selectedFocusId="mine-"+(userMarks.length-1);status.textContent=t("vs.draw.added");}
+ addMark(mark,start);
  }start=null;previewEl.replaceChildren();render();});
 hit.addEventListener("pointercancel",()=>{start=null;stroke=[];previewEl.replaceChildren()});
 intentSelect.addEventListener("change",render);
