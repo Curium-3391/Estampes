@@ -1776,7 +1776,8 @@ function renderObjectsPanel(){
 let pendingMove=null;
 async function editObject(id,args){
  if(!ready||!imageId)return;
- editingObject=id??"restore";render();
+ // As with a mark edit, no poll is applied until the answer is in: it could show the change twice.
+ editingObject=id??"restore";editsInFlight++;render();
  try{
    const result=await request("tools/call",{name:"edit_scene_object",arguments:{imageId,...(id?{id}:{}),...args}});
    const r=result?.structuredContent;pendingMove=null;
@@ -1786,7 +1787,7 @@ async function editObject(id,args){
    status.textContent=t("vs.objects.done",{what:args.restore?t("vs.objects.restored"):t(r.created?"vs.shape.drawn":args.remove?"vs.objects.removed":"vs.objects.updated",{id:shown}),notes:r.notes?.length?t("vs.paren",{text:r.notes.map(n=>n.note).join(t("vs.sep.semicolon"))}):""});
    return r;
  }catch(err){status.textContent=t("wb.err.notApplied",{message:errText(err)});}
- finally{editingObject=null;pendingMove=null;render();}
+ finally{editingObject=null;pendingMove=null;render();editsInFlight--;editSerial++;if(!editsInFlight)queueMicrotask(()=>{window.estampesSurface?.pollNow?.().catch(()=>{})});}
 }
 function render(){
  scope.querySelector('[data-mode="text"]').disabled=!ready||!imageId;
