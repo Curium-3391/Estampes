@@ -4,6 +4,8 @@ The version in `package.json` is the single source of truth. Earlier milestone d
 
 ## Unreleased
 
+- Pavane uses the `v3` slew bench when none is named (it used `v1`, under which a circuit slewing faster than about 1.5 V/µs on SKY130 was reported as not converged and the slew rate was not judged). Designs saved earlier keep `v1`; save them again to change.
+- Pavane: the pinned SDK moves to `16c2b10` (rebuild the sidecar image). A size search with a fixed ratio inside a matched group no longer rounds a member's size twice, so searching again from its best design is accepted; such ratio members can differ beyond the 6th digit from before.
 - Pavane replies and result cards warn when the engine reports a condition as not converged; the verdict is unchanged.
 - A module that asks for more permissions after an upgrade is named in the Store (**Approve new permissions**), in `list_modules` and in the server log. Nothing is granted until you approve.
 - The preview and export of a canvas that holds only info cards now draws the cards (it was a blank sheet).

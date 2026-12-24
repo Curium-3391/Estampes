@@ -196,6 +196,25 @@ test("readings that did not converge are said in the replies and on the card", a
   assert.match(r.summary, /did not converge/);
 });
 
+test("the v3 slew bench is named unless the caller names another, and an older v1 design says so", async (t) => {
+  const engine = await fakeEngine(t, { check: ({ ok, params }) => ok({ ...checkReply(params), evidence: checkReply(params).evidence.map((e) => ({ ...e, converged: params.analysis.tran_edge_check !== "v1" })) }) });
+  const s = await setup(t, engine.path);
+  await s.change("enable", PAVANE);
+  const sent = (method) => engine.seen.filter((c) => c.method === method).at(-1).params.analysis.tran_edge_check;
+  await s.run("simulate_netlist", { ir_json: JSON.stringify(IR) });
+  assert.equal(sent("simulate"), "v3");
+  const save = async (name, extra) => (await s.job("save_design", { name, ir_json: JSON.stringify(IR), criteria: CRITERIA, ...extra })).models[0].id;
+  const fresh = await save("new");
+  assert.equal(sent("check"), "v3");
+  const checked = await s.job("check_design", { design: fresh });
+  assert.equal(sent("check"), "v3");
+  assert.doesNotMatch(checked.summary, /slew bench v1/);
+  const old = await save("old", { tran_edge_check: "v1" });
+  const stale = await s.job("check_design", { design: old });
+  assert.equal(sent("check"), "v1", "a stored choice is kept");
+  assert.match(stale.summary, /save it again with tran_edge_check v3/);
+});
+
 test("simulate stores nothing and leaves out internal readings", async (t) => {
   const engine = await fakeEngine(t);
   const s = await setup(t, engine.path);
