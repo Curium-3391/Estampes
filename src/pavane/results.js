@@ -10,3 +10,6 @@ export function isStale(design, result) {
 
 export const shown = (v) => (v === null || v === undefined ? "—" : String(Number(v.toPrecision(4))));
 export const range = (c) => (c.min === null ? "≤ " + shown(c.max) : c.max === null ? "≥ " + shown(c.min) : shown(c.min) + " … " + shown(c.max));
+
+// Which device models a stored result was simulated with.
+export const modelName = (id) => (id === "level1" ? "Level-1" : id === "sky130" ? "SKY130" : String(id));

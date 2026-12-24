@@ -1,10 +1,11 @@
 // A read-only view of what the Pavane engine module stored: designs, checks and searches, read through ctx.shared (#389).
 // It runs no engine, writes no model and computes no verdict or hash.
 import { readFileSync } from "node:fs";
-import { isStale, range, shown } from "../../pavane/results.js";
+import { isStale, modelName, range, shown } from "../../pavane/results.js";
 
 export const manifest = JSON.parse(readFileSync(new URL("./manifest.json", import.meta.url), "utf8"));
 
+const modelNote = (result) => (result.binding?.model_id ? "，" + modelName(result.binding.model_id) + " 模型" : "");
 const cut = (s, n) => String(s ?? "").slice(0, n);
 const shared = (ctx) => {
   if (!ctx.shared) throw new Error("the circuit engine's results cannot be read; enable org.estampes.pavane and approve this module in the Store");
@@ -47,7 +48,7 @@ async function showDesign(p, ctx) {
     ...design.value.criteria.map((c) => ({ label: cut("規格 " + c.id, 40), value: cut(c.metric + " " + range(c), 240) }))];
   if (!check) rows.push({ label: "檢查", value: "尚未檢查" });
   else {
-    rows.push({ label: "檢查", value: cut((stale ? "已過期：" : "") + check.verdict + "（" + check.reason + "）", 240) });
+    rows.push({ label: "檢查", value: cut((stale ? "已過期：" : "") + check.verdict + "（" + check.reason + "）" + modelNote(check), 240) });
     // Readings are stored in the order of the criteria of the design they were made for.
     const metrics = check.criteria.length ? check.criteria.map((c) => c.metric) : design.value.criteria.map((c) => c.metric);
     for (const e of check.evidence) {

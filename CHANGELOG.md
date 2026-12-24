@@ -4,6 +4,8 @@ The version in `package.json` is the single source of truth. Earlier milestone d
 
 ## Unreleased
 
+- Pavane with SKY130: a transistor size the models do not cover is refused with the reason (it used to simulate as `OK` with no readings), a size search stays inside the models' W/L range instead of spending evaluations outside it, and result cards name the models (Level-1 or SKY130) used. Rebuild the pavane service.
+
 - The pavane service includes the SKY130 1.8 V nfet and pfet models (Apache-2.0) in five process corners, so netlists with `sky130_fd_pr__nfet_01v8` / `pfet_01v8` can be simulated and searched. Rebuild the pavane service; the build downloads the model files.
 
 - Pavane specifications can limit gate area (`gate_area_um2`, sum of W×L), so a size search no longer just widens devices. Rebuild the pavane service to use it.
