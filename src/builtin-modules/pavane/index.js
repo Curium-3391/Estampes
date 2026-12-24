@@ -165,6 +165,9 @@ async function sizeSearch(p, ctx) {
   const maxEvals = p.max_evals ?? 40;
   const base = { design_id: design.design.id, design_revision: design.design.revision, max_evals: maxEvals, wall_s: SEARCH_MS / 1000,
     variables: p.variables, independently_verified: false };
+  // What the engine would bind this search to, asked for first: a search stopped part-way has no final answer to take it from.
+  const measured = await engine().run("simulate", { ir: design.ir, analysis: analysisOf(design.value) }, { timeoutMs: CHECK_MS, signal: ctx.signal });
+  const startBinding = measured.binding ? { ...bindingOf(measured.binding), constraint_set_hash: design.value.constraint_set_hash, seed: p.seed ?? 0 } : null;
   const started = Date.now(), history = [];
   let best = null;
   // What is known so far, kept if the job is cancelled or runs out of time.
@@ -173,7 +176,7 @@ async function sizeSearch(p, ctx) {
     if (step.best?.circuit_ir_hash) best = bestOf(step.best, step.best.circuit_ir_hash);
     ctx.progress?.("evaluation " + step.eval + " of " + step.max_evals + (num(step.best_score) === null ? "" : ", best score " + Number(step.best_score.toPrecision(3))));
     ctx.checkpoint?.({ ...change("search", existing, { ...base, state: "partial", termination: "interrupted", evals: step.eval + 1,
-      elapsed_s: Math.round((Date.now() - started) / 100) / 10, binding: null, best, history: history.slice(-200), history_truncated: history.length > 200 || history.length < step.eval + 1,
+      elapsed_s: Math.round((Date.now() - started) / 100) / 10, binding: startBinding, best, history: history.slice(-200), history_truncated: history.length > 200 || history.length < step.eval + 1,
       diagnostics: [] }), summary: cut(design.value.name + ": search stopped early after " + (step.eval + 1) + " evaluation(s)", 300) });
   };
   const r = await engine().run("search", { ir: design.ir, spec: specOf(design.value), analysis: analysisOf(design.value), variables: p.variables,

@@ -190,6 +190,7 @@ test("cancelling a search keeps what it had reported and stops the engine", asyn
   assert.equal(search.partial, true);
   assert.equal(search.value.state, "partial");
   assert.equal(search.value.best.candidate_id, best.candidate_id);
+  assert.deepEqual([search.value.binding.circuit_ir_hash, search.value.binding.constraint_set_hash, search.value.binding.seed], [H("a"), H("d"), 0], "a partial result says what it was made for");
   assert.deepEqual(search.value.history, [row]);
 });
 
