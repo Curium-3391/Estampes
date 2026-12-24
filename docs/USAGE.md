@@ -39,6 +39,7 @@ Below the tools you choose a colour, a line width (極細 is for fine lines when
 
 - **An arrow means what you say it means.** By default the AI reads it from your note: "the water flows this way" is a direction, "what is this pointing at?" is a pointer. Choose 「只是指出這裡」 under the purpose menu when the arrowhead should always mark the target.
 - **Several strokes, one gesture.** If you draw an arrow as a shaft and then a head, Estampes notices that the strokes meet and tells the AI they may be one gesture, as an unconfirmed guess. The candidate appears below the canvas: press **Same gesture** (是同一個手勢) or **No** (不是). To group strokes yourself, select one, press **Group with another stroke as one gesture** (和另一筆組成手勢) and tap the other; **Split the gesture** (拆開手勢) undoes it. Your strokes are never merged or changed.
+- A mark is kept as soon as you draw it: close the card or reload and it is still there, still unsent. The AI does not see it until you press send. (Not in a paired or workspace view; with the legacy file store it lasts until the server restarts.)
 - Your marks stay on the canvas across turns; the AI will not redraw them, it attaches notes to them instead.
 
 ## Select and edit marks

@@ -460,6 +460,7 @@
   "vs.diag.view": "畫面: {selection}",
   "vs.drag.cancelledByHost": "拖曳被瀏覽器或主機中斷（pointercancel），標記已還原。",
   "vs.drag.cancelledResize": "拖曳已取消（畫布大小改變或離開），標記已還原。",
+  "vs.draw.restored": "已找回還沒傳給 AI 的標註 {n} 個。",
   "vs.draw.added": "已新增標註；用「選取」可編輯標籤與備註，或直接傳給 AI。",
   "vs.draw.tooShort": "拖曳距離太短，請重試。",
   "vs.edit-tools.aria-label": "標註工具",

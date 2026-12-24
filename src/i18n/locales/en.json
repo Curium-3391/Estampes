@@ -460,6 +460,7 @@
   "vs.diag.view": "View: {selection}",
   "vs.drag.cancelledByHost": "The browser or host interrupted the drag (pointercancel); the mark was restored.",
   "vs.drag.cancelledResize": "Drag cancelled (the canvas resized or the pointer left); the mark was restored.",
+  "vs.draw.restored": "Brought back the marks you had not sent: {n}.",
   "vs.draw.added": "Mark added; use Select to edit its label and note, or send it to the AI.",
   "vs.draw.tooShort": "The drag was too short; try again.",
   "vs.edit-tools.aria-label": "Annotation tools",

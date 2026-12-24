@@ -52,7 +52,8 @@ test("an older card folds when a newer one exists, but not over unsent marks; un
     const old = await s.open({ imageId });
     await old.frame.locator("#surface").waitFor();
     await old.frame.locator("#surface text").first().waitFor();
-    assert.deepEqual(await old.frame.locator("#surface text").allTextContents(), ["? wheel"]);
+    await old.frame.locator("#fresh-annotations circle").first().waitFor(); // the unsent mark is kept, so another card shows it too
+    assert.deepEqual((await old.frame.locator("#surface text").allTextContents()).sort(), ["? wheel", "YOU 1"]);
     // Drawing without a card folds nothing; the open card picks the stroke up.
     await s.call("draw_on_canvas", { imageId, annotations: [stroke("c", 0.7, { label: "frame" })] });
     await old.frame.locator("#surface text", { hasText: "frame" }).waitFor();

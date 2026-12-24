@@ -915,6 +915,8 @@ layersEl.addEventListener("click",e=>{
  if(b.dataset.act==="down")reorder(id,-1);
 });
 const MAX_MARKS=30;let selectedScene="landscape",assistantMarks=[],priorUserMarks=[],userMarks=[],mode="point",ready=false,start=null,seq=0;
+let draftFor=null,draftAsked=null,draftKept="[]",draftTimer=null,draftTail=Promise.resolve();
+const broughtBack=new Set(); // unsent marks another card drew: they do not keep this one open
 const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
 const node=(tag,attributes,parent)=>{const el=document.createElementNS(NS,tag);for(const [key,value] of Object.entries(attributes))el.setAttribute(key,String(value));parent.append(el);return el};
 const px=n=>n*VW,py=n=>n*VH;
@@ -1858,6 +1860,7 @@ function render(){
  exportImageBtn.hidden=!!frames||!(imageId&&exportLinks?.image);exportMarksBtn.hidden=!!frames||!(imageId&&exportLinks?.marks);
  renderLayers();renderObjectsPanel();renderRegions();renderLinks();renderFindings();renderGestures();renderEvidenceBox();
  refreshFocus();renderView();drawShapeSelection();if(textSession)textButtons();
+ syncDrafts();
 }
 tabNav.addEventListener("click",e=>{const tab=e.target.closest("[data-view]");if(tab&&!tab.disabled){viewMode=tab.dataset.view;render()}});
 function renderViewTabs(){
@@ -1990,7 +1993,7 @@ let card=null,keptOpen=false;
 own(host.on("card",c=>{if(card&&c.documentId===card.documentId)card=c}));
 function supersede(newest){
  if(!card||keptOpen||disposed||rootEl.classList.contains("background-run")||newest.documentId!==card.documentId||newest.epoch!==card.epoch||!(newest.n>card.n)||documentRef()!==card.documentId)return;
- if(userMarks.some(m=>!sentIds.has(m.id))||unsentReviews.length||unsentEdits.length||interacting()||document.fullscreenElement||document.body.classList.contains("fullscreen")||scope.querySelector("#note")?.value)return;
+ if(userMarks.some(m=>!sentIds.has(m.id)&&!broughtBack.has(m.id))||unsentReviews.length||unsentEdits.length||interacting()||document.fullscreenElement||document.body.classList.contains("fullscreen")||scope.querySelector("#note")?.value)return;
  rootEl.classList.add("background-run");document.body.classList.add("estampes-background");
  const open=el("button",{textContent:t("vs.superseded.show"),dataset:{act:"show-superseded"}});
  const note=el("div",{className:"background-note",role:"status"},el("span",{textContent:t("vs.superseded.note")}),open);
@@ -3515,6 +3518,40 @@ function reviewMessage(list){
 // The user's hand edits (layers, moved or deleted marks). The server also
 // tells AI on its next call; this makes it visible right away.
 const editMessage=list=>editParts(list,canvasRef(),i18nT);
+// Marks not yet sent are kept on the server as they are drawn, so closing the
+// card loses none. The AI still sees them only when they are sent.
+const draftsOf=()=>userMarks.filter(m=>!sentIds.has(m.id)).map(({id,type,x,y,x2,y2,points,smooth,closed,label,note,color,size,pen,strokeOrder,relativeStartMs,relativeEndMs,pointerType})=>
+ ({id,type,x,y,x2,y2,points,smooth,closed,label,note,color,size,pen,strokeOrder,relativeStartMs,relativeEndMs,pointerType,author:"user",grounding:"user-pointer"}));
+function saveDrafts(){
+ clearTimeout(draftTimer);draftTimer=null;
+ const id=draftFor,marks=draftsOf(),next=JSON.stringify(marks);
+ if(!id||id!==imageId||next===draftKept)return;
+ draftKept=next;
+ draftTail=draftTail.then(async()=>{
+   const r=await request("tools/call",{name:"edit_visual_canvas",arguments:{imageId:id,drafts:JSON.parse(next)}});
+   if(r?.isError)throw Error("not kept");
+ }).catch(()=>{if(draftFor===id&&draftKept===next)draftKept="";}); // tried again with the next change
+}
+async function loadDrafts(id){
+ let kept=[];
+ try{const r=(await request("tools/call",{name:"load_visual_canvas",arguments:{imageId:id,part:"drafts"}}))?.structuredContent;if(Array.isArray(r?.drafts))kept=r.drafts.filter(valid);}
+ catch{}
+ if(id!==imageId||disposed)return;
+ const have=new Set([...assistantMarks,...priorUserMarks,...userMarks].map(m=>m.id));
+ const back=kept.filter(m=>!have.has(m.id)).slice(0,MAX_MARKS-userMarks.length);
+ userMarks=[...back,...userMarks];
+ for(const m of back)broughtBack.add(m.id);
+ strokeCount=Math.max(strokeCount,...back.map(m=>m.strokeOrder??0));
+ draftKept=JSON.stringify(draftsOf().slice(0,back.length));draftFor=id;
+ if(back.length)status.textContent=t("vs.draw.restored",{n:back.length});
+ render();
+}
+// Called after each render: a single canvas only (not the demo scenes, a paired or a workspace view).
+function syncDrafts(){
+ if(!ready||!imageId||frames){draftAsked=null;draftFor=null;return;}
+ if(draftAsked!==imageId){draftAsked=imageId;draftFor=null;draftKept="[]";loadDrafts(imageId);return;}
+ if(draftFor===imageId&&!draftTimer&&JSON.stringify(draftsOf())!==draftKept)draftTimer=later(saveDrafts,250);
+}
 send.addEventListener("click",async()=>{
  const freshIds=userMarks.filter(m=>!sentIds.has(m.id)).map(m=>m.id);
  const reviewed=unsentReviews,edited=unsentEdits;

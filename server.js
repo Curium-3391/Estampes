@@ -71,6 +71,7 @@ const intakeImage = (bytes, options) => intakeImageFile(bytes, options);
 let recordStore = null;
 import { registerUvaTools } from "./src/uva/mcp-tools.js";
 import { createRecordStore } from "./src/uva/record-store.js";
+import { createDrafts } from "./src/visual/drafts.js";
 import { createModelStore } from "./src/models/store.js";
 import { createFlowStore } from "./src/flow/store.js";
 import { regionSetPicture, regionAt, LABEL_REGIONS } from "./src/regions/picture.js";
@@ -1439,7 +1440,7 @@ function makeServer() {
       description: "Reload a photo canvas for the Estampes widget.",
       inputSchema: z.object({
         imageId: CanvasIdSchema, setId:z.string().regex(/^c[0-9a-f]{12}$/).optional(),
-        part: z.enum(["canvas", "check", "image", "marks"]).default("canvas"),
+        part: z.enum(["canvas", "check", "image", "marks", "drafts"]).default("canvas"),
         offset: z.number().int().min(0).default(0).describe('part "marks": index of the first mark wanted'),
         pairImageId: ImageIdSchema.optional(),
         workspaceId: z.string().regex(/^ws:[0-9a-f]{16}$/).optional().describe("Reload a whole workspace (imageId = its first image)"),
@@ -1462,6 +1463,14 @@ function makeServer() {
             content: [{ type: "text", text: "Marks of " + (workspaceId ?? imageId) + " sent to the widget." }],
             structuredContent: { kind: "estampes.visual_canvas", imageId, part, annotations: marks, revision, ...(next === undefined ? {} : { next }) },
           }, { appOnly: true });
+        }
+        if (part === "drafts") {
+          // Marks already on the canvas were sent since they were kept.
+          const entry = await ensureImage(imageId), sent = new Set(publicMarks(entry).map((m) => m.id));
+          return {
+            content: [{ type: "text", text: "Unsent marks of " + imageId + " sent to the widget." }],
+            structuredContent: { kind: "estampes.visual_canvas", imageId, part, drafts: (await draftStore.get(imageId)).filter((m) => !sent.has(m.id)) },
+          };
         }
         if (workspaceId && part === "canvas") {
           const { doc } = await resolveRef(workspaceId);
@@ -2248,6 +2257,7 @@ function makeServer() {
         order: z.record(z.string().regex(/^(left|right|wi-\d{1,4})$/), LayerIds).optional().describe("Layer ids bottom to top, per image (left/right, or workspace item id)"),
         marks: z.array(EditMarkSchema).max(30).default([]),
         remove: z.array(z.object({ id: z.string().min(1).max(64), side: z.enum(["left", "right"]).optional(), item: WorkspaceItemId.optional() }).strict()).max(30).default([]),
+        drafts: VisualAnnotationsSchema.optional().describe("The widget's marks not yet sent, kept apart from the canvas. Cannot be combined with edits."),
         history: z.object({ action: z.enum(["undo", "redo"]), side: z.enum(["left", "right"]).optional(), item: WorkspaceItemId.optional() }).strict().optional()
           .describe("Undo or redo the user's last edit on one image: a mark (move, resize, restyle, relabel, delete) or a shape (draw, move, restyle, delete). Cannot be combined with other edits."),
         commandId: z.string().regex(COMMAND_ID).optional()
@@ -2255,7 +2265,15 @@ function makeServer() {
       }),
       _meta: { ui: { visibility: ["app"] } },
     },
-    async ({ imageId, pairImageId, workspaceId, layers, order, marks, remove, history: step, commandId }) => {
+    async ({ imageId, pairImageId, workspaceId, layers, order, marks, remove, drafts, history: step, commandId }) => {
+      if (drafts) {
+        try {
+          if (workspaceId || pairImageId || step || layers.length || order || marks.length || remove.length) throw new Error("drafts cannot be combined with edits");
+          const entry = await ensureImage(imageId), sent = new Set(publicMarks(entry).map((m) => m.id));
+          await draftStore.set(imageId, drafts.filter((m) => !sent.has(m.id)));
+          return { content: [{ type: "text", text: "Kept the unsent marks of " + imageId + "." }], structuredContent: { kind: "estampes.drafts_kept", imageId } };
+        } catch (error) { return fail(error); }
+      }
       const sent = (structured) => deferMarks(structured, { imageId, ...(workspaceId ? { workspaceId } : {}), ...(pairImageId ? { pairImageId } : {}) });
       // Edits with a command id run one at a time, from the lookup to the durable save, so a retry that
       // arrives while the first call is still running waits for it and then finds its record.
@@ -3876,6 +3894,7 @@ function newCanvas({ kind, color, ...options } = {}) {
   const graph = kind === "graph" || (kind === undefined && options.background === undefined && config.newCanvasKind === "graph" && config.graphDocuments !== "readonly" && !!canvasStore);
   return graph ? createGraphCanvas({ ...options, ...(color ? { color } : {}) }) : createBlankCanvas(options);
 }
+const draftStore = createDrafts(() => recordStore);
 const surfaceStore = createSurfaceStore({ dir: modulesDir ? join(config.storageDir, "surfaces") : "", records: () => recordStore });
 moduleHost = await createModuleHost({
   storageDir: modulesDir, coreVersion: VERSION, adminKey: adminInfo.key, allowUnsigned: config.moduleAllowUnsigned,
