@@ -30,7 +30,7 @@ A circuit is SPICE netlist text (the SDK's allow-list parser) or `circuit-ir/1` 
 - `PASS` means the simulated readings met the criteria under the listed conditions and models. It is **not** a design verification, and `independently_verified` is always `false`.
 - Missing evidence is never `PASS`.
 - Slew rate is measured on the SDK's `v3` bench unless `tran_edge_check` names another. A design saved before this default keeps `v1`, under which a fast circuit is reported as not converged and the slew rate is not judged; save it again to change it.
-- When the engine reports a condition as not converged, the replies and result cards say so next to the verdict. The verdict itself stays the engine's.
+- When the engine reports a condition as not converged, the replies and result cards say so next to the verdict, naming the stage (AC or transient). Evidence keeps `ac_converged`, `tran_converged`, `ac_failure` and `tran_failure`; an Estampes older than this refuses a stored check that has them. The verdict itself stays the engine's.
 - A finished search means its budget ran out, not that the specification is met. Its best candidate must be saved and checked.
 - Every verdict and hash comes from the engine; Estampes computes none.
 
