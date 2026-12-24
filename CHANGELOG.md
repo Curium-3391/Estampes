@@ -4,6 +4,12 @@ The version in `package.json` is the single source of truth. Earlier milestone d
 
 ## Unreleased
 
+- Marks not yet sent to the AI are now kept on the server as you draw them, so closing the card loses none; the AI still does not see them until you send them. Single canvases only (not paired or workspace views). They share one record in the store (the 40 most recent canvases). Tested with the scripted host only.
+- Marks and figures have the same selection handles, and can be selected together (Shift-click or Select more) to move, turn, resize, restyle, copy or delete them in one undoable step. A circle or freehand mark can now be resized. Tested with the scripted host only.
+- The canvas has one row of drawing tools above it, with a switch between Draw and Mark for AI; every tool works for both (Quad stays for marks), so lines, circles, ellipses and polygons can now be marks and points, arrows and freehand lines can be figures. Box select is now called Box, and fill is one button with three steps. Tested with the scripted host only.
+- Undo, redo and "Clear my drawings" (was "Clear my marks") now reach the figures drawn with the canvas shape tools. The undo history is kept in server memory, as before. Tested with the scripted host only.
+- A figure drawn with the canvas shape tools now shows as soon as it is let go, and a moved, resized or turned one stays put, while the server is still storing it. Tested with the scripted host, not on a real ChatGPT or Claude.
+- Pavane size search says when the best candidate sits on a variable's `min` or `max`, in the answer and on the result card, and suggests searching again with a wider range.
 - The pavane service includes the SKY130 1.8 V nfet and pfet models (Apache-2.0) in five process corners, so netlists with `sky130_fd_pr__nfet_01v8` / `pfet_01v8` can be simulated and searched. Rebuild the pavane service; the build downloads the model files.
 
 - Pavane specifications can limit gate area (`gate_area_um2`, sum of W×L), so a size search no longer just widens devices. Rebuild the pavane service to use it.
@@ -11,9 +17,7 @@ The version in `package.json` is the single source of truth. Earlier milestone d
 - Pavane size search can keep components matched: a variable's `match` lists parts that share its value (input pair, current mirror, also at a fixed ratio such as 1:2). Rebuild the pavane service to use it; an older one is refused. Level-1 simulation only.
 
 - Pavane size search says when the best candidate sits on a variable's `min` or `max`, in the answer and on the result card, and suggests searching again with a wider range.
-
 - New optional built-in module `org.estampes.pavane-explorer` (#386): a read-only look at the stored circuit designs, check readings and search history, through shared model reads (#389). Not tried from a real MCP host.
-
 - New optional built-in module `org.estampes.pavane` (#386): save an analog circuit with its specification, simulate it, check it and search component sizes with the Pavane SDK and ngspice in a separate offline sidecar (`compose.pavane.yaml`, `ESTAMPES_PAVANE_SOCKET`). Needs the new permission `pavane.compute`. A passing check is a simulation result, not a design verification. Level-1 models only in the image. Not tried from a real MCP host.
 
 ## 0.22.0 — 3D and curve plots, shared module data, online demo

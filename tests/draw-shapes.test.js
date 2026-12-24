@@ -168,6 +168,8 @@ test("the user draws, moves, resizes, turns and copies figures on the canvas", {
     };
     const close = (a, b, tolerance = 0.015) => assert.ok(Math.abs(a - b) <= tolerance, a + " is not about " + b);
 
+    await ui.frame.locator('[data-purpose="figure"]').click();
+
     await ui.frame.locator('[data-mode="d-rect"]').click();
     await drag([0.2, 0.2], [0.4, 0.6]);
     let list = await until((l) => l.length === 1);
@@ -210,12 +212,15 @@ test("the user draws, moves, resizes, turns and copies figures on the canvas", {
     };
     let { g, centre } = await grip("scale");
     await ui.page.mouse.move(g.x, g.y); await ui.page.mouse.down();
-    await ui.page.mouse.move(centre.x + (g.x - centre.x) * 1.5, centre.y + (g.y - centre.y) * 1.5, { steps: 6 }); await ui.page.mouse.up();
+    // As with a mark, the corner is dragged and the opposite one stays: twice as far from the centre is half as big again.
+    await ui.page.mouse.move(centre.x + (g.x - centre.x) * 2, centre.y + (g.y - centre.y) * 2, { steps: 6 }); await ui.page.mouse.up();
     list = await until((l) => l[0].props.x2 - l[0].props.x > 0.25);
     close(list[0].props.x2 - list[0].props.x, 0.3, 0.03);
     // Turned, a box becomes a polygon with the same corners.
     ({ g, centre } = await grip("rotate"));
-    await ui.page.mouse.move(g.x, g.y); await ui.page.mouse.down();
+    await ui.page.mouse.move(g.x, g.y); // A turn is about the middle of the box, which the resize moved.
+    centre = await at((list[0].props.x + list[0].props.x2) / 2, (list[0].props.y + list[0].props.y2) / 2);
+    await ui.page.mouse.down();
     await ui.page.mouse.move(centre.x + (centre.y - g.y), centre.y, { steps: 6 }); await ui.page.mouse.up();
     list = await until((l) => l[0].props.kind === "polygon");
     assert.equal(list[0].props.points.length, 4);
@@ -359,10 +364,10 @@ test("the user fills solid, selects several, groups, reorders and makes text bol
 
     await ui.frame.locator('[data-mode="select"]').click();
     await click(0.1, 0.4);
-    await press("#draw-solid");
+    await press("#draw-fill"); await press("#draw-fill"); // none, light, solid
     let list = await until((l) => byId(l, "o1").look?.fillOpacity === 1);
     assert.ok(byId(list, "o1").props.fill);
-    assert.equal(await ui.frame.locator('g[data-object="o1"] path').first().getAttribute("fill-opacity"), "1");
+    await ui.frame.locator('g[data-object="o1"] path[fill-opacity="1"]').first().waitFor(); // the canvas follows the answer
 
     // Shift adds the other box; grouped, a press on either one takes both.
     await ui.frame.locator("#shape-copy:enabled").waitFor();
@@ -449,6 +454,7 @@ test("drawing and moving snap to other figures, and the canvas downloads with it
     // A blank canvas is a canvas; it is called a function graph only once it has axes.
     await ui.frame.locator("#caption", { hasText: /^(畫布|照片) / }).waitFor();
     // A line that starts just off the box's corner starts on it.
+    await ui.frame.locator('[data-purpose="figure"]').click();
     await ui.frame.locator('[data-mode="d-line"]').click();
     await drag([0.405, 0.608], [0.7, 0.8]);
     let list = await until((l) => l.length === 2);
