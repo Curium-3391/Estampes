@@ -73,7 +73,8 @@ async function showHistory(p, ctx) {
   }
   if (!points.length) throw new Error("no evaluation of this search produced a score");
   const stale = isStale(design, search);
-  // Its own axes, fitted to these points: axes already on the canvas have other ranges and would leave the plot outside them.
+  // Its own axes, fitted to these points. A second set of axes over another plot cannot be read, so that canvas is left as it is.
+  if (ctx.canvas?.objects?.some((o) => o.type === "axes-2d" || o.type === "plot-3d")) throw new Error("this canvas already has a plot; show the history on a new canvas (leave out canvas and pass newCanvas: {})");
   const span = (values) => { const lo = Math.min(...values), hi = Math.max(...values), pad = (hi - lo || 1) * 0.1; return [lo - pad, hi + pad]; };
   const operations = [
     { op: "object.create", ref: "axes", type: "axes-2d", props: { xRange: span(points.map((p) => p[0])), yRange: span(points.map((p) => p[1])), xLabel: "評估次數", yLabel: "最佳分數" } },

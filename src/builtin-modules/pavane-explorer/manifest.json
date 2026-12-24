@@ -25,6 +25,7 @@
   },
   "permissions": [
     "module.models.read",
+    "canvas.read",
     "canvas.write",
     "workspace.write"
   ],
@@ -211,10 +212,11 @@
       "titleI18n": {
         "zh-TW": "畫出搜尋歷程"
       },
-      "description": "Plot the best score found so far at each evaluation of a design's last size search (score 0 or more: every criterion met at the nominal search conditions; not a verification). Draws its own axes, so prefer a new canvas when the current one already has a plot.",
+      "description": "Plot the best score found so far at each evaluation of a design's last size search (score 0 or more: every criterion met at the nominal search conditions; not a verification). Draws its own axes; a canvas that already has a plot is refused, so use a new canvas then.",
       "target": "document-or-new",
       "needs": [
         "module.models.read",
+        "canvas.read",
         "canvas.write",
         "workspace.write"
       ],
