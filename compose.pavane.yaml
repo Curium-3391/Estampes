@@ -1,0 +1,45 @@
+# Optional: the Pavane circuit engine. Nothing here is part of the default
+# deployment; add it only when you have a checkout of the Pavane SDK:
+#
+#   PAVANE_SDK_DIR=/path/to/sdk docker compose -f compose.yaml -f compose.pavane.yaml up -d --build
+#
+# No network, no data volume, nothing writable but /tmp: the only way in or out
+# is the Unix socket on the pavane-run volume. See pavane-service/README.md.
+services:
+  estampes:
+    environment:
+      ESTAMPES_PAVANE_SOCKET: /run/estampes-pavane/pavane.sock
+    volumes:
+      - pavane-run:/run/estampes-pavane
+
+  pavane:
+    build:
+      context: ./pavane-service
+      additional_contexts:
+        pavane-sdk: ${PAVANE_SDK_DIR:?set PAVANE_SDK_DIR to the folder that holds the Pavane SDK pyproject.toml}
+      # Which SDK is accepted is fixed by pavane-service/sdk.pin.
+    image: estampes-pavane:local
+    container_name: estampes-pavane
+    restart: unless-stopped
+    init: true
+    network_mode: none
+    read_only: true
+    tmpfs:
+      - /tmp:size=128m
+    volumes:
+      - pavane-run:/run/estampes-pavane
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 128
+    mem_limit: 3g
+    cpus: 2
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "2"
+
+volumes:
+  pavane-run:
