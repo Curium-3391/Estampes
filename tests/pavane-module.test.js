@@ -134,6 +134,35 @@ test("matched components: refused on an older engine, sent and stored on one tha
   assert.deepEqual((await s.stored("search"))[0].value.variables, ratioed);
 });
 
+test("a best candidate on a search limit is reported in the answer and on the card", async (t) => {
+  let found = 2000;
+  const engine = await fakeEngine(t, {
+    search: ({ ok }) => {
+      const ir = { ...IR, components: [{ id: "r1", type: "resistor", params: { r: found } }] };
+      ok({ status: "OK", termination: "max_evals", evals: 1, elapsed_s: 0, history: [], binding: binding(IR, {}),
+        best: { candidate_id: "cand-" + "b".repeat(16), circuit_ir_hash: H("b"), ir, score: 1, verdict_at_search: "PASS", eval: 0 } });
+    },
+  });
+  const s = await setup(t, engine.path);
+  await s.change("enable", PAVANE);
+  const design = (await s.job("save_design", { name: "d", ir_json: JSON.stringify(IR), criteria: CRITERIA })).models[0].id;
+  const search = () => s.job("size_search", { design, variables: [{ component: "r1", param: "r", min: 1, max: 2000 }] });
+  const rows = async () => canvasObjects((await s.run("show_result", { design }, { newCanvas: {} })).entry).at(-1).props.rows;
+  for (const [value, bound, zh] of [[2000, "max", "上限"], [1, "min", "下限"]]) {
+    found = value;
+    const out = await search();
+    assert.deepEqual(out.data.at_bounds, [{ component: "r1", param: "r", bound, value }]);
+    assert.match(out.data.advice, /widen the range and search again/);
+    assert.match(out.summary, /at a search limit/);
+    assert.match((await rows())[1].value, new RegExp(zh));
+  }
+  found = 1500;
+  const out = await search();
+  assert.equal(out.data.at_bounds, undefined);
+  assert.doesNotMatch(out.summary, /search limit/);
+  assert.equal((await rows()).some((r) => r.label === "範圍提醒"), false);
+});
+
 test("simulate stores nothing and leaves out internal readings", async (t) => {
   const engine = await fakeEngine(t);
   const s = await setup(t, engine.path);
@@ -355,4 +384,7 @@ test("real SDK and ngspice: netlist to saved design, check and search", { skip: 
   const [search] = await s.stored("search");
   assert.match(search.value.best.circuit_ir_hash, /^sha256:/);
   assert.equal(search.value.history.length, 3);
+  // A range too narrow to leave: the engine stops on the limit, and the answer says so.
+  const narrow = await s.job("size_search", { design: id, variables: [{ component: first.id, param: "w", min: first.params.w * 0.999, max: first.params.w * 1.0000123456 }], max_evals: 12 }, 200000);
+  assert.equal(narrow.data.at_bounds?.[0].bound, "max");
 });

@@ -162,6 +162,25 @@ async function checkDesign(p, ctx) {
 const historyRow = (h) => ({ eval: h.eval, candidate_id: h.candidate_id, score: num(h.score), verdict: h.verdict, accepted: !!h.accepted });
 const bestOf = (best, hash) => ({ candidate_id: best.candidate_id, circuit_ir_hash: hash, ir_json: irText(best.ir), score: num(best.score), verdict_at_search: best.verdict_at_search, eval: best.eval });
 
+// Variables whose best value sits on the search's own min or max: the search could not look past it, so a wider range may do better.
+// The engine rounds a tried value to six significant digits, so a limit with more digits is met to within that.
+const onLimit = (v, limit) => Math.abs(v - limit) <= Math.abs(limit) * 1e-5;
+export function atBounds(variables, best) {
+  if (!best) return [];
+  const components = JSON.parse(best.ir_json).components ?? [];
+  return variables.flatMap((x) => {
+    const value = num(components.find((c) => c.id === x.component)?.params?.[x.param]);
+    // A range of one value is a fixed parameter, not a limit the user could have meant to search past.
+    if (value === null || x.min === x.max) return [];
+    const bound = onLimit(value, x.max) ? "max" : onLimit(value, x.min) ? "min" : null;
+    return bound ? [{ component: x.component, ...(x.match?.length ? { match: x.match } : {}), param: x.param, bound, value }] : [];
+  });
+}
+const listed = (items, text, n, rest) => items.slice(0, n).map(text).join(rest.sep) + (items.length > n ? rest.more(items.length - n) : "");
+const limitText = (hits) => "best is at a search limit (" + listed(hits, (h) => h.component + " " + h.param + " = " + shown(h.value) + " " + h.bound, 2, { sep: ", ", more: (k) => ", " + k + " more" }) + "): widen the range and search again";
+const limitRow = (hits) => ({ label: "範圍提醒", value: cut("最佳解碰到搜尋邊界，建議放寬範圍再搜一次：" + listed(hits, (h) =>
+  [h.component, ...(h.match ?? [])].join("／") + " 的 " + h.param + " = " + shown(h.value) + "（" + (h.bound === "max" ? "上限" : "下限") + "）", 3, { sep: "；", more: (k) => "；另有 " + k + " 個" }), 240) });
+
 async function sizeSearch(p, ctx) {
   const design = await readDesign(ctx, p.design);
   const existing = await findBy(modelsOf(ctx), "search", (v) => v.design_id === design.design.id);
@@ -182,13 +201,14 @@ async function sizeSearch(p, ctx) {
   let best = null;
   // What is known so far, kept if the job is cancelled or runs out of time. An earlier best candidate is never traded for none.
   const earlierBest = !!existing?.value.best;
+  const warning = (found) => { const hits = atBounds(p.variables, found); return hits.length ? "; " + limitText(hits) : ""; };
   const onProgress = (step) => {
     if (step.row) history.push(historyRow(step.row));
     if (step.best?.circuit_ir_hash) best = bestOf(step.best, step.best.circuit_ir_hash);
     ctx.progress?.("evaluation " + step.eval + " of " + step.max_evals + (num(step.best_score) === null ? "" : ", best score " + Number(step.best_score.toPrecision(3))));
     if (best || !earlierBest) ctx.checkpoint?.({ ...change("search", existing, { ...base, state: "partial", termination: "interrupted", evals: step.eval + 1,
       elapsed_s: Math.round((Date.now() - started) / 100) / 10, binding: startBinding, best, history: history.slice(-200), history_truncated: history.length > 200 || history.length < step.eval + 1,
-      diagnostics: [] }), summary: cut(design.value.name + ": search stopped early after " + (step.eval + 1) + " evaluation(s)", 300) });
+      diagnostics: [] }), summary: cut(design.value.name + ": search stopped early after " + (step.eval + 1) + " evaluation(s)" + warning(best), 300) });
   };
   const r = await engine().run("search", { ir: design.ir, spec: specOf(design.value), analysis: analysisOf(design.value), variables: p.variables,
     maxEvals, seed: p.seed ?? 0, step: p.step ?? 0.25 }, { timeoutMs: SEARCH_MS, signal: ctx.signal, onProgress });
@@ -207,10 +227,12 @@ async function sizeSearch(p, ctx) {
   const rows = (r.history ?? []).map(historyRow);
   const value = { ...base, state, termination: r.termination, evals: r.evals ?? 0, elapsed_s: num(r.elapsed_s) ?? 0, binding: bindingOf(r.binding), best: r.best ? best : null,
     history: rows.slice(-200), history_truncated: rows.length > 200, diagnostics: diagnosticsOf(r.diagnostics) };
+  const hits = atBounds(p.variables, value.best);
   return { ...change("search", existing, value),
     data: { design_id: value.design_id, state, termination: value.termination, evals: value.evals, best_verdict: value.best?.verdict_at_search ?? null,
-      best_candidate_id: value.best?.candidate_id ?? null, independently_verified: false, meaning: MEANING_SEARCH },
-    summary: cut(design.value.name + ": search " + state + " (" + value.termination + "), " + value.evals + " evaluation(s)" + (value.best ? ", best " + value.best.candidate_id + " " + value.best.verdict_at_search : "") + "; not verified", 300) };
+      best_candidate_id: value.best?.candidate_id ?? null, independently_verified: false, meaning: MEANING_SEARCH,
+      ...(hits.length ? { at_bounds: hits, advice: cut(limitText(hits), 300) } : {}) },
+    summary: cut(design.value.name + ": search " + state + " (" + value.termination + "), " + value.evals + " evaluation(s)" + (value.best ? ", best " + value.best.candidate_id + " " + value.best.verdict_at_search : "") + "; not verified" + warning(value.best), 300) };
 }
 
 // ---- delete ------------------------------------------------------------------
@@ -257,6 +279,9 @@ async function showResult(p, ctx) {
     for (const a of check.axioms.filter((x) => x.status === "FAIL" || x.status === "ERROR")) rows.push({ label: a.severity + " 規則", value: cut(a.id + (a.note ? "：" + a.note : ""), 240) });
   }
   if (search) rows.push({ label: "尺寸搜尋", value: cut((isStale(design, search) ? "已過期：" : "") + search.state + "（" + search.termination + "），" + search.evals + " 次" + (search.best ? "，最佳 " + search.best.candidate_id + " " + search.best.verdict_at_search : ""), 240) });
+  // Next to the design name, so a long list of criteria and rules cannot push it off the card.
+  const hits = search && !isStale(design, search) ? atBounds(search.variables, search.best) : [];
+  if (hits.length) rows.splice(1, 0, limitRow(hits));
   const note = { label: "注意", value: "模擬結果，不是設計驗證" };
   return { operations: [{ op: "object.create", type: "info-card", props: { title: "Pavane 電路結果", rows: [...rows.slice(0, 23), note] } }],
     method: "Pavane SDK results stored for " + design.design.id, data: { design_id: design.design.id, stale },
