@@ -4,6 +4,8 @@ The version in `package.json` is the single source of truth. Earlier milestone d
 
 ## Unreleased
 
+- A figure drawn with the canvas shape tools now shows as soon as it is let go, and a moved, resized or turned one stays put, while the server is still storing it. Tested with the scripted host, not on a real ChatGPT or Claude.
+
 - Pavane size search says when the best candidate sits on a variable's `min` or `max`, in the answer and on the result card, and suggests searching again with a wider range.
 
 - Pavane size search can keep components matched: a variable's `match` lists parts that share its value (input pair, 1:1 current mirror). Rebuild the pavane service to use it; an older one is refused. Level-1 simulation only.

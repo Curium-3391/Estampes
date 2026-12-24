@@ -271,7 +271,7 @@ body.estampes-background,body.data-only{padding:4px}body.estampes-background mai
 <div id="upload-empty"><p data-i18n="vs.uploadEmpty.text"></p><button id="upload-big" class="primary" data-i18n="vs.upload-big.text"></button></div>
 <svg id="surface" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" role="img" data-i18n-aria-label="vs.surface.aria-label">
 
-<g id="scene"></g><g id="processed"></g><g id="scene-objects"></g><g id="stored-annotations"></g><g id="unified-layers"></g><g id="fresh-annotations"></g><g id="link-annotations"></g><g id="evidence-box"></g><g id="gesture-outline"></g><g id="selection-outline"></g><g id="preview"></g>
+<g id="scene"></g><g id="processed"></g><g id="scene-objects"></g><g id="stored-annotations"></g><g id="unified-layers"></g><g id="fresh-annotations"></g><g id="link-annotations"></g><g id="evidence-box"></g><g id="gesture-outline"></g><g id="selection-outline"></g><g id="pending-shapes" pointer-events="none"></g><g id="preview"></g>
 <rect id="hit" width="640" height="360" fill="transparent"/>
 </svg>
 <figure id="check-view" hidden><img id="check-img" data-i18n-alt="vs.check-img.alt"><figcaption id="check-caption"></figcaption></figure>
@@ -1553,12 +1553,13 @@ function fullLayers(list,id,setId){
 }
 function renderObjects(){
  objectsEl.replaceChildren();
+ for(const g of scope.querySelectorAll("#pending-shapes>g"))if(g.dataset.canvas!==imageId)g.remove();
  if(!imageId)return;
  const draw=(list,W,H,parent,prefix="",transform="",side="left")=>{
  const X=x=>x*W,Y=y=>y*H,u=W/1000;
  for(const o of list){
    if(o.layer&&(hiddenLayers.has(prefix+o.layer)||layerOf(prefix+o.layer)?.visible===false))continue;
-   const g=node("g",{"data-layer":prefix+(o.layer??""),"data-object":o.id,"data-side":side,transform,opacity:layerOf(prefix+o.layer)?.opacity??1},parent);
+   const g=node("g",{"data-layer":prefix+(o.layer??""),"data-object":o.id,"data-side":side,transform:pendingMove?.ids.includes(o.id)?pendingMove.transform:transform,opacity:layerOf(prefix+o.layer)?.opacity??1},parent);
    for(const p of o.primitives){
      if(p?.k==="image"&&/^data:image\/(png;base64,iVBORw0KGgo|webp;base64,UklGR)[A-Za-z0-9+/=]+$/.test(p.href)){
        node("image",{href:p.href,x:X(p.x),y:Y(p.y),width:X(p.x2-p.x),height:Y(p.y2-p.y),preserveAspectRatio:"none"},g);
@@ -1771,19 +1772,21 @@ function renderObjectsPanel(){
    if(bound)objectsPanel.append(derivedBlock(bound));
  }
 }
+// The figures just moved, resized or turned stay where they were put while the server stores it.
+let pendingMove=null;
 async function editObject(id,args){
  if(!ready||!imageId)return;
  editingObject=id??"restore";render();
  try{
    const result=await request("tools/call",{name:"edit_scene_object",arguments:{imageId,...(id?{id}:{}),...args}});
-   const r=result?.structuredContent;
+   const r=result?.structuredContent;pendingMove=null;
    if(result?.isError||r?.kind!=="estampes.scene_objects")throw Error(r?.message||result?.content?.[0]?.text||t("vs.err.failed"));
    setObjects(r.objects);if(typeof r.baseAsObject==="boolean")baseAsObject=r.baseAsObject;canRestoreObjects=!!r.canRestoreObjects;if(Array.isArray(r.layers))setLayers(r.layers);
    const shown=r.created??id??args.ids?.join(", ");
    status.textContent=t("vs.objects.done",{what:args.restore?t("vs.objects.restored"):t(r.created?"vs.shape.drawn":args.remove?"vs.objects.removed":"vs.objects.updated",{id:shown}),notes:r.notes?.length?t("vs.paren",{text:r.notes.map(n=>n.note).join(t("vs.sep.semicolon"))}):""});
    return r;
  }catch(err){status.textContent=t("wb.err.notApplied",{message:errText(err)});}
- finally{editingObject=null;render();}
+ finally{editingObject=null;pendingMove=null;render();}
 }
 function render(){
  scope.querySelector('[data-mode="text"]').disabled=!ready||!imageId;
@@ -2840,9 +2843,25 @@ function previewFigure(f){
  else if(f.kind==="ellipse")node("ellipse",{cx:px(f.x),cy:py(f.y),rx:px(f.rx),ry:py(f.ry),...a},previewEl);
  else node("polyline",{points:f.points.map(([x,y])=>px(x)+","+py(y)).join(" "),...a},previewEl);
 }
-async function drawFigure(figure){
+// A figure shows the moment it is let go, as a stand-in, until the server has
+// stored it. Figures are sent one at a time so they keep the order drawn.
+const pendingEl=scope.querySelector("#pending-shapes");let figureTail=Promise.resolve();
+function standIn(f,look){
+ const u=VW/1000,a={stroke:look.color,"stroke-width":look.width*u,"stroke-linejoin":"round","stroke-linecap":"round",
+   fill:look.fill??"none",...(look.fill?{"fill-opacity":look.fillOpacity??.25}:{}),...(look.dash?{"stroke-dasharray":[8,6].map(v=>v*u).join(" ")}:{})};
+ const g=node("g",{"data-canvas":imageId},pendingEl);
+ if(f.kind==="line")node("line",{x1:px(f.x),y1:py(f.y),x2:px(f.x2),y2:py(f.y2),...a},g);
+ else if(f.kind==="rect")node("rect",{x:px(f.x),y:py(f.y),width:px(f.x2-f.x),height:py(f.y2-f.y),...a},g);
+ else if(f.kind==="circle")node("circle",{cx:px(f.x),cy:py(f.y),r:px(f.r),...a},g);
+ else if(f.kind==="ellipse")node("ellipse",{cx:px(f.x),cy:py(f.y),rx:px(f.rx),ry:py(f.ry),...a},g);
+ else node("polygon",{points:f.points.map(([x,y])=>px(x)+","+py(y)).join(" "),...a},g);
+ return g;
+}
+function drawFigure(figure){
  previewEl.replaceChildren();
- await editObject(null,{create:{...figure,...figureLook()}});
+ if(!ready||!imageId)return;
+ const look=figureLook(),target=imageId,ghost=standIn(figure,look);
+ figureTail=figureTail.then(()=>imageId===target?editObject(null,{create:{...figure,...look}}):null).catch(()=>{}).then(()=>ghost.remove());
 }
 function finishPolygon(){
  const pts=polygon;polygon=null;cornerDown=false;previewEl.replaceChildren();
@@ -2972,7 +2991,7 @@ hit.addEventListener("pointermove",e=>{
 });
 async function endShapeDrag(){
  const d=shapeDrag;if(!d)return;shapeDrag=null;showSnap(null);
- if(d.next)await editObject(null,{ids:d.ids,transform:d.next});
+ if(d.next){pendingMove={ids:d.ids,transform:shapeLayerEl.getAttribute("transform")};await editObject(null,{ids:d.ids,transform:d.next});}
  else if(d.drop){const kept=(shapeSel??[]).filter(id=>!d.drop.includes(id));shapeSel=kept.length?kept:null;}
  shapeLayerEl.removeAttribute("transform");
  for(const n of d.ids.flatMap(groupsOf))n.removeAttribute("transform");
