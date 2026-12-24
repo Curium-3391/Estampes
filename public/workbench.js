@@ -56,6 +56,12 @@ function wbSync(){
  if(!key||key===wb.key)return;
  wb.key=key;wbLoad();
 }
+// A new tool result for the canvas already shown may have opened a panel or changed which stored data one shows (#402): read the surface
+// again, in the same queue as the layout changes so an older answer never lands on top of a newer one.
+function wbReload(){
+ if(!wb.surface||wb.key!==wbKeyNow())return;
+ wb.chain=wb.chain.then(wbLoad,wbLoad);
+}
 // Rotating a tablet or resizing the window switches to that device's own layout.
 let wbResizeTimer=0;
 window.addEventListener("resize",()=>{clearTimeout(wbResizeTimer);wbResizeTimer=setTimeout(()=>{

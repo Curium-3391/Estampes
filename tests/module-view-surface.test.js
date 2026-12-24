@@ -14,6 +14,7 @@ import { createSurfaceStore } from "../src/surface/store.js";
 import { createSurfaceService } from "../src/surface/service.js";
 import { moduleViewsOf } from "../src/surface/module-views.js";
 import { registerSurfaceTools } from "../src/surface/mcp-tools.js";
+import { registerModuleTools } from "../src/modules/mcp-tools.js";
 import { hashJson } from "../src/documents/validation.js";
 
 const MOD = "org.example.logic";
@@ -30,11 +31,11 @@ function fakeService() {
   return { held, noteMirror() {}, recordKeys: async () => [...held.keys()], recordState: async (key) => held.get(key) ?? null,
     async syncRecord({ key, value, seq, log }) { held.set(key, { value, seq, log, valueHash: hashJson(value) }); return { status: "created", sourceHash: hashJson(value), logHash: hashJson(log ?? []), seq }; } };
 }
-async function setup(t, extra = []) {
+async function setup(t, extra = [], main = { manifest, run: () => ({}) }) {
   process.env.ESTAMPES_MODULE_V2 = "on";
   const storage = await mkdtemp(join(tmpdir(), "module-view-"));
   t.after(() => rm(storage, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
-  const h = await createModuleHost({ storageDir: storage, coreVersion: "0.10.0", builtins: [{ manifest, run: () => ({}) }, ...extra], canvases: { ensure: ensureImage, create: async (o) => createBlankCanvas(o), save: async () => {} } });
+  const h = await createModuleHost({ storageDir: storage, coreVersion: "0.10.0", builtins: [main, ...extra], canvases: { ensure: ensureImage, create: async (o) => createBlankCanvas(o), save: async () => {} } });
   const records = await createRecordStore({ service: fakeService(), storageDir: storage, idleMs: 600000, retryEveryMs: 0 });
   t.after(() => records.close());
   h.models = createModelStore({ records });
@@ -146,4 +147,65 @@ test("manage_surface_panels says which stored instance the opened view shows", a
   const out = await open();
   assert.match(out.content[0].text, new RegExp("shows adder " + made.id + "\\..*read_module_data"));
   assert.equal(out.structuredContent.views[0].bound.adder, made.id);
+});
+
+// #402: two stored instances. The panel was showing the first; the second is made; the view keeps writing its readings back into the first.
+const wait = () => new Promise((r) => setTimeout(r, 5));
+async function panels(t) {
+  const writer = { ...manifest, capabilities: [{ ...manifest.capabilities[0], inputSchema: { type: "object", additionalProperties: false, required: ["id"], properties: { id: { type: "string", maxLength: 20 }, revision: { type: "integer" } } } }] };
+  const s = await setup(t, [], { manifest: writer, run: (_capability, params) => ({ models: [{ model: "adder", id: params.id, expectedRevision: params.revision, value: { a: false, sum: 3 } }] }) });
+  await s.enable();
+  const tools = {};
+  const server = { registerTool: (name, _config, handler) => { tools[name] = handler; }, registerResource() {} };
+  registerSurfaceTools(server, { service: s.service, host: s.h, ensureImage, notebooks: () => null });
+  registerModuleTools(server, { host: s.h, storeUri: "ui://store", storeHtml: "", visualUri: "ui://visual", canvasPayload: async () => ({ structuredContent: {} }), logSizes: (_n, r) => r, ensureImage, saveCanvas: async () => {}, canvasLayers: () => [] });
+  const imageId = (await createBlankCanvas({})).imageId;
+  const open = (extra = {}) => tools.manage_surface_panels({ imageId, action: "open", module: MOD, ...extra });
+  const close = async () => tools.manage_surface_panels({ imageId, action: "close", panelId: (await s.service.state(imageId)).panels.find((p) => p.kind === "module-view").panelId });
+  // A write through execute_module; fromWidget marks it as the widget's own call, as the widget does.
+  const write = async (id, revision, fromWidget) => {
+    const out = await tools.execute_module({ module: MOD, capability: "set", params: { id, revision }, visibility: "public", preview: false }, fromWidget ? { mcpReq: { _meta: { "estampes/widget": true } } } : {});
+    assert.ok(!out.isError, out.content[0].text);
+  };
+  return { ...s, imageId, open, close, write };
+}
+const boundOf = (out) => out.structuredContent.views[0].bound.adder;
+
+test("what a view writes back does not make its instance the latest; a change from anyone else does (#402)", async (t) => {
+  const s = await panels(t);
+  const a = await s.make({ a: false, sum: 0 });
+  assert.equal(boundOf(await s.open()), a.id);
+  await wait();
+  const b = await s.make({ a: true, sum: 1 });
+  await wait();
+  await s.write(a.id, 1, true);
+  assert.equal(boundOf(await s.open()), b.id, "the panel that is already open");
+  await wait();
+  await s.write(a.id, 2, true);
+  await s.close();
+  assert.equal(boundOf(await s.open()), b.id, "closed and opened again");
+  await wait();
+  await s.write(a.id, 3, false);
+  assert.equal(boundOf(await s.open()), a.id, "the assistant's own change does count");
+});
+
+test("manage_surface_panels can name the instance a view shows; it stays until the panel is opened again (#402)", async (t) => {
+  const s = await panels(t);
+  const a = await s.make({ a: false, sum: 0 });
+  await wait();
+  const b = await s.make({ a: true, sum: 1 });
+  const state = async () => Object.values(await moduleViewsOf({ view: await s.service.state(s.imageId), registry: s.h.registry, models: s.h.models }))[0].bound.adder;
+  assert.equal(boundOf(await s.open({ models: { adder: a.id } })), a.id, "a new panel");
+  assert.equal(await state(), a.id);
+  assert.equal(boundOf(await s.open({ models: { adder: b.id } })), b.id, "a panel already open");
+  assert.equal(boundOf(await s.open({ models: { adder: a.id } })), a.id);
+  assert.equal(boundOf(await s.open()), b.id, "asking again without naming one shows the latest");
+  assert.equal((await s.service.state(s.imageId)).panels.filter((p) => p.kind === "module-view").length, 1, "no second window");
+  await s.close();
+  assert.equal(boundOf(await s.open({ models: { adder: a.id } })), a.id, "a reopened panel");
+  await s.close();
+  assert.equal(boundOf(await s.open()), b.id, "a binding does not survive a later open that names none");
+  const bad = await s.open({ models: { adder: "md:000000000000" } });
+  assert.match(bad.content[0].text, /no adder instance/);
+  assert.equal(await state(), b.id);
 });

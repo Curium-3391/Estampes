@@ -169,6 +169,9 @@ export function createModelStore({ records, total = DEFAULT_TOTAL, now = () => n
           const next = { ...r, type: { ...r.type, dataVersion: c.type.dataVersion }, revision: r.revision + 1, updatedAt: at, value,
             history: trim([...r.history, { revision: r.revision + 1, commandId, by, at, kind: "write", sig: sigOf(c.value), before: r.value, ...(r.partial ? { partialBefore: true } : {}) }], c.type) };
           if (partial) next.partial = true; else delete next.partial;
+          // #402: what a module's own view writes back (a simulator's readings) advances the revision but does not make the instance the
+          // latest changed one, so it does not decide which instance a view with no binding shows. `changedAt` is kept only while that differs.
+          if (by === "view") next.changedAt = r.changedAt ?? r.updatedAt; else delete next.changedAt;
           return { kind: "model", id: r.id, value: next, line: { kind: "write", commandId, revision: next.revision } };
         });
         await records.writeMany(entries);
@@ -223,6 +226,7 @@ export function createModelStore({ records, total = DEFAULT_TOTAL, now = () => n
           const type = types[r.type.model];
           const next = { ...r, revision: r.revision + 1, updatedAt: at, value: clone(mine.before), history: trim([...r.history, { revision: r.revision + 1, commandId: undoCommandId, by, at, kind: "undo", of: commandId, before: r.value }], type) };
           if (mine.partialBefore) next.partial = true; else delete next.partial;
+          delete next.changedAt;
           return { kind: "model", id: r.id, value: next, line: { kind: "undo", commandId: undoCommandId, of: commandId, revision: next.revision } };
         });
         await records.writeMany(entries);

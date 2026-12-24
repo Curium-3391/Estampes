@@ -4,6 +4,7 @@ The version in `package.json` is the single source of truth. Earlier milestone d
 
 ## Unreleased
 
+- Module views (#402): opening a panel again no longer leaves it on older stored data while the answer names newer data. An open card reads the surface again on a new tool result, what a view writes back no longer makes its instance the latest one, and `manage_surface_panels` takes `models` to name the instance to show. Tested with the scripted host only.
 - Pavane replies and result cards warn when the engine reports a condition as not converged; the verdict is unchanged.
 - A module that asks for more permissions after an upgrade is named in the Store (**Approve new permissions**), in `list_modules` and in the server log. Nothing is granted until you approve.
 - The preview and export of a canvas that holds only info cards now draws the cards (it was a blank sheet).
