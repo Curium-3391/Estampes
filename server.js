@@ -2249,7 +2249,7 @@ function makeServer() {
         marks: z.array(EditMarkSchema).max(30).default([]),
         remove: z.array(z.object({ id: z.string().min(1).max(64), side: z.enum(["left", "right"]).optional(), item: WorkspaceItemId.optional() }).strict()).max(30).default([]),
         history: z.object({ action: z.enum(["undo", "redo"]), side: z.enum(["left", "right"]).optional(), item: WorkspaceItemId.optional() }).strict().optional()
-          .describe("Undo or redo the user's last mark edit on one image (move, resize, restyle, relabel, delete). Cannot be combined with other edits."),
+          .describe("Undo or redo the user's last edit on one image: a mark (move, resize, restyle, relabel, delete) or a shape (draw, move, restyle, delete). Cannot be combined with other edits."),
         commandId: z.string().regex(COMMAND_ID).optional()
           .describe("Made by the widget for one user action and reused when it retries. The same id with the same edits is applied once; a second call returns the current canvas with replayed: true."),
       }),
@@ -2338,9 +2338,11 @@ function makeServer() {
           const entry = step.side === "right" ? right : left, edit = stepOf(entry), side = step.side ?? "left";
           await saveCanvas(entry, { tool: "edit_visual_canvas", author: "user", changed: [edit.id], ...cmd });
           const all = right ? pairMarks(left, right) : publicMarks(left);
+          // A step that moved an object, not a mark, sends the objects back too.
+          const scene = !right && edit.object ? { objects: widgetObjects(entry), canRestoreObjects: !!entry.deletedObjectBatches?.length } : {};
           return {
             content: [{ type: "text", text: (step.action === "undo" ? "Undid" : "Redid") + " the last edit of mark " + edit.id + " on " + (side === "right" ? pairImageId : imageId) + "." }],
-            structuredContent: sent({ kind: "estampes.canvas_edit", imageId, ...(right ? { pairImageId } : {}), edits: [{ ...edit, side }], annotations: all,
+            structuredContent: sent({ kind: "estampes.canvas_edit", imageId, ...(right ? { pairImageId } : {}), edits: [{ ...edit, side }], annotations: all, ...scene,
               layers: right ? pairLayers(left, right) : publicLayers(left), ...(right ? { links: shownLinks(left, right).map(widgetLink) } : {}),
               history: stateOf(right ? [["left", left], ["right", right]] : [["left", left]]) }),
           };

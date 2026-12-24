@@ -4,6 +4,8 @@ The version in `package.json` is the single source of truth. Earlier milestone d
 
 ## Unreleased
 
+- Undo, redo and "Clear my drawings" (was "Clear my marks") now reach the figures drawn with the canvas shape tools. The undo history is kept in server memory, as before. Tested with the scripted host only.
+
 - A figure drawn with the canvas shape tools now shows as soon as it is let go, and a moved, resized or turned one stays put, while the server is still storing it. Tested with the scripted host, not on a real ChatGPT or Claude.
 
 - Pavane size search says when the best candidate sits on a variable's `min` or `max`, in the answer and on the result card, and suggests searching again with a wider range.

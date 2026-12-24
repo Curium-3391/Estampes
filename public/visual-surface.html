@@ -767,11 +767,13 @@ let unsentEdits=[];
 let serverHistory={},lastEditKey=null;
 const canServerStep=a=>!!ready&&Object.values(serverHistory).some(h=>a==="undo"?h.canUndo:h.canRedo);
 async function serverStep(action){
+ await editTail; // the step to take back may still be on its way
  const can=h=>h&&(action==="undo"?h.canUndo:h.canRedo);
  const key=can(serverHistory[lastEditKey])?lastEditKey:Object.keys(serverHistory).find(k=>can(serverHistory[k]));
  if(!key)return;
  try{
   await editOnServer({history:{action,...(ws?{item:key}:pair?{side:key}:{})}});
+  if(action==="undo"){serverPast.pop();serverFuture.push(++stamp);}else{serverFuture.pop();serverPast.push(++stamp);}
   status.textContent=action==="undo"?t("vs.history.undone"):t("vs.history.redone");
  }catch(err){status.textContent=t(action==="undo"?"vs.history.undoFailed":"vs.history.redoFailed",{message:errText(err)});}
  selectedFocusId=null;render();
@@ -792,8 +794,10 @@ function editOnServer(args){
  const target={imageId,pairImageId:pair?pair.imageId:null,wsId:ws?ws.id:null};
  // One id per user action, reused when the answer is lost: the server applies it once (UVA lost-ACK handling).
  const commandId=newCommandId();
+ const forget=body.marks?.length||body.remove?.length?noteServerEdit():null;
  editsInFlight++;
  const run=editTail.then(()=>editOnServerNow(body,target,commandId));editTail=run.catch(()=>{});
+ if(forget)run.catch(forget);
  // Until the server's answer is in, a poll snapshot cannot be newer than this edit: it waits, and one that started before
  // the edit finished is dropped (a fresh poll follows), so the mark never flickers back to its previous place.
  run.then(()=>{},()=>{}).then(()=>{editsInFlight--;editSerial++;if(!editsInFlight)queueMicrotask(()=>{window.estampesSurface?.pollNow?.().catch(()=>{})})});
@@ -826,6 +830,7 @@ async function editOnServerNow(body,target,commandId){
  if(r?.kind!=="estampes.canvas_edit"||r.imageId!==target.imageId){note({state:"unexpected answer",ackAt:Date.now()});throw Error("Unexpected response");}
  note({state:r.replayed?"acknowledged (replayed)":"acknowledged",ackAt:Date.now(),returned:diagPoint(r.annotations,rec.id)});
  if(!sameTarget())return r;
+ if(Array.isArray(r.objects)){setObjects(r.objects);canRestoreObjects=!!r.canRestoreObjects;shapeSel=null;}
  applyServerCanvas(r.annotations,r.layers,r.links);
  unsentEdits.push(...(Array.isArray(r.edits)?r.edits:[]).slice(0,30));
  if(r.history&&typeof r.history==="object")serverHistory=r.history;
@@ -1343,7 +1348,7 @@ let objects=[],editingObject=null,canRestoreObjects=false,baseAsObject=false;
 const HEX=/^#[0-9a-fA-F]{6}$/,num=v=>typeof v==="number"&&Number.isFinite(v);
 const cleanObjects=list=>(Array.isArray(list)?list:[]).filter(o=>o&&/^o\d{1,6}$/.test(o.id)&&Array.isArray(o.primitives)).slice(0,200)
  .map(o=>({id:o.id,type:String(o.type??"").slice(0,24),layer:typeof o.layer==="string"?o.layer:null,label:String(o.label??"").slice(0,64),
-   module:typeof o.module==="string"?o.module.slice(0,100):null,locked:o.locked===true,group:typeof o.group==="string"?o.group.slice(0,40):"",editable:o.editable&&typeof o.editable==="object"?o.editable:null,
+   module:typeof o.module==="string"?o.module.slice(0,100):null,locked:o.locked===true,mine:o.mine===true,group:typeof o.group==="string"?o.group.slice(0,40):"",editable:o.editable&&typeof o.editable==="object"?o.editable:null,
    card:o.card&&typeof o.card==="object"&&Array.isArray(o.card.rows)?{title:String(o.card.title??"").slice(0,80),shown:o.card.shown!==false,
      rows:o.card.rows.slice(0,24).filter(r=>r&&typeof r==="object").map(r=>({label:String(r.label??"").slice(0,40),value:String(r.value??"").slice(0,240),
        href:/^https:\/\//.test(String(r.href??""))?String(r.href).slice(0,300):""}))}:null,
@@ -1774,20 +1779,25 @@ function renderObjectsPanel(){
 }
 // The figures just moved, resized or turned stay where they were put while the server stores it.
 let pendingMove=null;
-async function editObject(id,args){
+async function editObject(id,args,noted=null){
  if(!ready||!imageId)return;
+ const forget=noted??noteServerEdit(),target=imageId;
  // As with a mark edit, no poll is applied until the answer is in: it could show the change twice.
  editingObject=id??"restore";editsInFlight++;render();
  try{
-   const result=await request("tools/call",{name:"edit_scene_object",arguments:{imageId,...(id?{id}:{}),...args}});
-   const r=result?.structuredContent;pendingMove=null;
+   // One queue with the mark edits and undo, so the server sees them in the order they were made.
+   const run=editTail.then(()=>request("tools/call",{name:"edit_scene_object",arguments:{imageId:target,...(id?{id}:{}),...args}}));editTail=run.catch(()=>{});
+   const result=await run;
+   const r=result?.structuredContent;if(args.transform)pendingMove=null;
    if(result?.isError||r?.kind!=="estampes.scene_objects")throw Error(r?.message||result?.content?.[0]?.text||t("vs.err.failed"));
+   if(imageId!==target)return r; // the viewer moved on to another canvas
    setObjects(r.objects);if(typeof r.baseAsObject==="boolean")baseAsObject=r.baseAsObject;canRestoreObjects=!!r.canRestoreObjects;if(Array.isArray(r.layers))setLayers(r.layers);
+   if(r.history&&typeof r.history==="object")serverHistory=r.history;
    const shown=r.created??id??args.ids?.join(", ");
    status.textContent=t("vs.objects.done",{what:args.restore?t("vs.objects.restored"):t(r.created?"vs.shape.drawn":args.remove?"vs.objects.removed":"vs.objects.updated",{id:shown}),notes:r.notes?.length?t("vs.paren",{text:r.notes.map(n=>n.note).join(t("vs.sep.semicolon"))}):""});
    return r;
- }catch(err){status.textContent=t("wb.err.notApplied",{message:errText(err)});}
- finally{editingObject=null;pendingMove=null;render();editsInFlight--;editSerial++;if(!editsInFlight)queueMicrotask(()=>{window.estampesSurface?.pollNow?.().catch(()=>{})});}
+ }catch(err){forget();status.textContent=t("wb.err.notApplied",{message:errText(err)});}
+ finally{editingObject=null;if(args.transform)pendingMove=null;render();editsInFlight--;editSerial++;if(!editsInFlight)queueMicrotask(()=>{window.estampesSurface?.pollNow?.().catch(()=>{})});}
 }
 function render(){
  scope.querySelector('[data-mode="text"]').disabled=!ready||!imageId;
@@ -1826,7 +1836,7 @@ function render(){
  const fresh=userMarks.filter(m=>!sentIds.has(m.id)).length;
  counter.textContent=t("vs.counter",{fresh,sent:userMarks.length-fresh+priorUserMarks.length});
  send.disabled=!ready||(fresh===0&&!unsentReviews.length&&!unsentEdits.length);
- undoBtn.disabled=!past.length&&!canServerStep("undo");redoBtn.disabled=!future.length&&!canServerStep("redo");
+ undoBtn.disabled=!past.length&&!serverPast.length&&!canServerStep("undo");redoBtn.disabled=!future.length&&!serverFuture.length&&!canServerStep("redo");
  exportPngBtn.hidden=!!frames||!(imageId&&exportLinks?.png);exportSvgBtn.hidden=!!frames||!(imageId&&exportLinks?.svg);
  exportImageBtn.hidden=!!frames||!(imageId&&exportLinks?.image);exportMarksBtn.hidden=!!frames||!(imageId&&exportLinks?.marks);
  renderLayers();renderObjectsPanel();renderRegions();renderLinks();renderFindings();renderGestures();renderEvidenceBox();
@@ -1884,7 +1894,7 @@ function applyInput(args){
  const incoming=fromServerList(args.annotations);
  assistantMarks=incoming.filter(a=>a.author!=="user");
  priorUserMarks=incoming.filter(a=>a.author==="user");
- userMarks=[];past=[];future=[];serverHistory={};lastEditKey=null;selectedFocusId=null;viewMode="annotated";previewEl.replaceChildren();render();
+ userMarks=[];past=[];future=[];serverPast=[];serverFuture=[];serverHistory={};lastEditKey=null;selectedFocusId=null;viewMode="annotated";previewEl.replaceChildren();render();
  // The result normally brings the pixels; if it never does, fetch them.
  if(imageId)later(()=>{if(imageId&&!allPhotos())syncCanvas()},6000);
 }
@@ -2845,8 +2855,8 @@ function previewFigure(f){
  else node("polyline",{points:f.points.map(([x,y])=>px(x)+","+py(y)).join(" "),...a},previewEl);
 }
 // A figure shows the moment it is let go, as a stand-in, until the server has
-// stored it. Figures are sent one at a time so they keep the order drawn.
-const pendingEl=scope.querySelector("#pending-shapes");let figureTail=Promise.resolve();
+// stored it.
+const pendingEl=scope.querySelector("#pending-shapes");
 function standIn(f,look){
  const u=VW/1000,a={stroke:look.color,"stroke-width":look.width*u,"stroke-linejoin":"round","stroke-linecap":"round",
    fill:look.fill??"none",...(look.fill?{"fill-opacity":look.fillOpacity??.25}:{}),...(look.dash?{"stroke-dasharray":[8,6].map(v=>v*u).join(" ")}:{})};
@@ -2861,8 +2871,9 @@ function standIn(f,look){
 function drawFigure(figure){
  previewEl.replaceChildren();
  if(!ready||!imageId)return;
- const look=figureLook(),target=imageId,ghost=standIn(figure,look);
- figureTail=figureTail.then(()=>imageId===target?editObject(null,{create:{...figure,...look}}):null).catch(()=>{}).then(()=>ghost.remove());
+ // Noted now, not when its turn comes: undo pressed meanwhile means this figure.
+ const look=figureLook(),ghost=standIn(figure,look),forget=noteServerEdit();
+ editObject(null,{create:{...figure,...look}},forget).finally(()=>ghost.remove());
 }
 function finishPolygon(){
  const pts=polygon;polygon=null;cornerDown=false;previewEl.replaceChildren();
@@ -3052,10 +3063,22 @@ hit.addEventListener("pointerup",e=>{if(!start||mode==="select"||mode==="text"||
 hit.addEventListener("pointercancel",()=>{start=null;stroke=[];previewEl.replaceChildren()});
 intentSelect.addEventListener("change",render);
 // Undo/redo over this canvas's marks since the last send.
-let past=[],future=[];
-function commitMarks(next){past.push(userMarks);if(past.length>60)past.shift();future=[];userMarks=next;}
-function undo(){if(!past.length){serverStep("undo");return;}future.push(userMarks);userMarks=past.pop();selectedFocusId=null;render();}
-function redo(){if(!future.length){serverStep("redo");return;}past.push(userMarks);userMarks=future.pop();selectedFocusId=null;render();}
+// Unsent marks are undone here and everything already on the server there, so
+// each step carries a stamp: undo takes back whichever side was changed last.
+let past=[],future=[],stamp=0,serverPast=[],serverFuture=[];
+function commitMarks(next){past.push({marks:userMarks,at:++stamp});if(past.length>60)past.shift();future=[];serverFuture=[];userMarks=next;}
+// An edit sent to the server: a new step there, which ends both redo chains.
+function noteServerEdit(){const at=++stamp;serverPast.push(at);serverFuture=[];future=[];return ()=>{serverPast=serverPast.filter(x=>x!==at);};}
+function undo(){
+ const local=past.at(-1);
+ if(!local||(serverPast.at(-1)??-1)>local.at){serverStep("undo");return;}
+ past.pop();future.push({marks:userMarks,at:++stamp});userMarks=local.marks;selectedFocusId=null;render();
+}
+function redo(){
+ const local=future.at(-1);
+ if(!local||(serverFuture.at(-1)??-1)>local.at){serverStep("redo");return;}
+ future.pop();past.push({marks:userMarks,at:++stamp});userMarks=local.marks;selectedFocusId=null;render();
+}
 undoBtn.addEventListener("click",()=>textSession?textAction("undo"):undo());redoBtn.addEventListener("click",()=>textSession?textAction("redo"):redo());
 // Downloads open in the browser (sandboxed widgets cannot save files).
 function openLink(href){
@@ -3200,7 +3223,14 @@ async function displayMode(mode){
  }catch(err){status.textContent=t("vs.host.displayModeFailed",{message:errText(err)})}
 }
 scope.querySelector("#fullscreen").addEventListener("click",()=>displayMode("fullscreen"));
-scope.querySelector("#clear").addEventListener("click",()=>{if(userMarks.length){commitMarks([]);selectedFocusId=null;render()}});
+// "Clear my drawings": the unsent marks and the figures the user drew.
+const myFigures=()=>frames?[]:objects.filter(o=>o.mine&&!o.locked).map(o=>o.id);
+scope.querySelector("#clear").addEventListener("click",async()=>{
+ if(userMarks.length){commitMarks([]);selectedFocusId=null;render()}
+ await editTail; // a figure still on its way goes too
+ const ids=myFigures();shapeSel=null;
+ for(let i=0;i<ids.length;i+=60)await editObject(null,{ids:ids.slice(i,i+60),remove:true});
+});
 onKey("keydown",e=>{
  if(!(e.ctrlKey||e.metaKey)||e.target.closest?.("input,textarea,select"))return;
  const k=e.key.toLowerCase();
@@ -3367,7 +3397,7 @@ const interacting=()=>editsInFlight>0||pointers.size>0||!!panning||!!dragMove||!
 // Saved marks inside the undo/redo stacks follow the server too, so undoing a draft cannot bring back
 // an old version of a mark another viewer moved or deleted. Unsent marks in the stacks stay as they are.
 function reconcileHistory(byId){
- const fix=list=>list.map(marks=>marks.filter(m=>!sentIds.has(m.id)||byId.has(m.id)).map(m=>sentIds.has(m.id)?{...byId.get(m.id)}:m));
+ const fix=list=>list.map(step=>({...step,marks:step.marks.filter(m=>!sentIds.has(m.id)||byId.has(m.id)).map(m=>sentIds.has(m.id)?{...byId.get(m.id)}:m)}));
  past=fix(past);future=fix(future);
 }
 function applyPolled(s,id){

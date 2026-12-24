@@ -112,7 +112,7 @@ test("users pick colour, size and a translucent highlighter",()=>{
 });
 
 test("undo and redo step through marks, including a clear",()=>{
-  const start=source.indexOf("let past=[],future=[];"),stop=source.indexOf("undoBtn.addEventListener",start);
+  const start=source.indexOf("let past=[],future=[],stamp=0"),stop=source.indexOf("undoBtn.addEventListener",start);
   assert.ok(start>=0&&stop>start);
   const h=new Function("let userMarks=[],selectedFocusId=null;const render=()=>{};const steps=[];const serverStep=a=>steps.push(a);\n"+source.slice(start,stop)+
     "\nreturn {commitMarks,undo,redo,steps,get marks(){return userMarks}};")();

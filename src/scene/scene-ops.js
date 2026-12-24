@@ -294,6 +294,7 @@ export function widgetObjects(entry) {
   return placedObjects(entry, (r) => r.object.visibility === "public", (r) => !hidden.has(r.object.layer)).map((r) => ({
     id: r.object.id, type: r.object.type, layer: r.object.layer, ...(r.object.label ? { label: r.object.label } : {}),
     module: r.object.provenance?.module ?? null, primitives: r.primitives,
+    ...(r.object.type === "shape" && r.object.provenance?.author === "user" ? { mine: true } : {}),
     ...(r.object.group ? { group: r.object.group } : {}),
     ...(r.object.type === "info-card" ? { card: r.object.props } : {}),
     ...(EDITABLE[r.object.type] ? { editable: EDITABLE[r.object.type](r.object.props) } : {}),
