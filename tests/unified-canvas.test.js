@@ -99,8 +99,8 @@ test("GPT notes and status appear beside their marks",()=>{
 });
 
 test("new user marks continue numbering after re-presented ones",()=>{
-  assert.match(source,/function nextLabel\(\)/);
-  assert.match(source,/\[\.\.\.priorUserMarks,\.\.\.userMarks\]/);
+  assert.match(source,/function nextLabel\(/);
+  assert.match(source,/\[\.\.\.priorUserMarks,\.\.\.userMarks,/);
   assert.match(source,/id:ID_PREFIX\+\(\+\+seq\)/);
 });
 

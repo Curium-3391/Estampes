@@ -289,12 +289,20 @@ const EDITABLE = {
     azimuth: p.azimuth ?? -60, elevation: p.elevation ?? 30, label: p.label ?? "" }),
   "axes-2d": (p) => ({ xRange: p.xRange, yRange: p.yRange, title: p.title ?? "" }),
 };
+// What the widget needs to give a figure the handles a mark of that shape has:
+// its kind and, when there are few enough to drag one by one, its points.
+const MAX_HANDLE_POINTS = 32;
+function handleShape(p) {
+  const points = p.kind === "arrow" ? [[p.x, p.y], [p.x2, p.y2]] : p.points?.length <= MAX_HANDLE_POINTS && p.kind !== "dots" ? p.points : null;
+  return { kind: p.kind, ...(points && (p.space ?? "canvas") === "canvas" ? { points } : {}) };
+}
 export function widgetObjects(entry) {
   const hidden = new Set((entry.layers ?? []).filter((l) => l.visible === false || l.scratch).map((l) => l.id));
   return placedObjects(entry, (r) => r.object.visibility === "public", (r) => !hidden.has(r.object.layer)).map((r) => ({
     id: r.object.id, type: r.object.type, layer: r.object.layer, ...(r.object.label ? { label: r.object.label } : {}),
     module: r.object.provenance?.module ?? null, primitives: r.primitives,
     ...(r.object.type === "shape" && r.object.provenance?.author === "user" ? { mine: true } : {}),
+    ...(r.object.type === "shape" ? { shape: handleShape(r.object.props) } : {}),
     ...(r.object.group ? { group: r.object.group } : {}),
     ...(r.object.type === "info-card" ? { card: r.object.props } : {}),
     ...(EDITABLE[r.object.type] ? { editable: EDITABLE[r.object.type](r.object.props) } : {}),

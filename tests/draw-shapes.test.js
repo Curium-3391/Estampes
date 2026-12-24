@@ -212,12 +212,15 @@ test("the user draws, moves, resizes, turns and copies figures on the canvas", {
     };
     let { g, centre } = await grip("scale");
     await ui.page.mouse.move(g.x, g.y); await ui.page.mouse.down();
-    await ui.page.mouse.move(centre.x + (g.x - centre.x) * 1.5, centre.y + (g.y - centre.y) * 1.5, { steps: 6 }); await ui.page.mouse.up();
+    // As with a mark, the corner is dragged and the opposite one stays: twice as far from the centre is half as big again.
+    await ui.page.mouse.move(centre.x + (g.x - centre.x) * 2, centre.y + (g.y - centre.y) * 2, { steps: 6 }); await ui.page.mouse.up();
     list = await until((l) => l[0].props.x2 - l[0].props.x > 0.25);
     close(list[0].props.x2 - list[0].props.x, 0.3, 0.03);
     // Turned, a box becomes a polygon with the same corners.
     ({ g, centre } = await grip("rotate"));
-    await ui.page.mouse.move(g.x, g.y); await ui.page.mouse.down();
+    await ui.page.mouse.move(g.x, g.y); // A turn is about the middle of the box, which the resize moved.
+    centre = await at((list[0].props.x + list[0].props.x2) / 2, (list[0].props.y + list[0].props.y2) / 2);
+    await ui.page.mouse.down();
     await ui.page.mouse.move(centre.x + (centre.y - g.y), centre.y, { steps: 6 }); await ui.page.mouse.up();
     list = await until((l) => l[0].props.kind === "polygon");
     assert.equal(list[0].props.points.length, 4);

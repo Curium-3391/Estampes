@@ -128,16 +128,34 @@ export function drawOperations(shapes, removals, { aspect, existing, visibility 
 export const TransformSchema = z.object({
   dx: z.number().finite().min(-4).max(4).default(0), dy: z.number().finite().min(-4).max(4).default(0),
   scale: z.number().finite().min(0.02).max(50).default(1), rotate: z.number().finite().min(-360).max(360).default(0),
+  scaleX: z.number().finite().min(0.02).max(50).default(1), scaleY: z.number().finite().min(0.02).max(50).default(1),
   center: z.array(N).length(2).optional(),
+  vertex: z.object({ i: z.number().int().min(0).max(MAX_PATH_POINTS), to: z.array(N).length(2) }).strict().optional(),
 }).strict();
 
-export function transformShape(props, { dx = 0, dy = 0, scale = 1, rotate = 0, center }, aspect) {
+export function transformShape(props, { dx = 0, dy = 0, scale = 1, rotate = 0, scaleX = 1, scaleY = 1, center, vertex }, aspect) {
   if (props.space === "frame") throw new Error("this figure is placed on axes and keeps its data coordinates; it can be deleted, not moved");
-  if ((scale !== 1 || rotate) && !center) throw new Error("center is required to resize or turn");
+  // One corner or end dragged on its own.
+  if (vertex) {
+    const { i, to } = vertex;
+    if (props.points) {
+      if (i >= props.points.length) throw new Error("no point " + i + " on this figure");
+      return { ...props, points: props.points.map((p, j) => (j === i ? to : p)) };
+    }
+    if (props.kind !== "arrow" || i > 1) throw new Error("this figure has no points to move");
+    return i ? { ...props, x2: to[0], y2: to[1] } : { ...props, x: to[0], y: to[1] };
+  }
+  if ((scale !== 1 || scaleX !== 1 || scaleY !== 1 || rotate) && !center) throw new Error("center is required to resize or turn");
+  // A circle stretched more one way than the other is an ellipse, stored as points.
+  if (props.kind === "circle" && Math.abs(scaleX - scaleY) > 1e-9) {
+    const { x, y, r, ...rest } = props;
+    const points = Array.from({ length: ROUND_STEPS }, (_, i) => [x + r * Math.cos((i * 2 * Math.PI) / ROUND_STEPS), y + (r * Math.sin((i * 2 * Math.PI) / ROUND_STEPS)) / aspect]);
+    return transformShape({ ...rest, x: undefined, y: undefined, r: undefined, kind: "polygon", points, smooth: false }, { dx, dy, scale, rotate, scaleX, scaleY, center }, aspect);
+  }
   const [cx, cy] = center ?? [0, 0];
   const cos = Math.cos((rotate * Math.PI) / 180), sin = Math.sin((rotate * Math.PI) / 180);
   const map = ([x, y]) => {
-    const u = (x - cx) * scale, v = (y - cy) * aspect * scale;
+    const u = (x - cx) * scale * scaleX, v = (y - cy) * aspect * scale * scaleY;
     return [cx + u * cos - v * sin + dx, cy + (u * sin + v * cos) / aspect + dy];
   };
   const out = { ...props };
@@ -149,7 +167,7 @@ export function transformShape(props, { dx = 0, dy = 0, scale = 1, rotate = 0, c
   } else {
     [out.x, out.y] = map([props.x, props.y]);
     if (props.x2 !== undefined) [out.x2, out.y2] = map([props.x2, props.y2]);
-    if (props.r !== undefined) out.r = props.r * scale;
+    if (props.r !== undefined) out.r = props.r * scale * scaleX;
     if (props.kind === "text" && scale !== 1) out.size = Math.min(64, Math.max(6, (props.size ?? 15) * scale));
   }
   return out;

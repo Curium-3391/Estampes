@@ -4,6 +4,8 @@ The version in `package.json` is the single source of truth. Earlier milestone d
 
 ## Unreleased
 
+- Marks and figures have the same selection handles, and can be selected together (Shift-click or Select more) to move, turn, resize, restyle, copy or delete them in one undoable step. A circle or freehand mark can now be resized. Tested with the scripted host only.
+
 - The canvas has one row of drawing tools above it, with a switch between Draw and Mark for AI; every tool works for both (Quad stays for marks), so lines, circles, ellipses and polygons can now be marks and points, arrows and freehand lines can be figures. Box select is now called Box, and fill is one button with three steps. Tested with the scripted host only.
 
 - Undo, redo and "Clear my drawings" (was "Clear my marks") now reach the figures drawn with the canvas shape tools. The undo history is kept in server memory, as before. Tested with the scripted host only.
