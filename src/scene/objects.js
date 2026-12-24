@@ -149,7 +149,7 @@ export const OBJECT_TYPES = {
 // the picture; the widget lists it with the canvas objects and the model reads
 // its rows.
 OBJECT_TYPES["info-card"] = {
-  description: "A fact sheet (title and label/value rows with optional https links) shown beside the canvas, not drawn on the picture.",
+  description: "A fact sheet (title and label/value rows with optional https links) shown beside the canvas, not drawn on the picture (a canvas with nothing but cards also draws them in its preview and export).",
   props: z.object({
     title: z.string().max(80),
     shown: z.boolean().optional().describe("false keeps the card folded away until the user brings it back (default true)"),

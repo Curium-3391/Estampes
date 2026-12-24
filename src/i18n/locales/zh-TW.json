@@ -247,6 +247,8 @@
   "perm.unknown": "未知權限",
   "perm.workspaceWrite": "建立新的空白畫布",
   "store.action.disable": "停用",
+  "store.approval.needed": "更新後的模組要求尚未核准的權限：{list}。核准前，需要它的功能無法使用。",
+  "store.button.approveNew": "核准新權限",
   "store.action.enable": "啟用",
   "store.action.install": "安裝",
   "store.action.purge": "清除模組資料",

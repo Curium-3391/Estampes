@@ -1,12 +1,14 @@
 // A read-only view of what the Pavane engine module stored: designs, checks and searches, read through ctx.shared (#389).
 // It runs no engine, writes no model and computes no verdict or hash.
 import { readFileSync } from "node:fs";
-import { isStale, modelName, range, shown } from "../../pavane/results.js";
+import { convergenceWarning, isStale, modelName, notConverged, range, shown } from "../../pavane/results.js";
 
 export const manifest = JSON.parse(readFileSync(new URL("./manifest.json", import.meta.url), "utf8"));
 
 const modelNote = (result) => (result.binding?.model_id ? "，" + modelName(result.binding.model_id) + " 模型" : "");
 const cut = (s, n) => String(s ?? "").slice(0, n);
+const convergenceRows = (evidence) => (notConverged(evidence)
+  ? [{ label: "收斂警告", value: evidence.length + " 個條件中有 " + notConverged(evidence) + " 個回報未收斂（converged=false），讀值與判定尚未確認" }] : []);
 const shared = (ctx) => {
   if (!ctx.shared) throw new Error("the circuit engine's results cannot be read; enable org.estampes.pavane and approve this module in the Store");
   return ctx.shared;
@@ -33,9 +35,10 @@ async function listDesigns(_p, ctx) {
     const design = await readDesign(ctx, item.id);
     const check = checks.get(item.id), search = searches.get(item.id);
     designs.push({ design_id: item.id, name: design.value.name, verdict: check?.verdict ?? null, check_stale: !!check && isStale(design, check),
+      ...(notConverged(check?.evidence) ? { not_converged: notConverged(check.evidence) } : {}),
       search_state: search?.state ?? null, search_stale: !!search && isStale(design, search) });
   }
-  return { data: { designs }, summary: cut(designs.length ? designs.map((d) => d.name + ": " + (d.verdict ?? "not checked") + (d.check_stale ? " (out of date)" : "")).join("; ") : "no designs saved", 300) };
+  return { data: { designs }, summary: cut(designs.length ? designs.map((d) => d.name + ": " + (d.verdict ?? "not checked") + (d.check_stale ? " (out of date)" : "") + (d.not_converged ? " (" + d.not_converged + " condition(s) did not converge)" : "")).join("; ") : "no designs saved", 300) };
 }
 
 const condition = (c) => [c.process_corner, c.temp_c === null ? null : c.temp_c + " °C", c.vsupp_v === null ? null : "±" + c.vsupp_v + " V"].filter(Boolean).join(", ") || "預設";
@@ -48,6 +51,7 @@ async function showDesign(p, ctx) {
     ...design.value.criteria.map((c) => ({ label: cut("規格 " + c.id, 40), value: cut(c.metric + " " + range(c), 240) }))];
   if (!check) rows.push({ label: "檢查", value: "尚未檢查" });
   else {
+    rows.splice(1, 0, ...convergenceRows(check.evidence));
     rows.push({ label: "檢查", value: cut((stale ? "已過期：" : "") + check.verdict + "（" + check.reason + "）" + modelNote(check), 240) });
     // Readings are stored in the order of the criteria of the design they were made for.
     const metrics = check.criteria.length ? check.criteria.map((c) => c.metric) : design.value.criteria.map((c) => c.metric);
@@ -59,7 +63,7 @@ async function showDesign(p, ctx) {
   const note = { label: "注意", value: "模擬結果，不是設計驗證" };
   const kept = rows.length > 23 ? [...rows.slice(0, 22), { label: "其餘", value: "還有 " + (rows.length - 22) + " 列沒有顯示" }] : rows;
   return { operations: [{ op: "object.create", type: "info-card", props: { title: "Pavane 量測", rows: [...kept, note] } }],
-    method: "Pavane results stored for " + p.design, data: { design_id: p.design, stale }, summary: cut(design.value.name + ": " + (check ? check.verdict : "not checked") + (stale ? " (out of date)" : ""), 300) };
+    method: "Pavane results stored for " + p.design, data: { design_id: p.design, stale }, summary: cut(design.value.name + ": " + (check ? check.verdict : "not checked") + (stale ? " (out of date)" : "") + (convergenceWarning(check?.evidence) ? "; " + convergenceWarning(check.evidence) : ""), 300) };
 }
 
 async function showHistory(p, ctx) {

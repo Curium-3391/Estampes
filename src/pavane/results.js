@@ -13,3 +13,7 @@ export const range = (c) => (c.min === null ? "≤ " + shown(c.max) : c.max === 
 
 // Which device models a stored result was simulated with.
 export const modelName = (id) => (id === "level1" ? "Level-1" : id === "sky130" ? "SKY130" : String(id));
+
+// The engine says per condition whether the simulation converged. A verdict can be PASS over readings that did not, so this is said wherever results are.
+export const notConverged = (evidence) => (evidence ?? []).filter((e) => e.converged === false && !e.instrument_failure).length;
+export const convergenceWarning = (evidence) => { const n = notConverged(evidence); return n ? "WARNING: " + n + " of " + evidence.length + " condition(s) did not converge (converged=false); readings and verdict are unconfirmed" : ""; };

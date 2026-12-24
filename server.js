@@ -78,6 +78,7 @@ import { regionSetPicture, regionAt, LABEL_REGIONS } from "./src/regions/picture
 import { createRegionStore, summarize as summarizeRegionSet, regionsFromDetections, withoutRejected, REGION_LIMITS } from "./src/regions/store.js";
 import { createFlowService } from "./src/flow/service.js";
 import { createModuleHost } from "./src/modules/index.js";
+import { pendingApproval } from "./src/modules/permissions.js";
 import { resolveAdminKey } from "./src/modules/admin.js";
 import sharp from "sharp";
 import { fitResult } from "./src/result-budget.js";
@@ -3901,6 +3902,11 @@ moduleHost = await createModuleHost({
   canvases: { ensure: ensureImage, create: newCanvas, save: saveCanvas }, readSource,
 });
 await moduleHost.initBuiltins({ config, persistent: !!modulesDir, records: () => recordStore, flows: () => moduleHost.flows ?? null });
+// An update can make an enabled module ask for more than was approved. Nothing is granted here; the person approves it in the Store.
+for (const m of moduleHost.registry.list()) {
+  const missing = pendingApproval(m.manifest, m.record);
+  if (missing) log("warn", "[modules] " + m.manifest.id + " needs approval again in the Store", { missing });
+}
 surfaceService = createSurfaceService({ store: surfaceStore, registry: moduleHost.registry, notebooks: notebookStore(), models: () => moduleHost.models ?? null });
 // A UVA store that cannot start (for example a history too long to open within
 // the engine's startup limit) must never keep the whole server down: the legacy

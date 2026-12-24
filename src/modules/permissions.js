@@ -3,6 +3,7 @@
 // grant on every call, so a module can never do more than was approved,
 // and an update that asks for more must be approved again.
 import { t } from "../i18n/index.js";
+import { sharedKeysOf } from "./shared-models.js";
 // Descriptions come from the catalogs; zh and en stay as fields because the
 // Store and get_module_capabilities read them (Phase 2 picks one by locale).
 export const PERMISSIONS = Object.freeze({
@@ -40,4 +41,14 @@ export function capabilityPermissions(manifest, capability) {
 export function missingPermissions(granted, needed) {
   const g = new Set(granted);
   return needed.filter((p) => !g.has(p));
+}
+
+// What an enabled module's manifest asks for that the person never approved (an update added it). Nothing is granted here:
+// the Store shows it and the person approves it with a new "enable" plan.
+export function pendingApproval(manifest, record) {
+  if (record.state !== "enabled") return null;
+  const permissions = missingPermissions(record.granted ?? [], manifest.permissions);
+  const approved = new Set(record.grantedReads ?? []);
+  const reads = sharedKeysOf(manifest).filter((k) => !approved.has(k));
+  return permissions.length || reads.length ? [...permissions, ...reads.map((k) => "read " + k)] : null;
 }

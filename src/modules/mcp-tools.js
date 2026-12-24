@@ -11,7 +11,7 @@ import { localized } from "./manifest.js";
 import { describeReads, sharedReadsOf } from "./shared-models.js";
 import { JOB_ID } from "./jobs.js";
 import { buildIndex, searchCapabilities, compactModules, schemaHash, SEARCH_DEFAULTS } from "./search.js";
-import { describePermission, riskOf, capabilityPermissions } from "./permissions.js";
+import { describePermission, riskOf, capabilityPermissions, pendingApproval } from "./permissions.js";
 import { OBJECT_TYPES } from "../scene/objects.js";
 import { scratchMarks, settleScratchMarks, snapshotCanvas, userDrawingLayer } from "../canvas-state.js";
 import { ShapeInputSchema, TransformSchema, RestyleSchema, userShapeOperations, drawOperations } from "../scene/draw.js";
@@ -46,6 +46,7 @@ export function catalogEntry(mod, lang = "zh-TW") {
     publisher: m.publisher.name, ...(m.v2 ? { abi: m.v2.abi } : {}), license: m.license, category: m.category, source: mod.source, runtime: m.runtime.kind,
     ...(m.homepage ? { homepage: m.homepage } : {}), ...(m.source ? { sourceUrl: m.source } : {}),
     state: mod.record.state, granted: mod.record.granted ?? [],
+    ...(pendingApproval(m, mod.record) ? { needsApproval: pendingApproval(m, mod.record) } : {}),
     permissions: m.permissions.map(describePermission), risk: riskOf(m.permissions),
     ...(sharedReadsOf(m).length ? { reads: describeReads(m) } : {}),
     ...(m.network ? { network: m.network } : {}),
@@ -57,7 +58,7 @@ export function catalogEntry(mod, lang = "zh-TW") {
   };
 }
 
-const catalogText = (list) => list.map((m) => m.id + " " + m.version + " \"" + m.name + "\" [" + STATE_TEXT[m.state] + "]: " +
+const catalogText = (list) => list.map((m) => m.id + " " + m.version + " \"" + m.name + "\" [" + STATE_TEXT[m.state] + (m.needsApproval ? ", needs the user to approve " + m.needsApproval.join(", ") + " in the Store" : "") + "]: " +
   m.capabilities.map((c) => c.id).join(", ")).join("\n");
 
 // deps: { host, coreVersion, storeUri, storeHtml, legacyStoreUris, visualUri, canvasPayload(entry), logSizes, admin }
@@ -105,7 +106,7 @@ export function registerModuleTools(server, deps) {
       try {
         const page = compactModules(host.registry.list(), { state, limit, cursor });
         const head = page.total + " module" + (page.total === 1 ? "" : "s") + ", " + page.returned + " shown" + (page.complete ? " (complete)" : " (more: pass nextCursor)") + (page.truncatedByBudget ? ", cut to fit the size limit" : "");
-        const lines = page.modules.map((m) => m.id + " " + m.version + " [" + (STATE_TEXT[m.state] ?? m.state) + "]: " + m.capabilities.join(", "));
+        const lines = page.modules.map((m) => m.id + " " + m.version + " [" + (STATE_TEXT[m.state] ?? m.state) + (m.needsApproval ? ", needs the user to approve " + m.needsApproval.join(", ") + " in the Store" : "") + "]: " + m.capabilities.join(", "));
         return { content: [{ type: "text", text: [head, ...lines].join("\n") }], structuredContent: { kind: "estampes.modules_compact", ...page } };
       } catch (error) { return fail(error); }
     }

@@ -4,6 +4,10 @@ The version in `package.json` is the single source of truth. Earlier milestone d
 
 ## Unreleased
 
+- Pavane replies and result cards warn when the engine reports a condition as not converged; the verdict is unchanged.
+- A module that asks for more permissions after an upgrade is named in the Store (**Approve new permissions**), in `list_modules` and in the server log. Nothing is granted until you approve.
+- The preview and export of a canvas that holds only info cards now draws the cards (it was a blank sheet).
+
 - Pavane with SKY130: a transistor size the models do not cover is refused with the reason (it used to simulate as `OK` with no readings), a size search stays inside the models' W/L range instead of spending evaluations outside it, and result cards name the models (Level-1 or SKY130) used. Rebuild the pavane service.
 
 - Marks not yet sent to the AI are now kept on the server as you draw them, so closing the card loses none; the AI still does not see them until you send them. Single canvases only (not paired or workspace views). They share one record in the store (the 40 most recent canvases). Tested with the scripted host only.

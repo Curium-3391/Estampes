@@ -9,6 +9,7 @@ import { buildRenderPlan } from "../visual/render-plan.js";
 import { planSvg } from "../visual/render-svg.js";
 import { placedObjects } from "./scene-ops.js";
 import { primitivesSvg } from "./objects.js";
+import { cardsOnlySvg } from "./card-render.js";
 
 const canonical = (v) => Array.isArray(v) ? v.map(canonical) : v && typeof v === "object"
   ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canonical(v[k])])) : v;
@@ -55,11 +56,13 @@ export async function renderCanvas(entry, { region, maxSide = 1600, format = "pn
   const objectsSvg = (id) => objects.filter((r) => id === null ? !known.has(r.object.layer) : r.object.layer === id)
     .map((r) => primitivesSvg(r.primitives, entry.width, entry.height)).join("");
   const labelOf = labels === "all" ? Object.fromEntries(marks.filter((m) => m.label).map((m) => [m.id, m.label])) : {};
-  const marksSvg = planSvg(plan, { width: entry.width, height: entry.height, toPx: entry.width / 1000, objectsSvg, labels: labelOf });
+  const solid = canvasBackground(entry);
+  // Info cards are listed beside a canvas, not drawn on a picture. A canvas holding nothing else would export as a blank sheet.
+  const cards = (solid.kind === "solid" || entry.source === "blank") && !marks.length ? cardsOnlySvg(objects, entry.width, entry.height) : "";
+  const marksSvg = planSvg(plan, { width: entry.width, height: entry.height, toPx: entry.width / 1000, objectsSvg, labels: labelOf }) + cards;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${px.left} ${px.top} ${px.width} ${px.height}" preserveAspectRatio="none">${marksSvg}</svg>`;
   const included = { base: !entry.baseAsObject && canvasBackground(entry).kind === "image", objects: objects.map((r) => r.object.id), marks: marks.map((m) => m.id) };
   const warnings = scale > 1 ? ["Base image enlarged by interpolation; vector overlays rendered at output resolution."] : [];
-  const solid = canvasBackground(entry);
   const sourceKind = solid.kind === "solid" ? "solid" : entry.source === "blank" ? "blank" : entry.page ? "pdf-page" : "image";
   // A promoted base (baseAsObject) is never drawn, solid or not, as in the widget.
   if (format === "svg") {

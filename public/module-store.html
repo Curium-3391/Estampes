@@ -68,6 +68,7 @@ const badge=(t,cls="")=>el("span",{className:"badge "+cls,textContent:t});
 function setTab(t){tab=t;detail=null;plan=null;for(const b of tabs)b.setAttribute("aria-pressed",String(b.dataset.tab===t));render();if(t==="activity")loadActivity();}
 for(const b of tabs)b.addEventListener("click",()=>setTab(b.dataset.tab));
 
+const approvalNotice=m=>el("div",{className:"box alert"},el("span",{textContent:t("store.approval.needed",{list:m.needsApproval.join(t("store.list.sep"))})}));
 function moduleCard(m){
  const li=el("li",{className:"card"});
  li.append(el("div",{className:"row"},el("h3",{textContent:m.name}),badge(STATE[m.state]??m.state,m.state==="enabled"?"enabled":""),badge(CATEGORY[m.category]??m.category),
@@ -77,7 +78,9 @@ function moduleCard(m){
  const row=el("div",{className:"row"});
  row.append(el("button",{textContent:t("store.button.details"),onclick:()=>openDetail(m.id)}));
  if(m.state!=="enabled"&&actions.includes("enable"))row.append(el("button",{className:"primary",textContent:t("store.action.enable"),disabled:!ready,onclick:()=>preparePlan("enable",m.id)}));
+ if(m.needsApproval&&actions.includes("enable"))row.append(el("button",{className:"primary",textContent:t("store.button.approveNew"),disabled:!ready,onclick:()=>preparePlan("enable",m.id)}));
  if(m.state==="enabled")row.append(el("button",{textContent:t("store.action.disable"),disabled:!ready,onclick:()=>preparePlan("disable",m.id)}));
+ if(m.needsApproval)li.append(approvalNotice(m));
  li.append(row);return li;
 }
 function renderList(){
@@ -141,7 +144,9 @@ function renderDetail(){
  const row=el("div",{className:"row",style:"margin-top:10px"});
  const can=a=>actions.includes(a);
  if(m.state!=="enabled"&&can("enable"))row.append(el("button",{className:"primary",textContent:t("store.action.enable"),disabled:!ready,onclick:()=>preparePlan("enable",m.id)}));
+ if(m.needsApproval&&can("enable"))row.append(el("button",{className:"primary",textContent:t("store.button.approveNew"),disabled:!ready,onclick:()=>preparePlan("enable",m.id)}));
  if(m.state==="enabled")row.append(el("button",{textContent:t("store.action.disable"),disabled:!ready,onclick:()=>preparePlan("disable",m.id)}));
+ if(m.needsApproval)box.append(approvalNotice(m));
  if(m.source==="package"){
   if(m.rollbackTo&&can("rollback"))row.append(el("button",{textContent:t("store.button.rollbackTo",{version:m.rollbackTo}),disabled:!ready,onclick:()=>preparePlan("rollback",m.id)}));
   if(can("uninstall"))row.append(el("button",{className:"danger",textContent:t("store.action.uninstall"),disabled:!ready,onclick:()=>preparePlan("uninstall",m.id)}));
