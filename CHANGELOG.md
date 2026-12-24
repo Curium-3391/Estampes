@@ -4,9 +4,9 @@ The version in `package.json` is the single source of truth. Earlier milestone d
 
 ## Unreleased
 
-- Pavane size search says when the best candidate sits on a variable's `min` or `max`, in the answer and on the result card, and suggests searching again with a wider range.
+- Pavane size search can keep components matched: a variable's `match` lists parts that share its value (input pair, current mirror, also at a fixed ratio such as 1:2). Rebuild the pavane service to use it; an older one is refused. Level-1 simulation only.
 
-- Pavane size search can keep components matched: a variable's `match` lists parts that share its value (input pair, 1:1 current mirror). Rebuild the pavane service to use it; an older one is refused. Level-1 simulation only.
+- Pavane size search says when the best candidate sits on a variable's `min` or `max`, in the answer and on the result card, and suggests searching again with a wider range.
 
 - New optional built-in module `org.estampes.pavane-explorer` (#386): a read-only look at the stored circuit designs, check readings and search history, through shared model reads (#389). Not tried from a real MCP host.
 
