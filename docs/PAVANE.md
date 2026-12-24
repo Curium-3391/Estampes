@@ -10,7 +10,7 @@ no network. Estampes works unchanged without it.
 1. Start the sidecar: `PAVANE_SDK_DIR=/path/to/sdk docker compose -f compose.yaml -f compose.pavane.yaml up -d --build`. The override sets `ESTAMPES_PAVANE_SOCKET` for Estampes.
 2. Approve the module in the Store. It asks for `pavane.compute`, `module.storage.write`, `canvas.write` and `workspace.write`.
 
-`/healthz` shows `pavane` with the SDK and ngspice versions, or why it is unavailable.
+When `ESTAMPES_PAVANE_SOCKET` is set, `/healthz` shows `pavane` with the SDK and ngspice versions, or why it is unavailable (also while the module is disabled).
 
 ## Capabilities
 
@@ -35,7 +35,7 @@ A circuit is SPICE netlist text (the SDK's allow-list parser) or `circuit-ir/1` 
 
 Three models, readable by another module only if you approve it (#389): `design` (by name, at most 16), `check` and `search` (one per design, updated in place). A result is out of date when the hashes it was made for differ from the design's. Designs cannot be deleted yet; saving under an existing name replaces one.
 
-A cancelled or timed-out search keeps what the engine had reported, marked `partial`. With an SDK that reports only progress counts, that partial result has no best candidate.
+A cancelled or timed-out search keeps what the engine had reported, marked `partial`. A refused search stores nothing: the job fails with the engine's reasons. An earlier best candidate is never replaced by a result without one.
 
 ## Limits
 

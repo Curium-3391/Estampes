@@ -1193,7 +1193,7 @@
     },
     {
       "date": "2026-12-24",
-      "authorizedBy": "Curium (2026-12-24 03:39 Taipei: 「可以開始準備pavane-core」), in the Pavane SDK project thread; the seal itself was not named, review it with the PR",
+      "authorizedBy": "Curium (2026-12-24 03:39 Taipei: 「可以開始準備pavane-core」), in the Pavane SDK project thread; this seal change approved by Curium in the Estampes project (2026-12-24 14:09 Taipei: 「照這樣喔」, to a proposal that named src/modules/index.js and pavane.compute)",
       "reason": "#386: register the built-in Pavane circuit engine module (org.estampes.pavane) in the built-in module list",
       "files": [
         "src/modules/index.js"

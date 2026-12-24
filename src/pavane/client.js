@@ -52,13 +52,12 @@ export function createPavaneClient({ socketPath } = {}) {
   }
   return {
     socketPath,
-    // The first answer may take a moment: the sidecar loads the SDK for it.
+    // /healthz waits for this, and Docker's health check gives /healthz 5 s. The sidecar loads the SDK when it starts, so it answers at once.
     async hello() {
-      const h = await request("hello", {}, { timeout: 8000 });
+      const h = await request("hello", {}, { timeout: 2000 });
       if (h?.protocol !== PROTOCOL) throw new PavaneClientError("the circuit engine speaks " + String(h?.protocol).slice(0, 40) + ", not " + PROTOCOL, "unsupported");
       return h;
     },
-    health: () => request("health", {}, { timeout: 3000 }),
     // `timeoutMs` is the engine's own limit; this side waits a little longer so the engine's answer, not this timer, ends the request.
     run(method, params, { timeoutMs, signal, onProgress } = {}) {
       return request(method, { ...params, timeoutMs }, { timeout: timeoutMs + 35000, signal, onProgress });

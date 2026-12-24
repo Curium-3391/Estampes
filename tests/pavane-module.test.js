@@ -95,7 +95,7 @@ test("with no engine configured or running, Estampes works and the module says w
   await assert.rejects(s.run("simulate_netlist", { netlist: "x" }), /Only the user can enable/);
   await s.change("enable", PAVANE);
   await assert.rejects(s.run("simulate_netlist", { netlist: "x" }), /not configured/);
-  assert.equal((await health()).available, false);
+  assert.equal(await health(), undefined, "a server without the engine leaves it out of /healthz");
   configure({ client: createPavaneClient({ socketPath: join(tmpdir(), "no-such-pavane.sock") }) });
   await assert.rejects(s.run("simulate_netlist", { netlist: "x" }), /not reachable/);
   assert.equal((await health()).available, false);
@@ -192,6 +192,62 @@ test("cancelling a search keeps what it had reported and stops the engine", asyn
   assert.equal(search.value.best.candidate_id, best.candidate_id);
   assert.deepEqual([search.value.binding.circuit_ir_hash, search.value.binding.constraint_set_hash, search.value.binding.seed], [H("a"), H("d"), 0], "a partial result says what it was made for");
   assert.deepEqual(search.value.history, [row]);
+});
+
+test("a refused or empty search fails and keeps the earlier result", async (t) => {
+  const good = { termination: "max_evals", evals: 1, best, history: [row], elapsed_s: 1, binding: { ...binding(IR, {}), seed: 0 } };
+  const replies = [good, { status: "INVALID_INPUT", termination: "invalid_input", diagnostics: [{ code: "VARIABLE", message: "no such component" }] },
+    { termination: "wall_time", evals: 0, history: [], elapsed_s: 1 }];
+  const s = await designed(t, { search: ({ ok }) => ok(replies.shift()) });
+  await s.job("size_search", { design: s.id, variables });
+  for (const why of [/no such component/, /earlier result is kept/]) {
+    const out = await s.h.router.jobs.wait((await s.run("size_search", { design: s.id, variables })).job.id, 10000);
+    assert.equal(out.status, "failed");
+    assert.match(out.error, why);
+  }
+  const [search] = await s.stored("search");
+  assert.equal(search.revision, 1);
+  assert.equal(search.value.best.candidate_id, best.candidate_id);
+});
+
+test("cancelling a search that has no candidate yet keeps the earlier best one", async (t) => {
+  let runs = 0;
+  const s = await designed(t, { search: ({ ok, progress }) => runs++ === 0
+    ? ok({ termination: "max_evals", evals: 1, best, history: [row], elapsed_s: 1, binding: { ...binding(IR, {}), seed: 0 } })
+    : progress({ eval: 0, max_evals: 40, best_score: -0.2 }) });
+  await s.job("size_search", { design: s.id, variables });
+  const { job } = await s.run("size_search", { design: s.id, variables });
+  for (let i = 0; i < 100 && !s.h.router.jobs.get(job.id).progress; i++) await new Promise((r) => setTimeout(r, 20));
+  await s.h.router.cancelJob(job.id).ending;
+  const [search] = await s.stored("search");
+  assert.equal(search.revision, 1);
+  assert.equal(search.value.best.candidate_id, best.candidate_id);
+});
+
+test("an engine that does not answer is reported unavailable within Docker's health check time", async (t) => {
+  const engine = await fakeEngine(t, { hello: () => {} });
+  await setup(t, engine.path);
+  const started = Date.now();
+  assert.equal((await health()).available, false);
+  assert.ok(Date.now() - started < 4000);
+});
+
+test("disabled: nothing runs, stored designs stay, and enabling brings them back", async (t) => {
+  const engine = await fakeEngine(t);
+  const s = await setup(t, engine.path);
+  await s.change("enable", GRAPH);
+  await s.change("enable", PAVANE);
+  const id = (await s.job("save_design", { name: "amp", ir_json: JSON.stringify(IR), criteria: CRITERIA })).models[0].id;
+  await s.change("disable", PAVANE);
+  const calls = engine.seen.length;
+  await assert.rejects(s.run("check_design", { design: id }), /Only the user can enable/);
+  await assert.rejects(s.run("show_result", { design: id }, { newCanvas: {} }), /Only the user can enable/);
+  assert.equal(engine.seen.length, calls, "the engine is not asked");
+  assert.equal((await s.stored("design")).length, 1);
+  const plot = await s.h.router.execute({ module: GRAPH, capability: "plot_function", params: { expression: "x^2" }, newCanvas: {} });
+  assert.equal(canvasObjects(plot.entry).length > 0, true);
+  await s.change("enable", PAVANE);
+  await s.job("check_design", { design: id });
 });
 
 // ---- the real engine ---------------------------------------------------------

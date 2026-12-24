@@ -13,7 +13,8 @@ export const configure = (next) => { deps = { ...deps, ...next }; };
 export const healthKey = "pavane";
 export function init({ config }) { configure({ client: createPavaneClient({ socketPath: config.pavaneSocket }) }); }
 export async function health() {
-  if (!deps.client) return { available: false, reason: "no circuit engine is configured (ESTAMPES_PAVANE_SOCKET)" };
+  // A server set up without the engine says nothing about it in /healthz.
+  if (!deps.client) return undefined;
   try { const h = await deps.client.hello(); return { available: true, engine: { sdk: h.sdkVersion, sdkHash: h.sdkHash, ngspice: h.ngspiceVersion } }; }
   catch (error) { return { available: false, reason: error.message }; }
 }
@@ -170,17 +171,21 @@ async function sizeSearch(p, ctx) {
   const startBinding = measured.binding ? { ...bindingOf(measured.binding), constraint_set_hash: design.value.constraint_set_hash, seed: p.seed ?? 0 } : null;
   const started = Date.now(), history = [];
   let best = null;
-  // What is known so far, kept if the job is cancelled or runs out of time.
+  // What is known so far, kept if the job is cancelled or runs out of time. An earlier best candidate is never traded for none.
+  const earlierBest = !!existing?.value.best;
   const onProgress = (step) => {
     if (step.row) history.push(historyRow(step.row));
     if (step.best?.circuit_ir_hash) best = bestOf(step.best, step.best.circuit_ir_hash);
     ctx.progress?.("evaluation " + step.eval + " of " + step.max_evals + (num(step.best_score) === null ? "" : ", best score " + Number(step.best_score.toPrecision(3))));
-    ctx.checkpoint?.({ ...change("search", existing, { ...base, state: "partial", termination: "interrupted", evals: step.eval + 1,
+    if (best || !earlierBest) ctx.checkpoint?.({ ...change("search", existing, { ...base, state: "partial", termination: "interrupted", evals: step.eval + 1,
       elapsed_s: Math.round((Date.now() - started) / 100) / 10, binding: startBinding, best, history: history.slice(-200), history_truncated: history.length > 200 || history.length < step.eval + 1,
       diagnostics: [] }), summary: cut(design.value.name + ": search stopped early after " + (step.eval + 1) + " evaluation(s)", 300) });
   };
   const r = await engine().run("search", { ir: design.ir, spec: specOf(design.value), analysis: analysisOf(design.value), variables: p.variables,
     maxEvals, seed: p.seed ?? 0, step: p.step ?? 0.25 }, { timeoutMs: SEARCH_MS, signal: ctx.signal, onProgress });
+  // A refused request is an error with the engine's reasons, not a result; so is a run with no candidate when an earlier one has one.
+  if (r.termination === "invalid_input" || r.status === "INVALID_INPUT" || !r.termination) throw new Error(refusal(r));
+  if (!r.best && earlierBest) throw new Error("the search found no candidate (" + r.termination + "); the earlier result is kept");
   if (r.best) {
     // The full hash of the best circuit comes from the engine: from the search itself, or else from measuring that circuit once.
     let hash = r.best.circuit_ir_hash;
