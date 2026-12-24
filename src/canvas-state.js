@@ -480,8 +480,9 @@ export function editCanvas(entry, { layers = [], order, marks = [], remove = [],
 // that step left it, or sits in a locked layer. Reported to GPT like any
 // other user edit.
 function stepHistory(entry, step, kind) {
-  const item = step(entry, marksOf(entry), (mark) => markLocked(entry, mark));
-  const edit = { kind, id: item.id, steps: item.kinds };
+  const item = step(entry, marksOf(entry), (mark) => markLocked(entry, mark),
+    (object) => !!(object.layer && layersOf(entry).find((l) => l.id === object.layer)?.locked));
+  const edit = { kind, id: item.id, steps: item.kinds, ...(item.scene ? { object: true } : {}) };
   (entry.userEdits ??= []).push(edit);
   return edit;
 }

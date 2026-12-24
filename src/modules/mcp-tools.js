@@ -3,6 +3,7 @@
 // enabling a module never adds tools, so no reconnect is needed. The Store
 // widget uses app-only tools for browsing and for committing a change,
 // which needs the plan's consent nonce that only the widget receives.
+import { recordSceneChange, historyState } from "../visual/annotation-history.js";
 import { allCapabilities } from "./model-capabilities.js";
 import { z } from "zod";
 import { registerAppTool, registerAppResource, RESOURCE_MIME_TYPE } from "@modelcontextprotocol/ext-apps/server";
@@ -588,15 +589,17 @@ export function registerModuleTools(server, deps) {
       else ops = userShapeOperations(entry, targets, { transform, duplicate, restyle, order, group }, aspect);
       const layersBefore = entry.layers;
       if (create || duplicate) { entry.layers = [...(entry.layers ?? [])]; into = userDrawingLayer(entry); }
+      const objectsBefore = new Map(entry.objects ?? []);
       let scene;
       try { scene = applySceneOps(entry, ops, { author: "user" }, { expectedRevision, into, maxOps: ops.length }); }
       catch (error) { if (into) entry.layers = layersBefore; throw error; }
       const changedId = scene.created[0] ?? id;
       const kind = restore ? "restore-object" : remove ? "remove-object" : create || duplicate ? "draw-object" : "edit-object";
       for (const changed of restore ? [id] : remove ? targets : create || duplicate ? scene.created : targets) (entry.userEdits ??= []).push({ kind, id: changed, ...(props ? { props } : {}) });
+      recordSceneChange(entry, objectsBefore, kind);
       await deps.saveCanvas(entry, { tool: "edit_scene_object", author: "user", changed: [...scene.created, ...scene.updated], removed: scene.deleted });
       return { content: [{ type: "text", text: restore ? "Restored deleted scene objects." : (create || duplicate ? "Drew " : remove ? "Removed " : "Updated ") + changedId + "." }],
-        structuredContent: { kind: "estampes.scene_objects", imageId, revision: sceneRevision(entry), objects: widgetObjects(entry), canRestoreObjects: !!entry.deletedObjectBatches?.length, layers: deps.canvasLayers(entry),
+        structuredContent: { kind: "estampes.scene_objects", imageId, revision: sceneRevision(entry), objects: widgetObjects(entry), canRestoreObjects: !!entry.deletedObjectBatches?.length, layers: deps.canvasLayers(entry), history: { left: historyState(entry) },
           ...(create || duplicate ? { created: changedId, createdIds: scene.created } : {}), notes: scene.notes } };
     } catch (error) { return { ...fail(error), structuredContent: { kind: "estampes.module_error", code: error.code ?? "error", message: String(error?.message || error) } }; }
   });

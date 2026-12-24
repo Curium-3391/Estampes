@@ -75,18 +75,63 @@ function swap(marks, item, from, to, locked, verb) {
   if (to) marks.set(item.id, to); else marks.delete(item.id);
 }
 
-export function undoChange(entry, marks, locked = () => false) {
+// The user's edits of canvas objects (the figures they draw, move and delete)
+// share the stack with their mark edits, so undo takes back whichever came last.
+// An item holds the whole record of each object it touched, before and after.
+export function recordSceneChange(entry, before, kind) {
+  const after = entry.objects ?? new Map();
+  const ids = [...new Set([...before.keys(), ...after.keys()])].filter((id) => before.get(id) !== after.get(id));
+  const moved = [...before.keys()].join() !== [...after.keys()].join();
+  if (!ids.length && !moved) return null;
+  const h = historyOf(entry), item = { id: ids[0], kinds: [kind], before: null, after: null, scene: {
+    before: ids.map((id) => [id, before.get(id) ?? null]), after: ids.map((id) => [id, after.get(id) ?? null]),
+    orderBefore: [...before.keys()], orderAfter: [...after.keys()],
+  } };
+  h.past.push(item);
+  if (h.past.length > HISTORY_KEEP) h.past.splice(0, h.past.length - HISTORY_KEEP);
+  h.future = [];
+  return item;
+}
+
+function swapScene(entry, item, verb, objectLocked) {
+  const undo = verb === "undo", { scene } = item;
+  const from = new Map(undo ? scene.after : scene.before), to = undo ? scene.before : scene.after, order = undo ? scene.orderBefore : scene.orderAfter;
+  const objects = entry.objects ??= new Map();
+  for (const [id, record] of to) {
+    const current = objects.get(id) ?? null;
+    if (!deepEqual(current, from.get(id))) throw new HistoryConflict("Cannot " + verb + " " + item.kinds[0] + " of object " + id + ": it has changed since", id);
+    if ((current && objectLocked(current)) || (record && objectLocked(record))) throw new HistoryConflict("Cannot " + verb + ": object " + id + " is in a layer the user locked", id);
+  }
+  const next = new Map(objects);
+  for (const [id, record] of to) if (record) next.set(id, record); else next.delete(id);
+  // Back to the order they were drawn in; anything added since stays on top.
+  const at = (id) => { const i = order.indexOf(id); return i < 0 ? order.length : i; };
+  entry.objects = new Map([...next].sort(([a], [b]) => at(a) - at(b)));
+  // The "restore deleted" list follows: what is back is no longer deleted.
+  const back = new Set(to.filter(([, record]) => record).map(([id]) => id));
+  entry.deletedObjectBatches = (entry.deletedObjectBatches ?? []).map((batch) => batch.filter((o) => !back.has(o.id))).filter((batch) => batch.length);
+  if (!undo && item.kinds[0] === "remove-object") {
+    const gone = scene.before.filter(([id, record]) => record && objects.has(id)).map(([id, record]) => ({ ...record, zAt: scene.orderBefore.indexOf(id) }));
+    if (gone.length) entry.deletedObjectBatches = [...entry.deletedObjectBatches, gone].slice(-10);
+  }
+  entry.sceneRevision = (entry.sceneRevision ?? 0) + 1;
+  entry.objectRender = null;
+}
+
+export function undoChange(entry, marks, locked = () => false, objectLocked = () => false) {
   const h = historyOf(entry), item = h.past[h.past.length - 1];
   if (!item) throw new HistoryConflict("Nothing to undo");
-  swap(marks, item, item.after, item.before, locked, "undo");
+  if (item.scene) swapScene(entry, item, "undo", objectLocked);
+  else swap(marks, item, item.after, item.before, locked, "undo");
   h.past.pop(); h.future.push(item);
   return item;
 }
 
-export function redoChange(entry, marks, locked = () => false) {
+export function redoChange(entry, marks, locked = () => false, objectLocked = () => false) {
   const h = historyOf(entry), item = h.future[h.future.length - 1];
   if (!item) throw new HistoryConflict("Nothing to redo");
-  swap(marks, item, item.before, item.after, locked, "redo");
+  if (item.scene) swapScene(entry, item, "redo", objectLocked);
+  else swap(marks, item, item.before, item.after, locked, "redo");
   h.future.pop(); h.past.push(item);
   return item;
 }
