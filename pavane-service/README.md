@@ -68,8 +68,14 @@ registers the files:
 | `PAVANE_SKY130_LIB` | path (in the container) of `sky130.lib.spice`, mounted read-only |
 | `PAVANE_SKY130_SHA256` | expected hash; the model is refused if it differs |
 
-Without them only the built-in `level1` model exists. Only the entry file of
-SKY130 is hashed, not the files it includes.
+The image sets `PAVANE_SKY130_LIB` to its own copy: the 1.8 V nfet and pfet of
+[skywater-pdk-libs-sky130_fd_pr](https://github.com/google/skywater-pdk-libs-sky130_fd_pr)
+(Apache-2.0, `LICENSE` beside them in `/opt/pavane/sky130`). The build downloads
+each file from one commit and checks its hash, so it needs to reach
+raw.githubusercontent.com. `sky130/sky130.lib.spice` is our own entry file; the
+upstream one loads every device and takes seconds per simulation. To use another
+library, mount it and override the variable; set it empty to offer `level1`
+only. Only the entry file is hashed, not the files it includes.
 
 ## Limits
 

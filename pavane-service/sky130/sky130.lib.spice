@@ -1,0 +1,86 @@
+* Copyright 2020 The SkyWater PDK Authors
+*
+* Licensed under the Apache License, Version 2.0 (the "License");
+* you may not use this file except in compliance with the License.
+* You may obtain a copy of the License at
+*
+*     https://www.apache.org/licenses/LICENSE-2.0
+*
+* Unless required by applicable law or agreed to in writing, software
+* distributed under the License is distributed on an "AS IS" BASIS,
+* WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+* See the License for the specific language governing permissions and
+* limitations under the License.
+
+* Entry file for the Estampes pavane service: only nfet_01v8 and pfet_01v8 of
+* skywater-pdk-libs-sky130_fd_pr, in the five corners.
+
+.lib tt
+.param mc_mm_switch=0
+.param mc_pr_switch=0
+.option scale=1.0u
+.include "parameters/lod.spice"
+.param
++ sky130_fd_pr__nfet_01v8__dlc_rotweak = 0
++ sky130_fd_pr__pfet_01v8__dlc_rotweak = 0
+.include "cells/sky130_fd_pr__nfet_01v8__tt.corner.spice"
+.include "cells/sky130_fd_pr__nfet_01v8__mismatch.corner.spice"
+.include "cells/sky130_fd_pr__pfet_01v8__tt.corner.spice"
+.include "cells/sky130_fd_pr__pfet_01v8__mismatch.corner.spice"
+.endl
+
+.lib ss
+.param mc_mm_switch=0
+.param mc_pr_switch=0
+.option scale=1.0u
+.include "parameters/lod.spice"
+.param
++ sky130_fd_pr__nfet_01v8__dlc_rotweak = 0
++ sky130_fd_pr__pfet_01v8__dlc_rotweak = 0
+.include "cells/sky130_fd_pr__nfet_01v8__ss.corner.spice"
+.include "cells/sky130_fd_pr__nfet_01v8__mismatch.corner.spice"
+.include "cells/sky130_fd_pr__pfet_01v8__ss.corner.spice"
+.include "cells/sky130_fd_pr__pfet_01v8__mismatch.corner.spice"
+.endl
+
+.lib ff
+.param mc_mm_switch=0
+.param mc_pr_switch=0
+.option scale=1.0u
+.include "parameters/lod.spice"
+.param
++ sky130_fd_pr__nfet_01v8__dlc_rotweak = 0
++ sky130_fd_pr__pfet_01v8__dlc_rotweak = 0
+.include "cells/sky130_fd_pr__nfet_01v8__ff.corner.spice"
+.include "cells/sky130_fd_pr__nfet_01v8__mismatch.corner.spice"
+.include "cells/sky130_fd_pr__pfet_01v8__ff.corner.spice"
+.include "cells/sky130_fd_pr__pfet_01v8__mismatch.corner.spice"
+.endl
+
+.lib sf
+.param mc_mm_switch=0
+.param mc_pr_switch=0
+.option scale=1.0u
+.include "parameters/lod.spice"
+.param
++ sky130_fd_pr__nfet_01v8__dlc_rotweak = 0
++ sky130_fd_pr__pfet_01v8__dlc_rotweak = 0
+.include "cells/sky130_fd_pr__nfet_01v8__sf.corner.spice"
+.include "cells/sky130_fd_pr__nfet_01v8__mismatch.corner.spice"
+.include "cells/sky130_fd_pr__pfet_01v8__sf.corner.spice"
+.include "cells/sky130_fd_pr__pfet_01v8__mismatch.corner.spice"
+.endl
+
+.lib fs
+.param mc_mm_switch=0
+.param mc_pr_switch=0
+.option scale=1.0u
+.include "parameters/lod.spice"
+.param
++ sky130_fd_pr__nfet_01v8__dlc_rotweak = 0
++ sky130_fd_pr__pfet_01v8__dlc_rotweak = 0
+.include "cells/sky130_fd_pr__nfet_01v8__fs.corner.spice"
+.include "cells/sky130_fd_pr__nfet_01v8__mismatch.corner.spice"
+.include "cells/sky130_fd_pr__pfet_01v8__fs.corner.spice"
+.include "cells/sky130_fd_pr__pfet_01v8__mismatch.corner.spice"
+.endl

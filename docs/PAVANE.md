@@ -46,7 +46,11 @@ A second, read-only module over the three stored models. It asks for `module.mod
 
 ## Limits
 
-The image ships Level-1 MOS models only (no PDK). There are no waveform plots: the engine returns scalar readings.
+The image has two sets of MOS models. `NMOS_OTA` / `PMOS_OTA` netlist lines use the built-in Level-1 card. `X` lines naming `sky130_fd_pr__nfet_01v8` / `sky130_fd_pr__pfet_01v8` (w and l in µm) use SkyWater SKY130, with a `process_corner` of `tt`, `ss`, `ff`, `sf` or `fs` per condition. A circuit uses one set, not both. No other SKY130 device is included.
+
+SKY130 is slower: in a two-CPU container, a 5T OTA search of 20 evaluations over 3 conditions took about 90 s. A long search can reach the engine's 10-minute limit and then returns a partial result.
+
+There are no waveform plots: the engine returns scalar readings.
 
 ## Tests
 
