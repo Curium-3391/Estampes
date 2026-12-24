@@ -165,6 +165,9 @@ async function sizeSearch(p, ctx) {
   const design = await readDesign(ctx, p.design);
   const existing = await findBy(modelsOf(ctx), "search", (v) => v.design_id === design.design.id);
   const maxEvals = p.max_evals ?? 40;
+  // An engine from before matching reads `component` and drops `match` without a word, so ask first.
+  if (p.variables.some((v) => v.match?.length) && !(await engine().hello()).features?.includes("matched_variables"))
+    throw new Error("the circuit engine is too old to keep matched components together; rebuild the pavane service, then search again");
   const base = { design_id: design.design.id, design_revision: design.design.revision, max_evals: maxEvals, wall_s: SEARCH_MS / 1000,
     variables: p.variables, independently_verified: false };
   // What the engine would bind this search to, asked for first: a search stopped part-way has no final answer to take it from.

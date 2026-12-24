@@ -48,3 +48,18 @@ The image ships Level-1 MOS models only (no PDK). There are no waveform plots: t
 ## Tests
 
 `node --test tests/pavane-module.test.js`. The last test uses the real engine when `PAVANE_SDK_SRC` names the SDK's `sdk/src` and ngspice is installed; otherwise it is skipped, as in CI.
+
+## Matched components
+
+A search variable may name further components in `match`; all of them take the
+same value at every step:
+
+```json
+{"component": "mu1_ml", "match": ["mu1_mr"], "param": "w", "min": 2e-5, "max": 3.2e-4}
+```
+
+Use one variable per pair and per parameter (input pair, current mirror). Members
+must have the same type and start value, and may not appear in another variable
+for that parameter. Ratioed mirrors (1:2 and the like) are not supported. Without
+`match` the search changes each component on its own. A pavane service built
+with an SDK that has no matching is refused rather than ignoring `match`.

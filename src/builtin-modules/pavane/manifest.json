@@ -761,6 +761,14 @@
                   "type": "string",
                   "maxLength": 64
                 },
+                "match": {
+                  "type": "array",
+                  "maxItems": 31,
+                  "items": {
+                    "type": "string",
+                    "maxLength": 64
+                  }
+                },
                 "param": {
                   "type": "string",
                   "maxLength": 64
@@ -1450,7 +1458,7 @@
       "titleI18n": {
         "zh-TW": "搜尋元件尺寸"
       },
-      "description": "Search parameter values of a saved design (same topology) towards its criteria, within the bounds you give. Runs in the background; cancelling keeps what was found so far. The best candidate is not verified: save it as a design and check it. A finished search does not mean the specification is met.",
+      "description": "Search a saved design's parameter values (same topology) towards its criteria, within your bounds. Parts that must stay equal (input pair, 1:1 mirror): list the others in a variable's `match`. Background job; cancelling keeps what was found. The best candidate is not verified: save it and check it. Finishing does not mean the specification is met.",
       "target": "none",
       "needs": [
         "pavane.compute",
@@ -1475,6 +1483,14 @@
                 "component": {
                   "type": "string",
                   "maxLength": 64
+                },
+                "match": {
+                  "type": "array",
+                  "maxItems": 31,
+                  "items": {
+                    "type": "string",
+                    "maxLength": 64
+                  }
                 },
                 "param": {
                   "type": "string",
