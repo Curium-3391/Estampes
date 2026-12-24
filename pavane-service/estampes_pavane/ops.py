@@ -63,6 +63,8 @@ def engine_info():
     return {
         "sdkVersion": api.SDK_VERSION,
         "sdkHash": source_hash(Path(pavane_sdk.__file__).parent),
+        # What this SDK can do beyond the first release, so a caller does not send input an older one would ignore.
+        "features": list(getattr(api, "FEATURES", ())),
         "ngspiceVersion": api.ngspice_version(),
         "models": models,
     }

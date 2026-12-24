@@ -109,6 +109,25 @@ test("an engine speaking another protocol is reported unavailable", async (t) =>
   assert.match(h.reason, /pavane-rpc\/9/);
 });
 
+test("matched components: refused on an older engine, sent and stored on one that has them", async (t) => {
+  const variables = [{ component: "r1", match: ["r2"], param: "r", min: 1, max: 2000 }];
+  let features;
+  const engine = await fakeEngine(t, {
+    hello: ({ ok }) => ok({ protocol: "pavane-rpc/1", sdkVersion: "fake", sdkHash: H("f"), ngspiceVersion: "ngspice-fake", features }),
+    search: ({ ok }) => ok({ status: "OK", termination: "max_evals", evals: 1, elapsed_s: 0, history: [], best: null, binding: binding(IR, {}) }),
+  });
+  const s = await setup(t, engine.path);
+  await s.change("enable", PAVANE);
+  const saved = await s.job("save_design", { name: "d", ir_json: JSON.stringify(IR), criteria: CRITERIA });
+  const design = saved.models[0].id;
+  await assert.rejects(s.job("size_search", { design, variables }), /too old to keep matched components/);
+  assert.equal(engine.seen.some((c) => c.method === "search"), false);
+  features = ["matched_variables"];
+  await s.job("size_search", { design, variables });
+  assert.deepEqual(engine.seen.find((c) => c.method === "search").params.variables, variables);
+  assert.deepEqual((await s.stored("search"))[0].value.variables, variables);
+});
+
 test("simulate stores nothing and leaves out internal readings", async (t) => {
   const engine = await fakeEngine(t);
   const s = await setup(t, engine.path);
