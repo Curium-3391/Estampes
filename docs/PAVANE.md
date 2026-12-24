@@ -70,6 +70,12 @@ only. Without
 `match` the search changes each component on its own. A pavane service built
 with an SDK that has no matching is refused rather than ignoring `match`.
 
+## A best candidate on a search limit
+
+When the best candidate's value for a variable equals that variable's `min` or
+`max`, `size_search` reports it (`at_bounds`, `advice`) and the result card shows
+it: the search could not look past the limit, so widen the range and search again.
+
 ## Gate area limit
 
 A design may bound `gate_area_um2`, the sum of W×L over its MOS devices, like
