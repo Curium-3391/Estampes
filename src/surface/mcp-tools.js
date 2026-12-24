@@ -177,27 +177,29 @@ export function registerSurfaceTools(server, deps) {
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     title: "Open or close a panel on the user's surface",
     description: "Open or close a panel (for example the scientific calculator) on the user's Visual Surface and show it. Use it when the user asks to open the calculator, or to show the calculator beside a canvas: pass the imageId of the canvas they are looking at (omit it to start a blank canvas). " +
-      "After running org.estampes.cas through execute_module, pass that result's notebookId as `notebook` so the user sees the same cells. Opening never enables a module: if it is disabled the user enables it in the Store first. Panels: get_surface_state lists what is available; module or panel may be left out when only one panel fits, and a call that cannot tell lists the choices. For a module's view the result names the stored instance it shows.",
+      "After running org.estampes.cas through execute_module, pass that result's notebookId as `notebook` so the user sees the same cells. Opening never enables a module: if it is disabled the user enables it in the Store first. Panels: get_surface_state lists what is available; module or panel may be left out when only one panel fits, and a call that cannot tell lists the choices. For a module's view the result names the stored instance it shows: the one most recently created or changed (what the view itself wrote back does not count), or the ones given in `models`, which the panel keeps until it is opened again.",
     inputSchema: z.object({
       ...Where, action: z.enum(["open", "close"]),
       module: z.string().max(100).optional().describe("open: module id, e.g. org.estampes.cas"),
       panel: z.string().max(40).optional().describe("open: panel id from get_surface_state.available, e.g. calculator"),
       panelId: z.string().max(40).optional().describe("close: instance id such as p:calculator1"),
       notebook: z.string().regex(/^nb:[0-9a-f]{12}$/).optional().describe("open calculator: show this existing notebook instead of a new one"),
+      models: z.record(z.string().regex(/^[a-z][a-z0-9_]{0,31}$/), z.string().regex(/^md:[0-9a-f]{12}$/)).optional()
+        .describe("open a module view: which stored instance of each model it shows, as {model: \"md:...\"}"),
     }),
     _meta: { ui: { resourceUri: deps.visualUri } },
-  }, async ({ imageId, workspaceId, action, module, panel, panelId, notebook }) => {
+  }, async ({ imageId, workspaceId, action, module, panel, panelId, notebook, models }) => {
     try {
       if (action === "open") ({ module, panel } = service.resolvePanel(module, panel));
       if (action === "close" && !panelId) throw new SurfaceError("close needs panelId");
       let entry = null, made = false;
       if (imageId) entry = await ensureImage(imageId);
       else if (!workspaceId) { entry = await host.canvases.create({}); await host.canvases.save(entry, { tool: "manage_surface_panels", author: "module", changed: [] }); made = true; }
-      const op = action === "open" ? { op: "open-panel", module, panel, ...(notebook ? { notebook } : {}) } : { op: "close-panel", panelId };
+      const op = action === "open" ? { op: "open-panel", module, panel, ...(notebook ? { notebook } : {}), ...(models ? { models } : {}) } : { op: "close-panel", panelId };
       // Asking again for a panel that is already open shows it; a second
       // window is something the user opens from the launcher.
       const already = action === "open" && !notebook && !made && (await service.state(keyOf({ imageId: entry?.imageId, workspaceId }))).panels.some((p) => p.open && p.module === module && p.panel === panel);
-      let view = already ? await service.state(keyOf({ imageId: entry?.imageId, workspaceId })) : await service.apply(keyOf({ imageId: entry?.imageId, workspaceId }), { ops: [op] });
+      let view = already ? await service.bind(keyOf({ imageId: entry?.imageId, workspaceId }), { module, panel, ...(models ? { models } : {}) }) : await service.apply(keyOf({ imageId: entry?.imageId, workspaceId }), { ops: [op] });
       // No canvas was asked for: nothing is shown behind the new panel. The
       // panel fills the workbench (the blank canvas stays one click away).
       if (made && action === "open") {

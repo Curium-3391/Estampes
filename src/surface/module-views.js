@@ -23,7 +23,9 @@ export function viewPanels(registry) {
 }
 
 // What the widget needs to draw the open module-view panels: the view's contract and renderer, and which instance each model is bound to.
-// A model with no explicit binding uses the module's most recently changed instance of that type, if there is one.
+// A model with no explicit binding uses the module's most recently changed instance of that type, if there is one. A view's own write-backs do
+// not count as a change here (#402: `changedAt`, src/models/store.js).
+const changed = (r) => String(r.changedAt ?? r.updatedAt);
 export async function moduleViewsOf({ view, registry, models }) {
   const out = {};
   for (const p of view.panels) {
@@ -42,8 +44,8 @@ export async function moduleViewsOf({ view, registry, models }) {
         if (reason) { blocked[name] = reason; instances[name] = []; bound[name] = null; continue; }
         owner = read.module; model = read.model;
       }
-      const rows = models ? (await models.list({ module: owner, model })).sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt))) : [];
-      instances[name] = rows.slice(0, 20).map((r) => ({ id: r.id, revision: r.revision, dataVersion: r.dataVersion }));
+      const rows = models ? (await models.list({ module: owner, model, raw: true })).sort((a, b) => changed(b).localeCompare(changed(a))) : [];
+      instances[name] = rows.slice(0, 20).map((r) => ({ id: r.id, revision: r.revision, dataVersion: r.type.dataVersion }));
       bound[name] = p.models?.[name] && rows.some((r) => r.id === p.models[name]) ? p.models[name] : rows[0]?.id ?? null;
     }
     // A sandboxed-web view: which files the widget must fetch (through the module's host capability ui.get) and the digest each must have.

@@ -131,7 +131,7 @@ export function createRouter({ registry, audit, canvases, runtimes, jobs = null,
       return { job: jobs.get(id), cancelled: true, ...(ending ? { ending } : {}) };
     },
     // `internal` is for the core's own refresh of a derived object: { refreshObject, dryRun? } (a dry run reports what would be written and applies nothing). It is never reachable from a tool.
-    async execute({ module: moduleId, capability: capId, params = {}, canvas: imageId, newCanvas, expectedRevision, visibility = "public", layer, internal, replaces }) {
+    async execute({ module: moduleId, capability: capId, params = {}, canvas: imageId, newCanvas, expectedRevision, visibility = "public", layer, internal, replaces, fromView = false }) {
       const started = Date.now();
       const mod = registry.get(moduleId);
       if (!mod) {
@@ -322,17 +322,18 @@ export function createRouter({ registry, audit, canvases, runtimes, jobs = null,
       // Writes checked model changes: updates in one all-or-nothing commit, or one new instance. A job writes under its own id, once.
       const writeModels = async ({ creates, updates, deletes }, jobId, partial = false) => {
         const store = modelStore(), commandId = jobId ? "job-" + jobId : "run-" + randomBytes(8).toString("hex");
+        const by = fromView ? "view" : "module";
         let result;
         try {
           if (deletes.length) {
-            const done = await store.remove({ module: manifest.id, commandId, by: "module", changes: deletes.map((c) => ({ id: c.id, type: modelTypes[c.model], expectedRevision: c.expectedRevision })) });
+            const done = await store.remove({ module: manifest.id, commandId, by, changes: deletes.map((c) => ({ id: c.id, type: modelTypes[c.model], expectedRevision: c.expectedRevision })) });
             result = { status: done.status, created: [], instances: done.instances, commandId };
           } else if (creates.length) {
             const c = creates[0];
-            const made = await store.create({ module: manifest.id, type: modelTypes[c.model], value: c.value, commandId, by: "module", partial });
+            const made = await store.create({ module: manifest.id, type: modelTypes[c.model], value: c.value, commandId, by, partial });
             result = { status: "applied", created: [{ ref: c.ref, id: made.id }], instances: [made], commandId };
           } else {
-            const done = await store.commit({ module: manifest.id, commandId, by: "module", partial, changes: updates.map((c) => ({ id: c.id, type: modelTypes[c.model], expectedRevision: c.expectedRevision, value: c.value })) });
+            const done = await store.commit({ module: manifest.id, commandId, by, partial, changes: updates.map((c) => ({ id: c.id, type: modelTypes[c.model], expectedRevision: c.expectedRevision, value: c.value })) });
             result = { status: done.status, created: [], instances: done.instances, commandId };
           }
         } catch (error) {

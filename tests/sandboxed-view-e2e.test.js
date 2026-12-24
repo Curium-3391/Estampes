@@ -92,6 +92,7 @@ async function openIt(s, sc, over = {}) {
   const canvas = await s.call("execute_module", { module: "org.estampes.graph", capability: "plot_function", params: { expression: "x" }, newCanvas: { kind: "graph" } });
   const imageId = (JSON.stringify(canvas.structuredContent).match(/gph:[0-9a-f]{16}/) ?? [])[0];
   assert.ok(imageId);
+  sc.imageId = imageId;
   return s.open({ imageId, intercept: sc.intercept, ...over });
 }
 const inner = (ui) => ui.page.frames().find((f) => f.parentFrame() && f.parentFrame() !== ui.page.mainFrame());
@@ -620,5 +621,30 @@ test("another module's data reaches the frame through the shared read, and is ta
     assert.ok(!sc.calls.some(([c]) => c === "models.get"), "another module's model is never read as the module's own");
     sc.other.blocked = true;
     await f.waitForFunction(() => (window.__changed || []).some((m) => m.data === null && m.models.doc.unavailable), null, { timeout: 30000 });
+  } finally { await s.close(); }
+});
+
+test("a new tool result for the same canvas reads the surface again, and a view bound to another instance starts its frame over (#402)", { skip: noBrowser, timeout: 120000 }, async () => {
+  const s = await startStack({ cas: false });
+  try {
+    const sc = script();
+    const ui = await openIt(s, sc);
+    await ui.frame.locator("iframe.sv-frame").waitFor({ timeout: 30000 });
+    await inner(ui).waitForFunction(() => window.__init, null, { timeout: 15000 });
+    // The server now binds the view to another instance, and the host hands the same widget the result of the call that did it.
+    sc.inst.id = "md:ba9876543210"; sc.inst.value.text = "two";
+    const r = await s.quietPresent({ imageId: sc.imageId });
+    await ui.page.evaluate((result) => document.querySelector("#w").contentWindow.postMessage({ jsonrpc: "2.0", method: "ui/notifications/tool-result", params: result }, "*"),
+      { content: r.content, structuredContent: { ...r.structuredContent, surface: { kind: "estampes.surface_state" } }, _meta: r._meta });
+    await ui.page.waitForTimeout(500);
+    await ui.frame.locator("iframe.sv-frame").waitFor({ timeout: 15000 });
+    await assert.doesNotReject(async () => {
+      for (let i = 0; i < 100; i++) {
+        if (await inner(ui)?.evaluate(() => window.__init?.instance?.id).catch(() => null) === "md:ba9876543210") return;
+        await ui.page.waitForTimeout(100);
+      }
+      throw new Error("the frame still holds the old instance");
+    });
+    assert.match(await inner(ui).locator("#out").textContent(), /^init:two:/);
   } finally { await s.close(); }
 });

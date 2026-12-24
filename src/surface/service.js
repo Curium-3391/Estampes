@@ -72,8 +72,39 @@ export function createSurfaceService({ store, registry, notebooks, models = () =
     throw new SurfaceError(why + "; " + (names.length ? "available: " + names.join("; ") : "no module offers a panel"));
   }
 
+  // The instances a caller asks a view to show: each must be one the view reads, and exist now.
+  async function checkModels(module, viewId, wanted) {
+    const store = models();
+    const def = registry.get(module).manifest.views.find((v) => v.id === viewId);
+    for (const [name, id] of Object.entries(wanted)) {
+      const read = def.reads.find((r) => readName(r) === name);
+      if (!read) throw new SurfaceError("the view " + viewId + " does not read " + name);
+      let source = { module, model: name };
+      if (typeof read !== "string") {
+        if (sharedSource(registry, module, read).reason) throw new SurfaceError(viewId + " cannot read " + read.module + " " + read.model + " now");
+        source = { module: read.module, model: read.model };
+      }
+      if (!store || !(await store.list(source)).some((r) => r.id === id)) throw new SurfaceError("no " + name + " instance " + id + " of " + source.module);
+    }
+  }
+
   return {
     view, resolvePanel,
+    // Asking again for a panel that is already open (#402): the named instances, or with none named no binding at all, so the view shows
+    // the latest one. A named binding goes to the panel opened last. Nothing is written when the bindings are already so.
+    async bind(canvasKey, { module, panel, models: wanted }) {
+      const mine = (doc) => doc.panels.filter((p) => p.open && p.module === module && p.panel === panel && p.kind === "module-view");
+      const before = await store.forCanvas(canvasKey), open = mine(before);
+      const same = !open.length || (wanted ? JSON.stringify(open.at(-1).models) === JSON.stringify(wanted) : open.every((p) => !p.models));
+      if (same) return view(before);
+      const result = await store.mutate(canvasKey, {}, async (doc) => {
+        dropAlias(doc);
+        const panels = mine(doc);
+        if (wanted && panels.length) { await checkModels(module, panels.at(-1).view, wanted); panels.at(-1).models = wanted; }
+        else if (!wanted) for (const p of panels) delete p.models;
+      });
+      return view(result.doc);
+    },
     async state(canvasKey) { return view(await store.forCanvas(canvasKey)); },
     async apply(canvasKey, { ops, expectedRevision, idempotencyKey }) {
       const parsed = ApplySchema.safeParse({ ops });
@@ -88,7 +119,13 @@ export function createSurfaceService({ store, registry, notebooks, models = () =
             if (desc.kind === "graph") { showCanvas(doc); continue; }
             const existing = doc.panels.filter((p) => p.module === op.module && p.panel === op.panel);
             const closed = existing.find((p) => !p.open);
-            if (closed) { closed.open = true; if (op.notebook && closed.notebook) closed.notebook = (await notebooks.get(op.notebook)).id; continue; }
+            if (closed) {
+              closed.open = true;
+              if (op.notebook && closed.notebook) closed.notebook = (await notebooks.get(op.notebook)).id;
+              // A reopened view shows what this open names, not what the closed one was bound to (#402).
+              if (desc.kind === "module-view") { delete closed.models; if (op.models) { await checkModels(op.module, closed.view, op.models); closed.models = op.models; } }
+              continue;
+            }
             if (existing.length >= desc.maxInstances) throw new SurfaceError(desc.title + " can be open at most " + desc.maxInstances + " time(s)", "limit");
             if (mod.record.state !== "enabled") throw new SurfaceError(mod.manifest.name + " is " + mod.record.state + "; the user enables it in the Store first", "disabled");
             if (doc.panels.length >= MAX_PANELS) throw new SurfaceError("at most " + MAX_PANELS + " panels");
@@ -99,21 +136,7 @@ export function createSurfaceService({ store, registry, notebooks, models = () =
             const inst = { panelId: "p:" + desc.id.slice(0, 20) + n, module: op.module, panel: desc.id, kind: desc.kind, title: desc.title, open: true };
             if (desc.kind === "module-view") {
               inst.view = desc.view;
-              if (op.models) {
-                const mod2 = models();
-                const def = mod.manifest.views.find((v) => v.id === desc.view);
-                for (const [name, id] of Object.entries(op.models)) {
-                  const read = def.reads.find((r) => readName(r) === name);
-                  if (!read) throw new SurfaceError("the view " + desc.view + " does not read " + name);
-                  let source = { module: op.module, model: name };
-                  if (typeof read !== "string") {
-                    if (sharedSource(registry, op.module, read).reason) throw new SurfaceError(desc.view + " cannot read " + read.module + " " + read.model + " now");
-                    source = { module: read.module, model: read.model };
-                  }
-                  if (!mod2 || !(await mod2.list(source)).some((r) => r.id === id)) throw new SurfaceError("no " + name + " instance " + id + " of " + source.module);
-                }
-                inst.models = op.models;
-              }
+              if (op.models) { await checkModels(op.module, desc.view, op.models); inst.models = op.models; }
             }
             if (desc.defaultBinding === "surface.casNotebook") inst.notebook = op.notebook ? (await notebooks.get(op.notebook)).id : (await notebooks.create()).id;
             doc.panels.push(inst);

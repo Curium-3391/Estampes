@@ -205,10 +205,10 @@ export function registerModuleTools(server, deps) {
     layer: z.string().trim().min(1).max(40).optional().describe("Layer name for new objects; default the module's name"),
     preview: z.boolean().default(true),
   };
-  const runModule = async ({ module, capability, params, canvas, newCanvas, expectedRevision, visibility, layer, preview, present = true }) => {
+  const runModule = async ({ module, capability, params, canvas, newCanvas, expectedRevision, visibility, layer, preview, present = true, fromView = false }) => {
     const shown = (result) => (present ? result : inBackground(result));
     try {
-      const run = await host.router.execute({ module, capability, params, canvas, newCanvas, expectedRevision, visibility, layer });
+      const run = await host.router.execute({ module, capability, params, canvas, newCanvas, expectedRevision, visibility, layer, fromView });
       const { entry, scene } = run;
       // A module can ask to be followed up (the calculator redraws its linked plots); a failure there never hides the run itself.
       const followUp = run.job || !deps.afterRun ? "" : await Promise.resolve(deps.afterRun({ module, capability, params, run })).then((n) => (n ? " " + n : ""), () => "");
@@ -262,7 +262,8 @@ export function registerModuleTools(server, deps) {
       present: z.boolean().default(true).describe("false: run in the background without reopening the user's canvas (#81); call present_visual when done. This still opens a card: to run without one, use compute_module"),
     }),
     _meta: { ui: { resourceUri: visualUri } },
-  }, runModule);
+    // The widget marks its own calls: what a module's view writes back is not a change the assistant or the person made (#402).
+  }, (args, ctx) => runModule({ ...args, fromView: ctx?.mcpReq?._meta?.["estampes/widget"] === true }));
 
   // execute_module carries the canvas widget, so a host opens a card for every call, even one with nothing to draw.
   // This is the same run (same handler and checks) without a UI resource.

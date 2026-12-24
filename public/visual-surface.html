@@ -1975,6 +1975,8 @@ function applyHostResult(result){
  // A module result with no canvas (models.get, a calculation) opens this widget too, because execute_module declares it
  // statically. With nothing loaded there is nothing to show: say so, not the sample picture (#304).
  if(r?.kind==="estampes.module_result"){if(!gotResult&&!imageId&&!pair&&!ws){rootEl.classList.add("data-only");}return;}
+ // Panels opened on a workspace come with no canvas to draw.
+ if(r?.kind==="estampes.surface_state"){workbenchApi?.reload();return;}
  if(r?.kind!=="estampes.visual_surface")return;
  const meta=result?._meta??window.openai?.toolResponseMetadata??{};
  const key=JSON.stringify([r,meta]);
@@ -1984,6 +1986,7 @@ function applyHostResult(result){
  if(meta["estampes/presentation"]==="background"&&!gotResult&&!backgroundShown){showBackground(result,key);return;}
  diagNote({source:"host result ("+(result?._meta?"_meta":"no _meta")+")",sourceAt:Date.now()});
  applyResult(result);hostResultKey=key;
+ workbenchApi?.reload();
 }
 let backgroundResult=null,backgroundShown=false;
 // Which card this is for its canvas (see stampCard in server.js). When a newer one exists this one folds to a line; it is hidden, not
@@ -3633,7 +3636,7 @@ send.addEventListener("click",async()=>{
 if(workbench){
 function setupWorkbench(){
 __ESTAMPES_WORKBENCH__
-return {sync:wbSync};
+return {sync:wbSync,reload:wbReload};
 }
 workbenchApi=setupWorkbench();
 }
