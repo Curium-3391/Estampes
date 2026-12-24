@@ -238,6 +238,7 @@
   "perm.canvasRead": "Read the objects and marks on the target canvas",
   "perm.canvasWrite": "Add objects to the target canvas and change its own objects",
   "perm.casCompute": "Use the local SymPy calculator service (sends only expressions; no internet)",
+  "perm.pavaneCompute": "Use the local Pavane circuit engine (sends circuits and specifications; no internet)",
   "perm.moduleSecrets": "Use secrets such as API keys set by the administrator (never shown to the module)",
   "perm.uiSandboxedFrame": "Run the module's own web code in an isolated frame (no network, no access to your session or other data)",
   "perm.moduleStorageWrite": "Keep its own settings and data on the server",
