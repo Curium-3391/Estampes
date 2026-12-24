@@ -220,3 +220,28 @@ test("with the real UVA service: instances survive a restart", async (t) => {
   const undone = await b.models.undo({ module: MOD, types, commandId: "pair", undoCommandId: "u" });
   assert.deepEqual(undone.instances.map((i) => i.value.n).sort(), [3, 4], "the undo works from the restarted store's history");
 });
+
+test("removing leaves nothing readable, frees the limits, and reuses an id only at the total", async (t) => {
+  const { models, service } = await setup(t, { total: 2 });
+  const a = await make(models, 1), b = await make(models, 2);
+  const gone = (x) => ({ module: MOD, commandId: "rm-" + x.id, changes: [{ id: x.id, type: COUNTER, expectedRevision: x.revision }] });
+  await rejects(models.remove(gone({ ...a, revision: 9 })), "conflict");
+  await rejects(models.remove({ ...gone(a), module: "org.example.other" }), "forbidden");
+  await models.remove(gone(a));
+  await rejects(models.read({ module: MOD, type: COUNTER, id: a.id }), "not-found");
+  await rejects(models.remove(gone(a)), "not-found");
+  assert.equal(await models.peek(a.id), null);
+  assert.deepEqual((await models.list({ module: MOD })).map((i) => i.id), [b.id]);
+  assert.deepEqual((await models.index()).map((i) => i.id), [b.id]);
+  assert.deepEqual(service.held.get("model/" + a.id)?.value.value ?? {}, {}, "the value is dropped");
+  // At the total (one live, one deleted record) the deleted id is taken, at a later revision.
+  const c = await make(models, 3);
+  assert.equal(c.id, a.id);
+  assert.equal(c.revision, 3);
+  await rejects(set(models, a, 5, "stale-write"), "conflict");
+  await rejects(make(models, 4), "limit");
+  // A bundle import brings a deleted id back.
+  await models.remove(gone(c));
+  assert.equal((await models.restore({ module: MOD, type: COUNTER, id: a.id, value: { n: 7 } })).status, "restored");
+  assert.equal((await models.read({ module: MOD, type: COUNTER, id: a.id })).value.n, 7);
+});

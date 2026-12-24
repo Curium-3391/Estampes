@@ -250,6 +250,31 @@ test("disabled: nothing runs, stored designs stay, and enabling brings them back
   await s.job("check_design", { design: id });
 });
 
+test("delete_design reports first, then removes the design and its results and frees the slot", async (t) => {
+  const s = await designed(t);
+  await s.job("check_design", { design: s.id });
+  const other = (await s.job("save_design", { name: "keep", ir_json: JSON.stringify(IR), criteria: CRITERIA })).models[0].id;
+
+  const ask = await s.run("delete_design", { design: s.id });
+  assert.deepEqual([ask.data.deleted, ask.data.name, ask.data.check_result, ask.data.search_result], [false, "amp", true, false]);
+  assert.equal((await s.stored("design")).length, 2, "nothing is deleted before the confirm code");
+  assert.equal((await s.run("delete_design", { design: s.id, confirm: "yes" })).data.deleted, false);
+  await s.job("check_design", { design: s.id });
+  assert.equal((await s.run("delete_design", { design: s.id, confirm: ask.data.confirm })).data.deleted, false, "a code from before a change asks again");
+
+  const { confirm } = (await s.run("delete_design", { design: s.id })).data;
+  const out = await s.run("delete_design", { design: s.id, confirm });
+  assert.equal(out.data.deleted, true);
+  assert.deepEqual(out.models.instances.map((i) => i.deleted), [true, true]);
+  assert.deepEqual((await s.stored("design")).map((d) => d.id), [other]);
+  assert.deepEqual(await s.stored("check"), []);
+  assert.deepEqual((await s.h.models.list({ module: PAVANE })).map((i) => i.id), [other]);
+  await assert.rejects(s.run("delete_design", { design: s.id }), /no model instance/);
+  await assert.rejects(s.run("show_result", { design: s.id }, { newCanvas: {} }), /no model instance/);
+  const again = await s.job("save_design", { name: "amp", ir_json: JSON.stringify(IR), criteria: CRITERIA });
+  assert.notEqual(again.models[0].id, s.id, "a new design, not the deleted one");
+});
+
 const EXPLORER = "org.estampes.pavane-explorer";
 test("the explorer only reads: approval, listing, a card per condition and a history plot, with the engine gone", async (t) => {
   const s = await designed(t, { search: ({ ok }) => ok({ status: "OK", termination: "max_evals", partial: false, evals: 3, best, elapsed_s: 1,

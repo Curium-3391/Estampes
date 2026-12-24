@@ -79,6 +79,8 @@ const OutputSchema = z.object({
   models: z.array(z.union([
     z.object({ id: z.string().regex(/^md:[0-9a-f]{12}$/), model: z.string().regex(/^[a-z][a-z0-9_]{0,31}$/), expectedRevision: z.number().int().positive(), value: z.unknown() }).strict(),
     z.object({ ref: z.string().regex(/^\$[A-Za-z][A-Za-z0-9_-]{0,31}$/), model: z.string().regex(/^[a-z][a-z0-9_]{0,31}$/), value: z.unknown() }).strict(),
+    // Built-in modules only: delete instances.
+    z.object({ id: z.string().regex(/^md:[0-9a-f]{12}$/), model: z.string().regex(/^[a-z][a-z0-9_]{0,31}$/), expectedRevision: z.number().int().positive(), delete: z.literal(true) }).strict(),
   ])).min(1).max(8).optional(),
 }).strict();
 
@@ -309,18 +311,23 @@ export function createRouter({ registry, audit, canvases, runtimes, jobs = null,
         const allowed = manifest.v2.writes?.[capId];
         if (!allowed?.length) throw new ModuleError(capId + " returned models but does not declare writes in its manifest", "output");
         for (const c of models) if (!allowed.includes(c.model)) throw new ModuleError(capId + " may not write model " + c.model + " (writes: " + allowed.join(", ") + ")", "output");
-        const creates = models.filter((c) => c.ref), updates = models.filter((c) => c.id);
+        const creates = models.filter((c) => c.ref), updates = models.filter((c) => c.id && !c.delete), deletes = models.filter((c) => c.delete);
+        if (deletes.length && !builtin) throw new ModuleError("only built-in modules may delete model instances", "output");
+        if (deletes.length && deletes.length !== models.length) throw new ModuleError("a result that deletes instances does nothing else", "output");
         if (creates.length && updates.length) throw new ModuleError("a result either creates one instance or updates existing ones, not both", "output");
         if (creates.length > 1) throw new ModuleError("a result creates at most one instance", "output");
-        if (new Set(updates.map((c) => c.id)).size !== updates.length) throw new ModuleError("an instance appears twice in one result", "output");
-        return { creates, updates };
+        if (new Set([...updates, ...deletes].map((c) => c.id)).size !== updates.length + deletes.length) throw new ModuleError("an instance appears twice in one result", "output");
+        return { creates, updates, deletes };
       };
       // Writes checked model changes: updates in one all-or-nothing commit, or one new instance. A job writes under its own id, once.
-      const writeModels = async ({ creates, updates }, jobId, partial = false) => {
+      const writeModels = async ({ creates, updates, deletes }, jobId, partial = false) => {
         const store = modelStore(), commandId = jobId ? "job-" + jobId : "run-" + randomBytes(8).toString("hex");
         let result;
         try {
-          if (creates.length) {
+          if (deletes.length) {
+            const done = await store.remove({ module: manifest.id, commandId, by: "module", changes: deletes.map((c) => ({ id: c.id, type: modelTypes[c.model], expectedRevision: c.expectedRevision })) });
+            result = { status: done.status, created: [], instances: done.instances, commandId };
+          } else if (creates.length) {
             const c = creates[0];
             const made = await store.create({ module: manifest.id, type: modelTypes[c.model], value: c.value, commandId, by: "module", partial });
             result = { status: "applied", created: [{ ref: c.ref, id: made.id }], instances: [made], commandId };
@@ -343,6 +350,7 @@ export function createRouter({ registry, audit, canvases, runtimes, jobs = null,
         const parsed = CheckpointSchema.safeParse(value);
         if (!parsed.success) throw new ModuleError("checkpoint is not valid: " + parsed.error.issues[0].message + " at " + parsed.error.issues[0].path.join("."), "output");
         const changes = checkModels(parsed.data.models);
+        if (changes.deletes.length) throw new ModuleError("a checkpoint cannot delete", "output");
         for (const c of parsed.data.models) {
           try { validateValue(modelTypes[c.model].schema, c.value, "value"); } catch (error) { throw new ModuleError(error.message, "output"); }
         }
