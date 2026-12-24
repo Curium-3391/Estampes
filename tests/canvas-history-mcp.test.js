@@ -97,9 +97,10 @@ test("undo and redo of the user's sent edits over MCP: single image, pair, confl
 
 test("the canvas buttons fall back to server undo/redo for sent edits", () => {
   const html = readFileSync(new URL("../public/visual-surface.html", import.meta.url), "utf8");
-  assert.match(html, /function undo\(\)\{if\(!past\.length\)\{serverStep\("undo"\)/);
-  assert.match(html, /function redo\(\)\{if\(!future\.length\)\{serverStep\("redo"\)/);
-  assert.match(html, /undoBtn\.disabled=!past\.length&&!canServerStep\("undo"\)/);
+  // Which side a press goes to is run in unified-canvas.test.js.
+  assert.match(html, /const undo=\(\)=>step\("undo"\),redo=\(\)=>step\("redo"\);/);
+  assert.match(html, /await serverStep\(action,to\)/);
+  assert.match(html, /undoBtn\.disabled=!past\.length&&!serverPast\.length&&!canServerStep\("undo"\)/);
   assert.match(html, /history:\{action,/);
   // The edit notice posted as the person names undone edits (src/surface/user-voice.js).
   assert.match(readFileSync(new URL("../src/surface/user-voice.js", import.meta.url), "utf8"), /"undo-edit": \(e\) =>/);

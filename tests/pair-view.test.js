@@ -116,7 +116,7 @@ test("widget shows links with numbers, asks the user to review every unverified 
   assert.match(source, /function reviewMessage\(list\)/);
   assert.match(source, /if\(reviewed\.length\|\|edited\.length\)chatMessage\+="\\n\\n"\+extra\(\)/);
   assert.match(source, /pairImageId:pair\.imageId/);
-  assert.match(source, /if\(frames\)mark=toView\(toSide\(\{\.\.\.mark,side:sideAt\(start\)\}\)\)/);
+  assert.match(source, /if\(frames\)mark=toView\(toSide\(\{\.\.\.mark,side:sideAt\(first\)\}\)\)/);
 });
 
 test("one call cannot add the same id to both images", async () => {

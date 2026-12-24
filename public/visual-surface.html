@@ -19,8 +19,14 @@ button:disabled{opacity:.45;cursor:not-allowed}
 #focus-choice{font:inherit;font-size:.84rem;border:1px solid #8887;color:CanvasText;background:Canvas;border-radius:8px;padding:7px}
 #text-editor[hidden]{display:none}
 #text-editor{border:1px solid #8aa4c8;border-radius:8px;padding:10px;margin:8px 0}#text-editor textarea{display:block;width:95%;white-space:pre-wrap}#text-editor input[type=number]{width:5em}#selection label{display:flex;flex-direction:column;flex:1 1 12em}#selection textarea{white-space:pre-wrap}
-#edit-tools[hidden],#focus-choice[hidden],#zoom-tools[hidden]{display:none}
-#zoom-level{min-width:3.5em;text-align:center;font-variant-numeric:tabular-nums}#zoom-tools .hint{font-size:.78rem;color:GrayText}
+#edit-tools[hidden],#focus-choice[hidden],#zoom-tools[hidden],#tool-panel[hidden],#draw-tools[hidden]{display:none}
+#tool-panel{border:1px solid #8884;border-radius:12px;padding:6px 8px;margin:8px 0;display:grid;grid-template-columns:minmax(0,1fr);gap:6px}#tool-panel button{padding:5px 10px}#top-row{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;justify-content:space-between}#history-tools[hidden]{display:none}#tool-panel .toolbar,#tool-panel #style-tools{margin:0}#tool-panel button[hidden],#style-tools .sep[hidden]{display:none}
+/* One line, scrolling when it must: selecting a figure adds buttons here and the canvas must not move. */
+#tool-panel #draw-tools{flex-wrap:nowrap;overflow-x:auto;padding:4px}#draw-tools button{flex:none}
+#purpose{display:inline-flex;gap:2px;border:1px solid #8886;border-radius:12px;padding:2px}#purpose button{border-color:transparent}
+/* On a phone each row scrolls sideways, so the tools do not push the canvas off the screen. */
+@media (max-width:600px){#tool-panel .toolbar,#tool-panel #style-tools{flex-wrap:nowrap;overflow-x:auto;padding:4px}#tool-panel button,#purpose{flex:none}}
+#zoom-level{min-width:3.5em;text-align:center;font-variant-numeric:tabular-nums}
 body.fullscreen #surface{max-height:calc(100vh - 280px)}
 #surface.panning{cursor:grab}
 #surface,#check-view img{transition:max-height .18s ease-out}
@@ -221,7 +227,7 @@ body.estampes-background,body.data-only{padding:4px}body.estampes-background mai
 .awaiting-upload #upload-empty{display:flex;flex-direction:column;align-items:center;gap:10px;padding:48px 16px;border:2px dashed #8aa4c8;border-radius:12px;text-align:center}
 #data-only{display:none}
 .data-only main>*:not(#data-only){display:none!important}.data-only #data-only{display:block;padding:2px 8px;font-size:.82rem;color:GrayText}
-.awaiting-upload #upload,.awaiting-upload #surface,.awaiting-upload #caption,.awaiting-upload #edit-tools,.awaiting-upload #style-tools,.awaiting-upload #draw-tools,.awaiting-upload #zoom-tools,.awaiting-upload .view-tabs,.awaiting-upload #context-details,.awaiting-upload .actions:not(#extra-actions){display:none}
+.awaiting-upload #upload,.awaiting-upload #surface,.awaiting-upload #caption,.awaiting-upload #tool-panel,.awaiting-upload #style-tools,.awaiting-upload #draw-tools,.awaiting-upload #zoom-tools,.awaiting-upload .view-tabs,.awaiting-upload #context-details,.awaiting-upload .actions:not(#extra-actions){display:none}
 </style></head><body><div id="wb" class="solo"><div id="wb-bar"></div><p id="wb-help" hidden data-i18n="vs.wb-help.text"></p><div id="wb-area"><template id="viewer-tpl"><main id="panel-canvas">
 <header><h2>Estampes · Visual Surface</h2><small>v__ESTAMPES_VERSION__</small></header>
 <p class="help" data-i18n-html="vs.help.html"></p>
@@ -232,16 +238,31 @@ body.estampes-background,body.data-only{padding:4px}body.estampes-background mai
 <button data-view="check" aria-pressed="false" hidden data-i18n-title="vs.view.check.title" data-i18n="vs.view.check.text"></button>
 <select id="focus-choice" hidden data-i18n-aria-label="vs.focus-choice.aria-label"></select>
 </nav>
+<div id="tool-panel">
+<div id="top-row">
+<div class="toolbar" id="history-tools">
+<span id="purpose" role="group" data-i18n-aria-label="vs.purpose.aria-label"><button data-purpose="figure" aria-pressed="false" data-i18n-title="vs.purpose.figure.title" data-i18n="vs.purpose.figure"></button><button data-purpose="mark" aria-pressed="true" data-i18n-title="vs.purpose.mark.title" data-i18n="vs.purpose.mark"></button></span>
+<button id="undo" title="Ctrl+Z" data-i18n="vs.undo.text"></button><button id="redo" title="Ctrl+Shift+Z / Ctrl+Y" data-i18n="vs.redo.text"></button><button id="clear" data-i18n="vs.clear.text"></button>
+</div>
+<div class="toolbar" id="zoom-tools" role="group" data-i18n-aria-label="vs.zoom-tools.aria-label">
+<button id="zoom-out" data-i18n-title="vs.zoom-out.title" data-i18n-aria-label="vs.zoom-out.aria-label" data-i18n="vs.zoom-out.text"></button><span id="zoom-level" data-i18n-title="vs.zoom.hint">100%</span><button id="zoom-in" data-i18n-title="vs.zoom-in.title" data-i18n-aria-label="vs.zoom-in.aria-label" data-i18n="vs.zoom-in.text"></button>
+<button id="zoom-fit" data-i18n="vs.zoom-fit.text"></button>
+<button data-mode="pan" aria-pressed="false" data-i18n-title="vs.mode.pan.title" data-i18n="vs.mode.pan.text"></button>
+</div>
+</div>
 <div class="toolbar" id="edit-tools" role="group" data-i18n-aria-label="vs.edit-tools.aria-label">
 <button data-mode="select" aria-pressed="false" data-i18n-title="vs.mode.select.title" data-i18n="vs.mode.select.text"></button>
-<button data-mode="point" aria-pressed="true" data-i18n="vs.mode.point.text"></button>
+<button data-kind="point" data-mode="point" aria-pressed="true" data-i18n="vs.mode.point.text"></button>
 <button data-mode="text" aria-pressed="false" data-i18n="vs.mode.text.text"></button>
-<button data-mode="rect" aria-pressed="false" data-i18n="vs.mode.rect.text"></button>
-<button data-mode="arrow" aria-pressed="false" data-i18n="vs.mode.arrow.text"></button>
-<button data-mode="quad" aria-pressed="false" data-i18n-title="vs.mode.quad.title" data-i18n="vs.mode.quad.text"></button>
-<button data-mode="polyline" aria-pressed="false" data-i18n-title="vs.mode.polyline.title" data-i18n="vs.mode.polyline.text"></button>
+<button data-kind="line" data-mode="line" aria-pressed="false" data-i18n="vs.shape.line"></button>
+<button data-kind="arrow" data-mode="arrow" aria-pressed="false" data-i18n="vs.mode.arrow.text"></button>
+<button data-kind="rect" data-mode="rect" aria-pressed="false" data-i18n="vs.shape.rect"></button>
+<button data-kind="circle" data-mode="circle" aria-pressed="false" data-i18n="vs.shape.circle"></button>
+<button data-kind="ellipse" data-mode="ellipse" aria-pressed="false" data-i18n="vs.shape.ellipse"></button>
+<button data-kind="polygon" data-mode="polygon" aria-pressed="false" data-i18n-title="vs.shape.polygon.title" data-i18n="vs.shape.polygon"></button>
+<button data-kind="freehand" data-mode="polyline" aria-pressed="false" data-i18n-title="vs.mode.polyline.title" data-i18n="vs.mode.polyline.text"></button>
+<button data-kind="quad" data-mode="quad" aria-pressed="false" data-i18n-title="vs.mode.quad.title" data-i18n="vs.mode.quad.text"></button>
 <button data-mode="erase" aria-pressed="false" data-i18n-title="vs.mode.erase.title" data-i18n="vs.mode.erase.text"></button>
-<button id="undo" title="Ctrl+Z" data-i18n="vs.undo.text"></button><button id="redo" title="Ctrl+Shift+Z / Ctrl+Y" data-i18n="vs.redo.text"></button><button id="clear" data-i18n="vs.clear.text"></button>
 </div>
 <div id="style-tools" role="group" data-i18n-aria-label="vs.style-tools.aria-label">
 <button class="swatch" data-color="blue" aria-pressed="true" data-i18n-aria-label="vs.color.blue.aria-label" style="background:#579DF6"></button>
@@ -261,29 +282,8 @@ body.estampes-background,body.data-only{padding:4px}body.estampes-background mai
 <button data-pen="pen" aria-pressed="true" data-i18n="vs.pen.pen.text"></button>
 <button data-pen="highlighter" aria-pressed="false" data-i18n-title="vs.pen.highlighter.title" data-i18n="vs.pen.highlighter.text"></button>
 </div>
-<div class="toolbar" id="zoom-tools" role="group" data-i18n-aria-label="vs.zoom-tools.aria-label">
-<button id="zoom-out" data-i18n-title="vs.zoom-out.title" data-i18n-aria-label="vs.zoom-out.aria-label" data-i18n="vs.zoom-out.text"></button><span id="zoom-level">100%</span><button id="zoom-in" data-i18n-title="vs.zoom-in.title" data-i18n-aria-label="vs.zoom-in.aria-label" data-i18n="vs.zoom-in.text"></button>
-<button id="zoom-fit" data-i18n="vs.zoom-fit.text"></button>
-<button data-mode="pan" aria-pressed="false" data-i18n-title="vs.mode.pan.title" data-i18n="vs.mode.pan.text"></button>
-<span class="hint" data-i18n="vs.zoom.hint"></span>
-</div>
-<div id="data-only" role="status" data-i18n="vs.dataOnly.text"></div>
-<div id="upload-empty"><p data-i18n="vs.uploadEmpty.text"></p><button id="upload-big" class="primary" data-i18n="vs.upload-big.text"></button></div>
-<svg id="surface" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" role="img" data-i18n-aria-label="vs.surface.aria-label">
-
-<g id="scene"></g><g id="processed"></g><g id="scene-objects"></g><g id="stored-annotations"></g><g id="unified-layers"></g><g id="fresh-annotations"></g><g id="link-annotations"></g><g id="evidence-box"></g><g id="gesture-outline"></g><g id="selection-outline"></g><g id="preview"></g>
-<rect id="hit" width="640" height="360" fill="transparent"/>
-</svg>
-<figure id="check-view" hidden><img id="check-img" data-i18n-alt="vs.check-img.alt"><figcaption id="check-caption"></figcaption></figure>
-<p id="caption" data-i18n="vs.caption.text"></p>
 <div class="toolbar" id="draw-tools" role="group" data-i18n-aria-label="vs.draw-tools.aria-label">
-<button data-mode="d-line" aria-pressed="false" data-i18n="vs.shape.line"></button>
-<button data-mode="d-rect" aria-pressed="false" data-i18n="vs.shape.rect"></button>
-<button data-mode="d-circle" aria-pressed="false" data-i18n="vs.shape.circle"></button>
-<button data-mode="d-ellipse" aria-pressed="false" data-i18n="vs.shape.ellipse"></button>
-<button data-mode="d-polygon" aria-pressed="false" data-i18n-title="vs.shape.polygon.title" data-i18n="vs.shape.polygon"></button>
-<button id="draw-fill" aria-pressed="false" data-i18n="vs.shape.fill"></button>
-<button id="draw-solid" aria-pressed="false" data-i18n="vs.shape.solid"></button>
+<button id="draw-fill" aria-pressed="false" data-i18n-title="vs.fill.title" data-i18n="vs.fill.none"></button>
 <button id="draw-dash" aria-pressed="false" data-i18n="vs.shape.dash"></button>
 <button id="draw-snap" aria-pressed="true" data-i18n-title="vs.shape.snap.title" data-i18n="vs.shape.snap"></button>
 <button id="shape-multi" aria-pressed="false" hidden data-i18n="vs.shape.multi"></button>
@@ -294,6 +294,16 @@ body.estampes-background,body.data-only{padding:4px}body.estampes-background mai
 <button id="shape-ungroup" hidden data-i18n="vs.shape.ungroup"></button>
 <button id="shape-delete" hidden data-i18n="vs.objects.delete"></button>
 </div>
+</div>
+<div id="data-only" role="status" data-i18n="vs.dataOnly.text"></div>
+<div id="upload-empty"><p data-i18n="vs.uploadEmpty.text"></p><button id="upload-big" class="primary" data-i18n="vs.upload-big.text"></button></div>
+<svg id="surface" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" role="img" data-i18n-aria-label="vs.surface.aria-label">
+
+<g id="scene"></g><g id="processed"></g><g id="scene-objects"></g><g id="stored-annotations"></g><g id="unified-layers"></g><g id="fresh-annotations"></g><g id="link-annotations"></g><g id="evidence-box"></g><g id="gesture-outline"></g><g id="selection-outline"></g><g id="pending-shapes" pointer-events="none"></g><g id="preview"></g>
+<rect id="hit" width="640" height="360" fill="transparent"/>
+</svg>
+<figure id="check-view" hidden><img id="check-img" data-i18n-alt="vs.check-img.alt"><figcaption id="check-caption"></figcaption></figure>
+<p id="caption" data-i18n="vs.caption.text"></p>
 <section id="text-editor" hidden data-i18n-aria-label="vs.text-editor.aria-label">
 <strong id="text-subject" data-i18n="vs.text-subject.text"></strong>
 <label data-i18n="vs.textEditor.contentLabel"><textarea id="text-content" maxlength="80" rows="3" data-i18n-aria-label="vs.text-content.aria-label"></textarea></label>
@@ -766,13 +776,16 @@ let unsentEdits=[];
 // per image: {left|right|item:{canUndo,canRedo}} from the last edit response.
 let serverHistory={},lastEditKey=null;
 const canServerStep=a=>!!ready&&Object.values(serverHistory).some(h=>a==="undo"?h.canUndo:h.canRedo);
-async function serverStep(action){
+async function serverStep(action,at){
+ await editTail; // the step to take back may still be on its way
  const can=h=>h&&(action==="undo"?h.canUndo:h.canRedo);
  const key=can(serverHistory[lastEditKey])?lastEditKey:Object.keys(serverHistory).find(k=>can(serverHistory[k]));
  if(!key)return;
  try{
   await editOnServer({history:{action,...(ws?{item:key}:pair?{side:key}:{})}});
+  if(action==="undo"){serverPast.pop();serverFuture.push(at??++stamp);}else{serverFuture.pop();serverPast.push(at??++stamp);}
   status.textContent=action==="undo"?t("vs.history.undone"):t("vs.history.redone");
+  selectedFocusId=null;render();return true;
  }catch(err){status.textContent=t(action==="undo"?"vs.history.undoFailed":"vs.history.redoFailed",{message:errText(err)});}
  selectedFocusId=null;render();
 }
@@ -792,8 +805,10 @@ function editOnServer(args){
  const target={imageId,pairImageId:pair?pair.imageId:null,wsId:ws?ws.id:null};
  // One id per user action, reused when the answer is lost: the server applies it once (UVA lost-ACK handling).
  const commandId=newCommandId();
+ const forget=body.marks?.length||body.remove?.length?noteServerEdit():null;
  editsInFlight++;
  const run=editTail.then(()=>editOnServerNow(body,target,commandId));editTail=run.catch(()=>{});
+ if(forget)run.catch(forget);
  // Until the server's answer is in, a poll snapshot cannot be newer than this edit: it waits, and one that started before
  // the edit finished is dropped (a fresh poll follows), so the mark never flickers back to its previous place.
  run.then(()=>{},()=>{}).then(()=>{editsInFlight--;editSerial++;if(!editsInFlight)queueMicrotask(()=>{window.estampesSurface?.pollNow?.().catch(()=>{})})});
@@ -826,6 +841,7 @@ async function editOnServerNow(body,target,commandId){
  if(r?.kind!=="estampes.canvas_edit"||r.imageId!==target.imageId){note({state:"unexpected answer",ackAt:Date.now()});throw Error("Unexpected response");}
  note({state:r.replayed?"acknowledged (replayed)":"acknowledged",ackAt:Date.now(),returned:diagPoint(r.annotations,rec.id)});
  if(!sameTarget())return r;
+ if(Array.isArray(r.objects)){setObjects(r.objects);canRestoreObjects=!!r.canRestoreObjects;shapeSel=null;}
  applyServerCanvas(r.annotations,r.layers,r.links);
  unsentEdits.push(...(Array.isArray(r.edits)?r.edits:[]).slice(0,30));
  if(r.history&&typeof r.history==="object")serverHistory=r.history;
@@ -899,6 +915,8 @@ layersEl.addEventListener("click",e=>{
  if(b.dataset.act==="down")reorder(id,-1);
 });
 const MAX_MARKS=30;let selectedScene="landscape",assistantMarks=[],priorUserMarks=[],userMarks=[],mode="point",ready=false,start=null,seq=0;
+let draftFor=null,draftAsked=null,draftKept="[]",draftTimer=null,draftTail=Promise.resolve();
+const broughtBack=new Set(); // unsent marks another card drew: they do not keep this one open
 const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
 const node=(tag,attributes,parent)=>{const el=document.createElementNS(NS,tag);for(const [key,value] of Object.entries(attributes))el.setAttribute(key,String(value));parent.append(el);return el};
 const px=n=>n*VW,py=n=>n*VH;
@@ -1319,7 +1337,13 @@ function renderView(){
  outlineEl.style.display=hideMarks?"none":"";
  previewEl.style.display=hideMarks?"none":"";
  hit.style.pointerEvents=hideMarks?"none":"auto";
- editTools.hidden=hideMarks;styleTools.hidden=hideMarks;drawTools.hidden=hideMarks||!imageId||!!frames;
+ // Figures belong to one image: a paired or workspace view only takes marks.
+ const figures=!!imageId&&!frames;
+ if(!figures&&purpose==="figure"){const next=applyPurpose("mark");if(next){mode=next;for(const b of scope.querySelectorAll("[data-mode]"))b.setAttribute("aria-pressed",String(b.dataset.mode===mode));}}
+ purposeButtons[0].disabled=!figures;
+ scope.querySelector("#history-tools").hidden=hideMarks;editTools.hidden=hideMarks;styleTools.hidden=hideMarks;drawTools.hidden=hideMarks||!figures;
+ // The row stays put, greyed when it has nothing to act on: a row that came and went would move the canvas under the pointer.
+ for(const id of ["#draw-fill","#draw-dash","#draw-snap"])scope.querySelector(id).disabled=purpose!=="figure"&&!shapeSel?.length;
  svg.style.cursor=hideMarks||mode==="select"?"default":"crosshair";
  const marks=markOptions();
  focusChoice.hidden=viewMode!=="zoom"||marks.length<2;
@@ -1343,7 +1367,7 @@ let objects=[],editingObject=null,canRestoreObjects=false,baseAsObject=false;
 const HEX=/^#[0-9a-fA-F]{6}$/,num=v=>typeof v==="number"&&Number.isFinite(v);
 const cleanObjects=list=>(Array.isArray(list)?list:[]).filter(o=>o&&/^o\d{1,6}$/.test(o.id)&&Array.isArray(o.primitives)).slice(0,200)
  .map(o=>({id:o.id,type:String(o.type??"").slice(0,24),layer:typeof o.layer==="string"?o.layer:null,label:String(o.label??"").slice(0,64),
-   module:typeof o.module==="string"?o.module.slice(0,100):null,locked:o.locked===true,group:typeof o.group==="string"?o.group.slice(0,40):"",editable:o.editable&&typeof o.editable==="object"?o.editable:null,
+   module:typeof o.module==="string"?o.module.slice(0,100):null,locked:o.locked===true,mine:o.mine===true,shape:o.shape&&typeof o.shape==="object"?{kind:String(o.shape.kind??""),points:Array.isArray(o.shape.points)?o.shape.points.filter(q=>Array.isArray(q)&&q.every(Number.isFinite)).slice(0,32):null}:null,group:typeof o.group==="string"?o.group.slice(0,40):"",editable:o.editable&&typeof o.editable==="object"?o.editable:null,
    card:o.card&&typeof o.card==="object"&&Array.isArray(o.card.rows)?{title:String(o.card.title??"").slice(0,80),shown:o.card.shown!==false,
      rows:o.card.rows.slice(0,24).filter(r=>r&&typeof r==="object").map(r=>({label:String(r.label??"").slice(0,40),value:String(r.value??"").slice(0,240),
        href:/^https:\/\//.test(String(r.href??""))?String(r.href).slice(0,300):""}))}:null,
@@ -1553,12 +1577,13 @@ function fullLayers(list,id,setId){
 }
 function renderObjects(){
  objectsEl.replaceChildren();
+ for(const g of scope.querySelectorAll("#pending-shapes>g"))if(g.dataset.canvas!==imageId)g.remove();
  if(!imageId)return;
  const draw=(list,W,H,parent,prefix="",transform="",side="left")=>{
  const X=x=>x*W,Y=y=>y*H,u=W/1000;
  for(const o of list){
    if(o.layer&&(hiddenLayers.has(prefix+o.layer)||layerOf(prefix+o.layer)?.visible===false))continue;
-   const g=node("g",{"data-layer":prefix+(o.layer??""),"data-object":o.id,"data-side":side,transform,opacity:layerOf(prefix+o.layer)?.opacity??1},parent);
+   const g=node("g",{"data-layer":prefix+(o.layer??""),"data-object":o.id,"data-side":side,transform:pendingMove?.ids.includes(o.id)?pendingMove.transform:transform,opacity:layerOf(prefix+o.layer)?.opacity??1},parent);
    for(const p of o.primitives){
      if(p?.k==="image"&&/^data:image\/(png;base64,iVBORw0KGgo|webp;base64,UklGR)[A-Za-z0-9+/=]+$/.test(p.href)){
        node("image",{href:p.href,x:X(p.x),y:Y(p.y),width:X(p.x2-p.x),height:Y(p.y2-p.y),preserveAspectRatio:"none"},g);
@@ -1771,19 +1796,27 @@ function renderObjectsPanel(){
    if(bound)objectsPanel.append(derivedBlock(bound));
  }
 }
-async function editObject(id,args){
+// The figures just moved, resized or turned stay where they were put while the server stores it.
+let pendingMove=null,sceneEdits=0;
+async function editObject(id,args,noted=null){
  if(!ready||!imageId)return;
- editingObject=id??"restore";render();
+ const forget=noted??noteServerEdit(),target=imageId;
+ // As with a mark edit, no poll is applied until the answer is in: it could show the change twice.
+ editingObject=id??"restore";sceneEdits++;editsInFlight++;render();
  try{
-   const result=await request("tools/call",{name:"edit_scene_object",arguments:{imageId,...(id?{id}:{}),...args}});
-   const r=result?.structuredContent;
+   // One queue with the mark edits and undo, so the server sees them in the order they were made.
+   const run=editTail.then(()=>request("tools/call",{name:"edit_scene_object",arguments:{imageId:target,...(id?{id}:{}),...args}}));editTail=run.catch(()=>{});
+   const result=await run;
+   const r=result?.structuredContent;if(args.transform)pendingMove=null;
    if(result?.isError||r?.kind!=="estampes.scene_objects")throw Error(r?.message||result?.content?.[0]?.text||t("vs.err.failed"));
+   if(imageId!==target)return r; // the viewer moved on to another canvas
    setObjects(r.objects);if(typeof r.baseAsObject==="boolean")baseAsObject=r.baseAsObject;canRestoreObjects=!!r.canRestoreObjects;if(Array.isArray(r.layers))setLayers(r.layers);
+   if(r.history&&typeof r.history==="object")serverHistory=r.history;
    const shown=r.created??id??args.ids?.join(", ");
    status.textContent=t("vs.objects.done",{what:args.restore?t("vs.objects.restored"):t(r.created?"vs.shape.drawn":args.remove?"vs.objects.removed":"vs.objects.updated",{id:shown}),notes:r.notes?.length?t("vs.paren",{text:r.notes.map(n=>n.note).join(t("vs.sep.semicolon"))}):""});
    return r;
- }catch(err){status.textContent=t("wb.err.notApplied",{message:errText(err)});}
- finally{editingObject=null;render();}
+ }catch(err){forget();status.textContent=t("wb.err.notApplied",{message:errText(err)});}
+ finally{if(!--sceneEdits)editingObject=null;if(args.transform)pendingMove=null;render();editsInFlight--;editSerial++;if(!editsInFlight)queueMicrotask(()=>{window.estampesSurface?.pollNow?.().catch(()=>{})});}
 }
 function render(){
  scope.querySelector('[data-mode="text"]').disabled=!ready||!imageId;
@@ -1822,11 +1855,12 @@ function render(){
  const fresh=userMarks.filter(m=>!sentIds.has(m.id)).length;
  counter.textContent=t("vs.counter",{fresh,sent:userMarks.length-fresh+priorUserMarks.length});
  send.disabled=!ready||(fresh===0&&!unsentReviews.length&&!unsentEdits.length);
- undoBtn.disabled=!past.length&&!canServerStep("undo");redoBtn.disabled=!future.length&&!canServerStep("redo");
+ undoBtn.disabled=!past.length&&!serverPast.length&&!canServerStep("undo");redoBtn.disabled=!future.length&&!serverFuture.length&&!canServerStep("redo");
  exportPngBtn.hidden=!!frames||!(imageId&&exportLinks?.png);exportSvgBtn.hidden=!!frames||!(imageId&&exportLinks?.svg);
  exportImageBtn.hidden=!!frames||!(imageId&&exportLinks?.image);exportMarksBtn.hidden=!!frames||!(imageId&&exportLinks?.marks);
  renderLayers();renderObjectsPanel();renderRegions();renderLinks();renderFindings();renderGestures();renderEvidenceBox();
  refreshFocus();renderView();drawShapeSelection();if(textSession)textButtons();
+ syncDrafts();
 }
 tabNav.addEventListener("click",e=>{const tab=e.target.closest("[data-view]");if(tab&&!tab.disabled){viewMode=tab.dataset.view;render()}});
 function renderViewTabs(){
@@ -1854,7 +1888,7 @@ function applyInput(args){
  appliedKey=key;
  if(wsArg){
    const items=cleanItems(wsArg.items),same=ws?.id===wsArg.id;
-   if(!same){photo=null;exportLinks=null;views=[];cam=null;detail=null;layers=[];hiddenLayers=new Set();links=[];selectedLink=null;selectedEvidence=null;unsentReviews=[];unsentEdits=[];selected=null;shapeSel=null;polygon=null;cancelFigure();resetFindings();renderViewTabs();}
+   if(!same){photo=null;exportLinks=null;views=[];cam=null;detail=null;layers=[];hiddenLayers=new Set();links=[];selectedLink=null;selectedEvidence=null;unsentReviews=[];unsentEdits=[];selected=null;shapeSel=null;markSel=[];polygon=null;cancelFigure();resetFindings();renderViewTabs();}
    const old=new Map((ws?.items??[]).map(it=>[it.imageId,it.photo]));
    pair=null;ws={id:wsArg.id,name:String(wsArg.name??"").slice(0,60)||t("vs.workspace.defaultName"),...(typeof wsArg.nameKey==="string"&&String(wsArg.name??"")?{nameKey:wsArg.nameKey,nameParams:wsArg.nameParams&&typeof wsArg.nameParams==="object"?wsArg.nameParams:{}}:{}),revision:Number(wsArg.revision)||0,items:items.map(it=>({...it,photo:old.get(it.imageId)??null}))};
    imageId=items[0].imageId;layoutWorkspace(ws.items);
@@ -1862,7 +1896,7 @@ function applyInput(args){
    if(ws){ws=null;frames=null;photo=null;}
    const pid=typeof pairId==="string"&&IMAGE_ID.test(pairId)?pairId:null;
    const sameImage=args.imageId===imageId&&pid===(pair?.imageId??null);
-   if(!sameImage){photo=null;exportLinks=null;views=[];cam=null;detail=null;layers=[];hiddenLayers=new Set();links=[];selectedLink=null;selectedEvidence=null;unsentReviews=[];unsentEdits=[];selected=null;shapeSel=null;polygon=null;cancelFigure();resetFindings();gestures=[];gestureDecisions=[];selectedGesture=null;groupingFrom=null;objects=[];baseAsObject=false;canRestoreObjects=false;renderViewTabs();}
+   if(!sameImage){photo=null;exportLinks=null;views=[];cam=null;detail=null;layers=[];hiddenLayers=new Set();links=[];selectedLink=null;selectedEvidence=null;unsentReviews=[];unsentEdits=[];selected=null;shapeSel=null;markSel=[];polygon=null;cancelFigure();resetFindings();gestures=[];gestureDecisions=[];selectedGesture=null;groupingFrom=null;objects=[];baseAsObject=false;canRestoreObjects=false;renderViewTabs();}
    imageId=args.imageId;
    const w=Number(args.width),h=Number(args.height);
    if(pid){
@@ -1880,7 +1914,7 @@ function applyInput(args){
  const incoming=fromServerList(args.annotations);
  assistantMarks=incoming.filter(a=>a.author!=="user");
  priorUserMarks=incoming.filter(a=>a.author==="user");
- userMarks=[];past=[];future=[];serverHistory={};lastEditKey=null;selectedFocusId=null;viewMode="annotated";previewEl.replaceChildren();render();
+ userMarks=[];past=[];future=[];serverPast=[];serverFuture=[];serverHistory={};lastEditKey=null;selectedFocusId=null;viewMode="annotated";previewEl.replaceChildren();render();
  // The result normally brings the pixels; if it never does, fetch them.
  if(imageId)later(()=>{if(imageId&&!allPhotos())syncCanvas()},6000);
 }
@@ -1959,7 +1993,7 @@ let card=null,keptOpen=false;
 own(host.on("card",c=>{if(card&&c.documentId===card.documentId)card=c}));
 function supersede(newest){
  if(!card||keptOpen||disposed||rootEl.classList.contains("background-run")||newest.documentId!==card.documentId||newest.epoch!==card.epoch||!(newest.n>card.n)||documentRef()!==card.documentId)return;
- if(userMarks.some(m=>!sentIds.has(m.id))||unsentReviews.length||unsentEdits.length||interacting()||document.fullscreenElement||document.body.classList.contains("fullscreen")||scope.querySelector("#note")?.value)return;
+ if(userMarks.some(m=>!sentIds.has(m.id)&&!broughtBack.has(m.id))||unsentReviews.length||unsentEdits.length||interacting()||document.fullscreenElement||document.body.classList.contains("fullscreen")||scope.querySelector("#note")?.value)return;
  rootEl.classList.add("background-run");document.body.classList.add("estampes-background");
  const open=el("button",{textContent:t("vs.superseded.show"),dataset:{act:"show-superseded"}});
  const note=el("div",{className:"background-note",role:"status"},el("span",{textContent:t("vs.superseded.note")}),open);
@@ -2134,26 +2168,50 @@ styleTools.addEventListener("click",e=>{
    penStyle={...penStyle,[key]:b.dataset[key]};
    for(const other of styleTools.querySelectorAll("[data-"+key+"]"))other.setAttribute("aria-pressed",String(other===b));
  }
- restyleSelected();
+ const many=groupMarks();
+ if(many.length)restyleMarks(many.filter(canEdit));else restyleSelected();
  if(b.dataset.color)restyleShapes({color:penStyle.color,...(fillOn()?{fill:penStyle.color}:{})});
  else if(b.dataset.size)restyleShapes({width:figureWidth()});
 });
 // Only non-default style is stored on the mark.
 const styleFields=()=>({...(penStyle.color!=="blue"?{color:penStyle.color}:{}),...(penStyle.size!=="medium"?{size:penStyle.size}:{}),...(penStyle.pen!=="pen"?{pen:penStyle.pen}:{})});
-function nextLabel(){
- const used=[...priorUserMarks,...userMarks].map(m=>Number(/^YOU (\d+)$/.exec(m.label??"")?.[1]??0));
+function nextLabel(more=[]){
+ const used=[...priorUserMarks,...userMarks,...more].map(m=>Number(/^YOU (\d+)$/.exec(m.label??"")?.[1]??0));
  return "YOU "+(Math.max(0,...used)+1);
 }
 // 四邊形 (#70): a closed four-vertex polyline. It starts as the dragged box;
 // its corners are then moved one by one (perspective) or rotated together.
 function quadFrom(a,b){return polylineMark([{x:a.x,y:a.y},{x:b.x,y:a.y},{x:b.x,y:b.y},{x:a.x,y:b.y}],{closed:true});}
+// A line, circle or ellipse mark is a polyline, so the AI reads it like any other.
+function outlineMark(kind,a,b){
+ if(kind==="line")return polylineMark([a,b]);
+ const c=kind==="circle"?a:{x:(a.x+b.x)/2,y:(a.y+b.y)/2};
+ const rx=kind==="circle"?unit(a,b):Math.abs(b.x-a.x)/2,ry=kind==="circle"?rx*VW/VH:Math.abs(b.y-a.y)/2;
+ return polylineMark(Array.from({length:24},(_,i)=>({x:round(clamp(c.x+rx*Math.cos(i*Math.PI/12),0,1)),y:round(clamp(c.y+ry*Math.sin(i*Math.PI/12),0,1))})),{closed:true,smooth:true});
+}
 function draft(a,b){if(mode==="quad")return {id:"preview",...quadFrom(a,b),label:nextLabel(),...styleFields()};
+ if(mode==="line"||mode==="circle"||mode==="ellipse")return {id:"preview",...outlineMark(mode,a,b),label:nextLabel(),...styleFields()};
  return {id:"preview",type:mode,x:a.x,y:a.y,...(mode==="point"?{}:{x2:b.x,y2:b.y}),label:nextLabel(),...styleFields()};}
-function pickMode(next){mode=next;shapeSel=null;polygon=null;previewEl.replaceChildren();for(const b of scope.querySelectorAll("[data-mode]"))b.setAttribute("aria-pressed",String(b.dataset.mode===mode));
+function pickMode(next){mode=next;shapeSel=null;markSel=[];polygon=null;previewEl.replaceChildren();for(const b of scope.querySelectorAll("[data-mode]"))b.setAttribute("aria-pressed",String(b.dataset.mode===mode));
  if(mode!=="select"&&selected){selected=null;}
  if(mode!=="text"&&mode!=="select"){textOpening++;textSession=null;textEditor.hidden=true;cancelTextDrag();}
  render();}
 for(const b of scope.querySelectorAll("[data-mode]"))b.addEventListener("click",()=>pickMode(b.dataset.mode));
+// One row of tools for two purposes: a figure on the canvas, or a mark for the AI.
+let purpose="mark";
+const kindButtons=[...scope.querySelectorAll("#edit-tools [data-kind]")],purposeButtons=[...scope.querySelectorAll("[data-purpose]")];
+const modeFor=(kind,to)=>to==="figure"?"d-"+kind:kind==="freehand"?"polyline":kind;
+function applyPurpose(to){
+ const held=kindButtons.find(b=>b.dataset.mode===mode)?.dataset.kind;
+ purpose=to;
+ for(const b of kindButtons){b.hidden=to==="figure"&&b.dataset.kind==="quad";b.dataset.mode=modeFor(b.dataset.kind,to);}
+ for(const b of purposeButtons)b.setAttribute("aria-pressed",String(b.dataset.purpose===to));
+ // The pen kinds, and the divider before them, belong to marks.
+ const pens=[...scope.querySelectorAll("#style-tools [data-pen]")];
+ for(const b of [pens[0].previousElementSibling,...pens])b.hidden=to==="figure";
+ return held?modeFor(held==="quad"&&to==="figure"?"polygon":held,to):null;
+}
+for(const b of purposeButtons)b.addEventListener("click",()=>{const next=applyPurpose(b.dataset.purpose);if(next)pickMode(next);else render();});
 let stroke=[];
 // ---- Zoom and pan --------------------------------------------------------
 // Pinch (touch, or a trackpad as Ctrl+wheel / Safari gesture events) and
@@ -2333,23 +2391,32 @@ function labelDistance(m,p,tol){
 // The points a selected mark can be resized or reshaped by, in canvas units
 // (normalized): a box's corners and sides, an arrow's two ends, a polyline's
 // vertices. A point mark is only moved.
+// Marks and figures have the same handles: each end or corner of a shape with
+// few points, otherwise the corners and sides of its box; and a round one to turn it.
+function boxHandles(x1,y1,x2,y2){
+ const cx=(x1+x2)/2,cy=(y1+y2)/2;
+ return [{k:"nw",x:x1,y:y1},{k:"n",x:cx,y:y1},{k:"ne",x:x2,y:y1},{k:"e",x:x2,y:cy},{k:"se",x:x2,y:y2},{k:"s",x:cx,y:y2},{k:"sw",x:x1,y:y2},{k:"w",x:x1,y:cy}];
+}
+function rotHandle(x1,y1,x2){const from={x:(x1+x2)/2,y:y1};return {k:"rot",x:from.x,y:Math.max(0,from.y-26*U()/VH),from};}
+const extent=pts=>{const xs=pts.map(q=>q.x),ys=pts.map(q=>q.y);return [Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)];};
+// The box [x1,y1,x2,y2] with the side or corner k taken to q.
+function boxDrag(k,[x1,y1,x2,y2],q){
+ if(k.includes("w"))x1=q.x;if(k.includes("e"))x2=q.x;if(k.includes("n"))y1=q.y;if(k.includes("s"))y2=q.y;
+ return [Math.min(x1,x2),Math.min(y1,y2),Math.max(x1,x2),Math.max(y1,y2)];
+}
 function handlesOf(m){
  if(!m)return [];
- if(m.type==="rect"){const x1=Math.min(m.x,m.x2),x2=Math.max(m.x,m.x2),y1=Math.min(m.y,m.y2),y2=Math.max(m.y,m.y2),cx=(x1+x2)/2,cy=(y1+y2)/2;
-   // The round handle turns a box (#70); once turned it is a quadrilateral.
-   const b=bounds(m),from={x:(b.x+b.x2)/2/VW,y:b.y/VH};
-   return [{k:"nw",x:x1,y:y1},{k:"n",x:cx,y:y1},{k:"ne",x:x2,y:y1},{k:"e",x:x2,y:cy},{k:"se",x:x2,y:y2},{k:"s",x:cx,y:y2},{k:"sw",x:x1,y:y2},{k:"w",x:x1,y:cy},
-     {k:"rot",x:from.x,y:Math.max(0,from.y-26*U()/VH),from}];}
+ if(m.type==="rect"){const b=extent([m,{x:m.x2,y:m.y2}]);return [...boxHandles(...b),rotHandle(b[0],b[1],b[2])];} // turned, it is a quadrilateral (#70)
  if(m.type==="arrow")return [{k:"a",x:m.x,y:m.y},{k:"b",x:m.x2,y:m.y2}];
  if(m.type==="polyline"){
-   const out=m.points.length<=MAX_VERTEX_HANDLES?m.points.map((q,i)=>({k:"v"+i,x:q.x,y:q.y})):[];
+   const b=extent(m.points),out=m.points.length<=MAX_VERTEX_HANDLES?m.points.map((q,i)=>({k:"v"+i,x:q.x,y:q.y})):boxHandles(...b);
    // A closed shape (a quadrilateral, a loop) can also be turned about its centre (#70).
-   if(m.closed&&m.points.length>=3){const b=bounds(m),from={x:(b.x+b.x2)/2/VW,y:b.y/VH};out.push({k:"rot",x:from.x,y:Math.max(0,from.y-26*U()/VH),from});}
+   if(m.closed&&m.points.length>=3)out.push(rotHandle(b[0],b[1],b[2]));
    return out;
  }
  return [];
 }
-// Freehand strokes can have many vertices; past this many they are only moved.
+// Past this many points a shape is resized by its box instead of point by point.
 const MAX_VERTEX_HANDLES=32;
 // Turn a mark's vertices about the centre of its box, in canvas units so the
 // angle is the one seen on screen. Refused (unchanged) if a vertex would leave its image.
@@ -2377,11 +2444,15 @@ function withHandle(m,k,p,start){
    return rotated(base,a1-a0)??m;}
  const q=frames?p:{x:clamp(p.x,0,1),y:clamp(p.y,0,1)};let next;
  if(m.type==="rect"){
-   let x1=Math.min(m.x,m.x2),x2=Math.max(m.x,m.x2),y1=Math.min(m.y,m.y2),y2=Math.max(m.y,m.y2);
-   if(k.includes("w"))x1=q.x;if(k.includes("e"))x2=q.x;if(k.includes("n"))y1=q.y;if(k.includes("s"))y2=q.y;
-   next={...m,x:Math.min(x1,x2),y:Math.min(y1,y2),x2:Math.max(x1,x2),y2:Math.max(y1,y2)};
+   const [x1,y1,x2,y2]=boxDrag(k,extent([m,{x:m.x2,y:m.y2}]),q);next={...m,x:x1,y:y1,x2,y2};
  }else if(m.type==="arrow")next=k==="a"?{...m,x:q.x,y:q.y}:{...m,x2:q.x,y2:q.y};
- else if(m.type==="polyline"){const i=Number(k.slice(1));next={...m,...polylineMark(m.points.map((v,j)=>j===i?{x:q.x,y:q.y}:v))};}
+ else if(m.type==="polyline"){
+   let pts;
+   if(k.startsWith("v")){const i=Number(k.slice(1));pts=m.points.map((v,j)=>j===i?{x:q.x,y:q.y}:v);}
+   else{const was=extent(m.points),now=boxDrag(k,was,q),map=(v,a,b,c,d)=>b-a<1e-9?v:c+(v-a)*(d-c)/(b-a);
+     pts=m.points.map(v=>({x:map(v.x,was[0],was[2],now[0],now[2]),y:map(v.y,was[1],was[3],now[1],now[3])}));}
+   next={...m,...polylineMark(pts)};
+ }
  else return m;
  if(frames)return toView(toSide(next));
  return mapMark(next,(x,y)=>[round(x),round(y)]);
@@ -2437,6 +2508,10 @@ function restyleSelected(){
  // Unsent marks store only non-default style; the server needs it spelled out.
  Object.assign(next,isFresh(m)?styleFields():{color:penStyle.color,size:penStyle.size,pen:penStyle.pen});
  updateMark(m,next,t("vs.edit.restyled"));return true;
+}
+function restyleMarks(list){
+ const afters=list.map(m=>{const next={...m};for(const k of ["color","size","pen"])delete next[k];return Object.assign(next,isFresh(m)?styleFields():{color:penStyle.color,size:penStyle.size,pen:penStyle.pen});});
+ if(list.length)changeMarks(list,afters,t("vs.edit.restyled"));
 }
 function bounds(m){
  const xs=[m.x,m.x2??m.x,...(m.points??[]).map(q=>q.x)],ys=[m.y,m.y2??m.y,...(m.points??[]).map(q=>q.y)];
@@ -2673,6 +2748,48 @@ const dragSlop=e=>{
  const perPx=r?.width>0&&vb?.width>0?vb.width/r.width:U();
  return (e?.pointerType==="touch"||e?.pointerType==="pen"?10:4)*perPx;
 };
+// Figures, and groups of figures and marks. Registered first, so that it can take a press before the mark handlers do.
+hit.addEventListener("pointerdown",e=>{
+ if(mode!=="select"||!ready||!imageId||frames||viewMode!=="annotated"||groupingFrom||textDrag)return;
+ const p=fromPointer(e);if(!p)return;
+ const P={x:px(p.x),y:py(p.y)},add=e.shiftKey||pressed(multiBtn);
+ if(!add&&handleAt(p))return; // a handle of the one mark in hand
+ let marks=groupMarks(),list=selectedShapes(),how=null,drop=null;
+ let b=list.some(o=>o.locked)||marks.some(isLocked)?null:selectionBox(marks,list);
+ // While choosing more, a press picks things; it does not take a handle.
+ if(b&&!add){let near=12*U();for(const h of gripsOf(marks,list,b)){const d=Math.hypot(P.x-h.x,P.y-h.y);if(d<near){near=d;how=h;}}}
+ if(!how){
+   // Whichever is drawn on top of the other: layer order, marks over figures in one layer.
+   const mark=pickMark(p),rank=id=>layers.findIndex(l=>l.id===id),o=shapeAt(p);
+   const figure=o&&!(mark&&(isFresh(mark)||rank(mark.layer)>=rank(o.layer)))?o:null;
+   const inHand=[...marks.map(m=>m.id),...(selected?[selected]:[])];
+   // A mark on its own is left to the mark handlers; anything taken with another is handled here.
+   if(!figure&&!(mark&&(marks.some(m=>m.id===mark.id)||add&&(inHand.some(id=>id!==mark.id)||list.length)))){
+     if(!add&&(shapeSel||markSel.length)){shapeSel=null;markSel=[];render();}return;}
+   const members=figure?membersOf(figure).map(m=>m.id):[mark.id];
+   const held=figure?list.some(s=>s.id===figure.id):inHand.includes(mark.id);
+   let ms=inHand,fs=list.map(s=>s.id);
+   // A press on a selected one moves them all; with "select more" a plain tap on it lets it go.
+   if(add&&held)drop=members;
+   else if(!held){
+     if(!add){ms=[];fs=[];}
+     if(figure)fs=[...new Set([...fs,...members])];else ms=[...new Set([...ms,mark.id])];
+   }
+   selected=null;dragMove=null;findingPointer=null;how={k:"move"};
+   if(ms.length===1&&!fs.length){selected=ms[0];markSel=[];shapeSel=null;render();return;}
+   markSel=ms;shapeSel=fs.length?fs:null;
+   marks=groupMarks();list=selectedShapes();b=selectionBox(marks,list);
+   status.textContent=t("vs.select.selected",{name:[...marks,...list].map(s=>s.label||s.id).join(t("vs.sep.list"))});render();
+ }else{selected=null;dragMove=null;findingPointer=null;}
+ // Taken here: the mark handlers must not also act on this press.
+ e.stopImmediatePropagation();
+ if(list.some(o=>o.locked)||marks.some(isLocked)||editingObject||!b)return;
+ const ids=list.map(o=>o.id);
+ shapeDrag={ids,marks,figure:!marks.length&&list.length===1?list[0]:null,how:how.k,i:how.i,drop,box:b,
+   from:how.k==="move"?list.flatMap(snapPoints):[],targets:how.k==="move"||how.i!==undefined?snapTargets(ids):null,
+   start:P,centre:{x:(b.x+b.x2)/2,y:(b.y+b.y2)/2},next:null,slop:dragSlop(e)};
+ hit.setPointerCapture(e.pointerId);
+});
 hit.addEventListener("pointerdown",e=>{
  if(mode!=="select"||!ready&&imageId)return;
  const p=fromPointer(e);if(!p)return;
@@ -2764,20 +2881,24 @@ function eraseShape(p){
 // the ones the assistant draws. In select mode one is moved by dragging it,
 // resized by the square handle and turned by the round one.
 let shapeSel=null,shapeDrag=null,polygon=null,drawStart=null,cornerDown=false;
-const fillBtn=scope.querySelector("#draw-fill"),solidBtn=scope.querySelector("#draw-solid"),dashBtn=scope.querySelector("#draw-dash"),multiBtn=scope.querySelector("#shape-multi"),copyBtn=scope.querySelector("#shape-copy"),deleteBtn=scope.querySelector("#shape-delete");
+const fillBtn=scope.querySelector("#draw-fill"),dashBtn=scope.querySelector("#draw-dash"),multiBtn=scope.querySelector("#shape-multi"),copyBtn=scope.querySelector("#shape-copy"),deleteBtn=scope.querySelector("#shape-delete");
 const frontBtn=scope.querySelector("#shape-front"),backBtn=scope.querySelector("#shape-back"),groupBtn=scope.querySelector("#shape-group"),ungroupBtn=scope.querySelector("#shape-ungroup");
 const pressed=b=>b.getAttribute("aria-pressed")==="true";
 const snapBtn=scope.querySelector("#draw-snap");
-for(const b of [fillBtn,solidBtn,dashBtn,snapBtn,multiBtn])b.addEventListener("click",()=>b.setAttribute("aria-pressed",String(!pressed(b))));
-// Solid implies filled. With figures selected, each toggle also restyles them.
-const fillOn=()=>pressed(fillBtn)||pressed(solidBtn);
-fillBtn.addEventListener("click",()=>{if(!pressed(fillBtn))solidBtn.setAttribute("aria-pressed","false");restyleShapes({fill:pressed(fillBtn)?penStyle.color:null,fillOpacity:.25});});
-solidBtn.addEventListener("click",()=>restyleShapes({fill:fillOn()?penStyle.color:null,fillOpacity:pressed(solidBtn)?1:.25}));
+for(const b of [dashBtn,snapBtn,multiBtn])b.addEventListener("click",()=>b.setAttribute("aria-pressed",String(!pressed(b))));
+// Fill steps through none, translucent and solid. With figures selected it restyles them too.
+let fillStep=0;
+const FILL_KEYS=["vs.fill.none","vs.fill.light","vs.fill.solid"],fillOn=()=>fillStep>0;
+fillBtn.addEventListener("click",()=>{
+ fillStep=(fillStep+1)%3;
+ fillBtn.dataset.i18n=FILL_KEYS[fillStep];fillBtn.textContent=t(FILL_KEYS[fillStep]);fillBtn.setAttribute("aria-pressed",String(fillOn()));
+ restyleShapes({fill:fillOn()?penStyle.color:null,fillOpacity:fillStep===2?1:.25});
+});
 dashBtn.addEventListener("click",()=>restyleShapes({dash:pressed(dashBtn)?"dashed":"solid"}));
 const shapeLayerEl=document.createElementNS(NS,"g");shapeLayerEl.id="shape-selection";hit.before(shapeLayerEl);
 const figureWidth=()=>({fine:1,thin:1.6,medium:2.5,thick:5}[penStyle.size]??2.5);
 const figureLook=()=>({color:penStyle.color,width:figureWidth(),
-  ...(pressed(dashBtn)?{dash:"dashed"}:{}),...(fillOn()?{fill:penStyle.color}:{}),...(pressed(solidBtn)?{fillOpacity:1}:{})});
+  ...(pressed(dashBtn)?{dash:"dashed"}:{}),...(fillOn()?{fill:penStyle.color}:{}),...(fillStep===2?{fillOpacity:1}:{})});
 const unit=(a,b)=>Math.hypot(b.x-a.x,(b.y-a.y)*VH/VW);
 // Snapping: a point being drawn or moved takes a corner, end or centre of
 // another figure that is close by; failing that, a grid line of the axes.
@@ -2826,32 +2947,60 @@ function figurePoint(e){
  return found?{x:round(clamp((px(p.x)+found.dx)/VW,0,1)),y:round(clamp((py(p.y)+found.dy)/VH,0,1))}:p;
 }
 function figureFrom(kind,a,b){
+ if(kind==="point")return {kind,x:b.x,y:b.y};
+ if(kind==="arrow")return {kind,x:a.x,y:a.y,x2:b.x,y2:b.y};
  if(kind==="line")return {kind,x:a.x,y:a.y,x2:b.x,y2:b.y};
  if(kind==="rect")return {kind,x:Math.min(a.x,b.x),y:Math.min(a.y,b.y),x2:Math.max(a.x,b.x),y2:Math.max(a.y,b.y)};
  if(kind==="circle")return {kind,x:a.x,y:a.y,r:unit(a,b)};
  return {kind,x:(a.x+b.x)/2,y:(a.y+b.y)/2,rx:Math.abs(b.x-a.x)/2,ry:Math.abs(b.y-a.y)/2};
 }
 const outline={fill:"none",stroke:"#356BD6"};
-function previewFigure(f){
- previewEl.replaceChildren();const a={...outline,"stroke-width":2*U()};
- if(f.kind==="line")node("line",{x1:px(f.x),y1:py(f.y),x2:px(f.x2),y2:py(f.y2),...a},previewEl);
- else if(f.kind==="rect")node("rect",{x:px(f.x),y:py(f.y),width:px(f.x2-f.x),height:py(f.y2-f.y),...a},previewEl);
- else if(f.kind==="circle")node("circle",{cx:px(f.x),cy:py(f.y),r:px(f.r),...a},previewEl);
- else if(f.kind==="ellipse")node("ellipse",{cx:px(f.x),cy:py(f.y),rx:px(f.rx),ry:py(f.ry),...a},previewEl);
- else node("polyline",{points:f.points.map(([x,y])=>px(x)+","+py(y)).join(" "),...a},previewEl);
+function figureNodes(f,a,g){
+ if(f.kind==="line"||f.kind==="arrow"){
+   node("line",{x1:px(f.x),y1:py(f.y),x2:px(f.x2),y2:py(f.y2),...a},g);
+   if(f.kind==="arrow"){const at=Math.atan2(py(f.y2-f.y),px(f.x2-f.x)),r=14*VW/1000,tip=[px(f.x2),py(f.y2)];
+     const side=d=>(tip[0]-r*Math.cos(at+d))+","+(tip[1]-r*Math.sin(at+d));
+     node("polyline",{points:side(.45)+" "+tip.join(",")+" "+side(-.45),...a,fill:"none"},g);}
+ }
+ else if(f.kind==="point")node("circle",{cx:px(f.x),cy:py(f.y),r:5*VW/1000,...a},g);
+ else if(f.kind==="rect")node("rect",{x:px(f.x),y:py(f.y),width:px(f.x2-f.x),height:py(f.y2-f.y),...a},g);
+ else if(f.kind==="circle")node("circle",{cx:px(f.x),cy:py(f.y),r:px(f.r),...a},g);
+ else if(f.kind==="ellipse")node("ellipse",{cx:px(f.x),cy:py(f.y),rx:px(f.rx),ry:py(f.ry),...a},g);
+ else node(f.kind==="polygon"?"polygon":"polyline",{points:f.points.map(([x,y])=>px(x)+","+py(y)).join(" "),...a},g);
 }
-async function drawFigure(figure){
+// An open line while the corners are still being placed.
+function previewFigure(f){
+ previewEl.replaceChildren();figureNodes(f.kind==="polygon"?{...f,kind:"polyline"}:f,{...outline,"stroke-width":2*U()},previewEl);
+}
+// A figure shows the moment it is let go, as a stand-in, until the server has
+// stored it.
+const pendingEl=scope.querySelector("#pending-shapes");
+function standIn(f,look){
+ const u=VW/1000,a={stroke:look.color,"stroke-width":look.width*u,"stroke-linejoin":"round","stroke-linecap":"round",
+   fill:look.fill??"none",...(look.fill?{"fill-opacity":look.fillOpacity??.25}:{}),...(look.dash?{"stroke-dasharray":[8,6].map(v=>v*u).join(" ")}:{})};
+ const g=node("g",{"data-canvas":imageId},pendingEl);figureNodes(f,a,g);
+ return g;
+}
+function drawFigure(figure){
  previewEl.replaceChildren();
- await editObject(null,{create:{...figure,...figureLook()}});
+ if(!ready||!imageId)return;
+ // Noted now, not when its turn comes: undo pressed meanwhile means this figure.
+ const look=figureLook(),ghost=standIn(figure,look),forget=noteServerEdit();
+ editObject(null,{create:{...figure,...look}},forget).finally(()=>ghost.remove());
 }
 function finishPolygon(){
  const pts=polygon;polygon=null;cornerDown=false;previewEl.replaceChildren();
- if(pts&&pts.length>=3)drawFigure({kind:"polygon",points:pts});
+ if(!pts||pts.length<3)return;
+ if(mode==="d-polygon")drawFigure({kind:"polygon",points:pts});
+ else{addMark({...polylineMark(pts.map(([x,y])=>({x,y})),{closed:true}),label:nextLabel(),...styleFields()},{x:pts[0][0],y:pts[0][1]});render();}
 }
-const drawing=()=>mode.startsWith("d-")&&ready&&imageId&&!frames&&viewMode==="annotated";
+// The pointer tools that are not the plain drag-a-mark ones: every figure, and a mark's polygon.
+const cornering=()=>mode==="d-polygon"||mode==="polygon";
+const drawing=()=>ready&&viewMode==="annotated"&&(mode==="polygon"||mode.startsWith("d-")&&imageId&&!frames);
 hit.addEventListener("pointerdown",e=>{
- if(!drawing())return;const p=figurePoint(e);if(!p)return;e.preventDefault();
- if(mode!=="d-polygon"){drawStart=p;hit.setPointerCapture(e.pointerId);return;}
+ if(!drawing())return;const p=mode==="polygon"?fromPointer(e):figurePoint(e);if(!p)return;e.preventDefault();
+ if(!cornering()){drawStart=p;stroke=[p];hit.setPointerCapture(e.pointerId);return;}
+ if(!polygon&&mode==="polygon"){strokeStart=performance.now();batchStart??=strokeStart;strokePointer=e.pointerType;}
  // Corner by corner; a press on the first corner (or a double click) closes it.
  polygon??=[];
  const near=q=>Math.hypot(px(p.x-q[0]),py(p.y-q[1]))<10*U();
@@ -2861,15 +3010,24 @@ hit.addEventListener("pointerdown",e=>{
  status.textContent=t("vs.shape.polygon.title");
 });
 hit.addEventListener("pointermove",e=>{
- if(!drawing())return;const p=figurePoint(e);if(!p)return;
- if(drawStart)previewFigure(figureFrom(mode.slice(2),drawStart,p));
+ if(!drawing())return;const p=mode==="polygon"?fromPointer(e):figurePoint(e);if(!p)return;
+ if(drawStart&&mode==="d-freehand"){
+   for(const ev of e.getCoalescedEvents?.()??[e]){const q=fromPointer(ev),last=stroke.at(-1);if(q&&Math.hypot(px(q.x-last.x),py(q.y-last.y))>=1.5*U())stroke.push(q);}
+   if(stroke.length>1)previewFigure({kind:"polyline",points:stroke.map(q=>[q.x,q.y])});
+ }
+ else if(drawStart)previewFigure(figureFrom(mode.slice(2),drawStart,p));
  else if(polygon)previewFigure({kind:"polygon",points:[...polygon,[p.x,p.y]]});
 });
 hit.addEventListener("pointerup",e=>{
  cornerDown=false;
  if(!drawStart)return;const a=drawStart,p=figurePoint(e);drawStart=null;previewEl.replaceChildren();showSnap(null);
  if(!p||!drawing())return;
- if(Math.hypot(px(p.x-a.x),py(p.y-a.y))<7*U()){status.textContent=t("vs.draw.tooShort");return;}
+ if(mode==="d-freehand"){
+   stroke.push(p);const points=thin(stroke).map(q=>[q.x,q.y]);
+   if(points.length<2||stroke.every(q=>Math.hypot(px(q.x-a.x),py(q.y-a.y))<7*U())){status.textContent=t("vs.draw.tooShort");return;}
+   drawFigure({kind:"polyline",points,smooth:true});return;
+ }
+ if(mode!=="d-point"&&Math.hypot(px(p.x-a.x),py(p.y-a.y))<7*U()){status.textContent=t("vs.draw.tooShort");return;}
  drawFigure(figureFrom(mode.slice(2),a,p));
 });
 // A pinch, a resize or another canvas ends a half-made figure gesture: nothing
@@ -2885,8 +3043,8 @@ onKey("keydown",e=>{
  if(e.target.closest?.("input,textarea,select"))return;
  if(polygon&&e.key==="Enter"){e.preventDefault();finishPolygon();}
  else if(polygon&&e.key==="Escape"){polygon=null;previewEl.replaceChildren();}
- else if(shapeSel&&e.key==="Escape"){shapeSel=null;render();}
- else if(shapeSel&&!selected&&(e.key==="Delete"||e.key==="Backspace")){e.preventDefault();deleteBtn.click();}
+ else if((shapeSel||markSel.length)&&e.key==="Escape"){shapeSel=null;markSel=[];render();}
+ else if((shapeSel||markSel.length)&&!selected&&(e.key==="Delete"||e.key==="Backspace")){e.preventDefault();deleteBtn.click();}
 });
 // The box around a figure, in viewBox units, from what is drawn.
 function shapeBox(o){
@@ -2905,88 +3063,182 @@ function boxOf(list){
  const boxes=list.map(shapeBox).filter(Boolean);
  return boxes.length?{x:Math.min(...boxes.map(b=>b.x)),y:Math.min(...boxes.map(b=>b.y)),x2:Math.max(...boxes.map(b=>b.x2)),y2:Math.max(...boxes.map(b=>b.y2))}:null;
 }
-const gripsOf=b=>({scale:{x:b.x2+6*U(),y:b.y2+6*U()},rotate:{x:(b.x+b.x2)/2,y:b.y-22*U()}});
+// Marks chosen together with figures, or with each other. One thing alone is
+// `selected` (a mark) or `shapeSel` (figures).
+let markSel=[];
+const groupMarks=()=>mode==="select"&&!frames?markSel.map(findMark).filter(Boolean):[];
+function markBox(m){const b=bounds(m);return m.type==="point"?{x:b.x-6*U(),y:b.y-6*U(),x2:b.x+6*U(),y2:b.y+6*U()}:b;}
+function selectionBox(marks,figures){
+ const boxes=[...marks.map(markBox),...figures.map(shapeBox).filter(Boolean)];
+ return boxes.length?{x:Math.min(...boxes.map(b=>b.x)),y:Math.min(...boxes.map(b=>b.y)),x2:Math.max(...boxes.map(b=>b.x2)),y2:Math.max(...boxes.map(b=>b.y2))}:null;
+}
+// Handles of the figures or the group in hand, in canvas units.
+function gripsOf(marks,figures,b){
+ const at=h=>({...h,x:h.x*VW,y:h.y*VH,...(h.from?{from:{x:h.from.x*VW,y:h.from.y*VH}}:{})});
+ const box=[b.x/VW,b.y/VH,b.x2/VW,b.y2/VH],turn=rotHandle(box[0],box[1],box[2]);
+ if(!marks.length&&figures.length===1){
+   const {kind,points}=figures[0].shape??{};
+   if(kind==="point"||kind==="dots")return [];
+   if(points){const pts=points.map(([x,y])=>({x,y}));
+     return [...pts.map((q,i)=>({k:kind==="arrow"?(i?"b":"a"):"v"+i,i,...q})),...(kind==="polygon"&&pts.length>=3?[turn]:[])].map(at);}
+ }
+ return [...boxHandles(...box),turn].map(at);
+}
+function drawHandles(grips,layer){
+ const u=U();
+ for(const h of grips){
+   if(h.k==="rot"){node("line",{x1:h.from.x,y1:h.from.y,x2:h.x,y2:h.y,stroke:"#356BD6","stroke-width":1.5*u},layer);
+     node("circle",{cx:h.x,cy:h.y,r:6*u,fill:"white",stroke:"#356BD6","stroke-width":2*u,"data-handle":"rot","data-grip":"rotate"},layer);}
+   else node("rect",{x:h.x-5*u,y:h.y-5*u,width:10*u,height:10*u,fill:"white",stroke:"#356BD6","stroke-width":2*u,"data-handle":h.k,...(h.k==="se"?{"data-grip":"scale"}:{})},layer);
+ }
+}
 function drawShapeSelection(){
+ if(shapeDrag?.next)return; // the box is being dragged
  shapeLayerEl.replaceChildren();
- const list=selectedShapes(),b=viewMode==="annotated"?boxOf(list):null,locked=list.some(o=>o.locked);
- for(const el of [copyBtn,deleteBtn,frontBtn,backBtn,multiBtn])el.hidden=!b;
+ if(selected&&markSel.length)markSel=[];
+ const marks=groupMarks(),list=selectedShapes(),one=mode==="select"&&!frames&&selected?findMark(selected):null;
+ const b=viewMode==="annotated"?selectionBox(marks,list):null,locked=list.some(o=>o.locked)||marks.some(isLocked);
+ const onlyFigures=!!b&&!marks.length,any=!!b||!!one&&viewMode==="annotated";
+ for(const el of [copyBtn,deleteBtn,multiBtn])el.hidden=!any;
+ for(const el of [frontBtn,backBtn])el.hidden=!onlyFigures;
  // "Select more" stays reachable while it is on, so it can be turned off.
- multiBtn.hidden=!b&&!pressed(multiBtn);
+ multiBtn.hidden=!any&&!pressed(multiBtn);
  const grouped=list.some(o=>o.group),oneGroup=list.length>0&&list.every(o=>o.group&&o.group===list[0].group);
- groupBtn.hidden=!b||list.length<2||oneGroup;ungroupBtn.hidden=!b||!grouped;
+ groupBtn.hidden=!onlyFigures||list.length<2||oneGroup;ungroupBtn.hidden=!onlyFigures||!grouped;
+ for(const el of [copyBtn,deleteBtn,frontBtn,backBtn,groupBtn,ungroupBtn])el.disabled=!ready||!!editingObject||(b?locked:!!one&&isLocked(one));
  if(!b)return;
- for(const el of [copyBtn,deleteBtn,frontBtn,backBtn,groupBtn,ungroupBtn])el.disabled=!ready||locked||!!editingObject;
  const u=U();
  node("rect",{x:b.x-6*u,y:b.y-6*u,width:b.x2-b.x+12*u,height:b.y2-b.y+12*u,...outline,"stroke-width":1.5*u,"stroke-dasharray":5*u},shapeLayerEl);
- if(locked)return;
- const g=gripsOf(b);
- node("rect",{x:g.scale.x-6*u,y:g.scale.y-6*u,width:12*u,height:12*u,fill:"#fff",stroke:"#356BD6","stroke-width":2*u,"data-grip":"scale"},shapeLayerEl);
- node("circle",{cx:g.rotate.x,cy:g.rotate.y,r:6*u,fill:"#fff",stroke:"#356BD6","stroke-width":2*u,"data-grip":"rotate"},shapeLayerEl);
+ if(!locked)drawHandles(gripsOf(marks,list,b),shapeLayerEl);
 }
 function shapeAt(p){
  const rank=o=>layers.findIndex(l=>l.id===o.layer);
  return [...objects].reverse().sort((a,b)=>rank(b)-rank(a)).find(o=>o.type==="shape"&&o.editable?.kind!=="text"&&!hiddenLayers.has(o.layer)&&layerOf(o.layer)?.visible!==false&&shapeHit(o,p));
 }
 const groupsOf=id=>[...scope.querySelectorAll("#unified-layers g[data-object],#scene-objects g[data-object]")].filter(n=>n.dataset.object===id);
-hit.addEventListener("pointerdown",e=>{
- if(mode!=="select"||!ready||!imageId||frames||viewMode!=="annotated"||dragHandle||textDrag)return;
- const p=fromPointer(e);if(!p)return;
- let list=selectedShapes(),b=!list.some(o=>o.locked)?boxOf(list):null,how=null,drop=null;
- const P={x:px(p.x),y:py(p.y)};
- if(b)for(const [name,g] of Object.entries(gripsOf(b)))if(Math.hypot(P.x-g.x,P.y-g.y)<12*U())how=name;
- if(!how){
-   // Whichever is drawn on top of the other: layer order, marks over figures in one layer.
-   const mark=pickMark(p),rank=id=>layers.findIndex(l=>l.id===id),o=shapeAt(p),add=e.shiftKey||pressed(multiBtn);
-   if(!o||mark&&(isFresh(mark)||rank(mark.layer)>=rank(o.layer))){if(shapeSel&&!add){shapeSel=null;render();}return;}
-   const members=membersOf(o).map(m=>m.id),held=list.some(s=>s.id===o.id);
-   // A press on a selected figure moves them all; with "select more" a plain tap on it lets it go.
-   if(add&&held)drop=members;
-   else if(add)shapeSel=[...new Set([...list.map(s=>s.id),...members])];
-   else if(!held)shapeSel=members;
-   selected=null;dragMove=null;findingPointer=null;how="move";list=selectedShapes();b=boxOf(list);
-   status.textContent=t("vs.select.selected",{name:list.map(s=>s.label||s.id).join(t("vs.sep.list"))});render();
- }else{selected=null;dragMove=null;findingPointer=null;}
- if(list.some(o=>o.locked)||editingObject||!b)return;
- const ids=list.map(o=>o.id);
- shapeDrag={ids,how,drop,from:how==="move"?list.flatMap(snapPoints):[],targets:how==="move"?snapTargets(ids):null,start:P,centre:{x:(b.x+b.x2)/2,y:(b.y+b.y2)/2},next:null,slop:dragSlop(e)};
- hit.setPointerCapture(e.pointerId);
-});
+// A mark moved, resized or turned with the rest of a group; null if it would leave the picture.
+function transformedMark(m,map,turned){
+ const base=m.type==="rect"&&turned?{...m,...polylineMark([{x:m.x,y:m.y},{x:m.x2,y:m.y},{x:m.x2,y:m.y2},{x:m.x,y:m.y2}],{closed:true})}:m;
+ let out=false;
+ const next=mapMark(base,(x,y)=>{const q=map(px(x),py(y)),X=q.x/VW,Y=q.y/VH;if(X<-1e-6||X>1+1e-6||Y<-1e-6||Y>1+1e-6)out=true;return [round(clamp(X,0,1)),round(clamp(Y,0,1))];});
+ return out?null:next;
+}
 hit.addEventListener("pointermove",e=>{
  const d=shapeDrag;if(!d)return;const p=fromPointer(e);if(!p)return;
- const P={x:px(p.x),y:py(p.y)},c=d.centre;
+ let P={x:px(p.x),y:py(p.y)};const c=d.centre;
  if(!d.next&&Math.hypot(P.x-d.start.x,P.y-d.start.y)<d.slop)return;
- let dx=0,dy=0,scale=1,rotate=0;
+ // One point of a figure.
+ if(d.i!==undefined){
+   const found=snapping(e)?snapShift([P],d.targets):null;
+   if(found)P={x:P.x+found.dx,y:P.y+found.dy};
+   showSnap(found?.at);
+   const to=[clamp(P.x/VW,0,1),clamp(P.y/VH,0,1)],{kind,points}=d.figure.shape,pts=points.map((q,i)=>i===d.i?to:q);
+   d.next={vertex:{i:d.i,to}};
+   previewEl.replaceChildren();
+   node("path",{d:"M"+pts.map(([x,y])=>x*VW+" "+y*VH).join("L")+(kind==="polygon"?"Z":""),fill:"none",stroke:"#356BD6","stroke-width":2*U(),"stroke-dasharray":5*U()},previewEl);
+   return;
+ }
+ let dx=0,dy=0,rotate=0,scaleX=1,scaleY=1,about=c;
  if(d.how==="move"){
    dx=P.x-d.start.x;dy=P.y-d.start.y;
    const found=snapping(e)?snapShift(d.from.map(q=>({x:q.x+dx,y:q.y+dy})),d.targets):null;
    if(found){dx+=found.dx;dy+=found.dy;}
    showSnap(found?.at);
  }
- else if(d.how==="scale")scale=clamp(Math.hypot(P.x-c.x,P.y-c.y)/(Math.hypot(d.start.x-c.x,d.start.y-c.y)||1),.05,20);
- else{rotate=(Math.atan2(P.y-c.y,P.x-c.x)-Math.atan2(d.start.y-c.y,d.start.x-c.x))*180/Math.PI;rotate=((rotate+540)%360)-180;
+ else if(d.how==="rot"){rotate=(Math.atan2(P.y-c.y,P.x-c.x)-Math.atan2(d.start.y-c.y,d.start.x-c.x))*180/Math.PI;rotate=((rotate+540)%360)-180;
    // Within a few degrees of a multiple of 15, the turn takes it.
    if(snapping(e)&&Math.abs(rotate-Math.round(rotate/15)*15)<3)rotate=Math.round(rotate/15)*15;}
- d.next={dx:dx/VW,dy:dy/VH,scale,rotate,...(d.how==="move"?{}:{center:[c.x/VW,c.y/VH]})};
- const moved="translate("+(c.x+dx)+" "+(c.y+dy)+") rotate("+rotate+") scale("+scale+") translate("+(-c.x)+" "+(-c.y)+")";
+ else{
+   // A side or a corner of the box: the opposite one stays where it is.
+   const b=d.box,w=b.x2-b.x,h=b.y2-b.y,k=d.how;
+   about={x:k.includes("w")?b.x2:b.x,y:k.includes("n")?b.y2:b.y};
+   if((k.includes("w")||k.includes("e"))&&w>1)scaleX=clamp((k.includes("w")?about.x-P.x:P.x-about.x)/w,.02,50);
+   if((k.includes("n")||k.includes("s"))&&h>1)scaleY=clamp((k.includes("n")?about.y-P.y:P.y-about.y)/h,.02,50);
+ }
+ const turn=rotate*Math.PI/180,cos=Math.cos(turn),sin=Math.sin(turn);
+ const map=(x,y)=>{const u=(x-about.x)*scaleX,v=(y-about.y)*scaleY;return {x:about.x+u*cos-v*sin+dx,y:about.y+u*sin+v*cos+dy};};
+ const afters=d.marks.map(m=>transformedMark(m,map,!!rotate));
+ if(afters.includes(null))return; // a mark stays inside its picture
+ d.next={dx:dx/VW,dy:dy/VH,rotate,scaleX,scaleY,...(d.how==="move"?{}:{center:[about.x/VW,about.y/VH]})};
+ d.afters=afters;
+ const moved="translate("+(about.x+dx)+" "+(about.y+dy)+") rotate("+rotate+") scale("+scaleX+" "+scaleY+") translate("+(-about.x)+" "+(-about.y)+")";
  for(const n of [...d.ids.flatMap(groupsOf),shapeLayerEl])n.setAttribute("transform",moved);
+ // Kept through any redraw while the drag lasts.
+ pendingMove=d.ids.length?{ids:d.ids,transform:moved}:null;
+ if(afters.length){for(const m of afters)replaceLocal(m);scheduleRender();}
 });
 async function endShapeDrag(){
  const d=shapeDrag;if(!d)return;shapeDrag=null;showSnap(null);
- if(d.next)await editObject(null,{ids:d.ids,transform:d.next});
- else if(d.drop){const kept=(shapeSel??[]).filter(id=>!d.drop.includes(id));shapeSel=kept.length?kept:null;}
- shapeLayerEl.removeAttribute("transform");
+ let saved=null;
+ if(d.next){
+   for(const m of d.marks)replaceLocal(m);
+   saved=oneStep(()=>[d.marks.length?changeMarks(d.marks,d.afters,t("vs.edit.moved")):null,d.ids.length?editObject(null,{ids:d.ids,transform:d.next}):null]);
+ }else if(d.drop){
+   const ms=markSel.filter(id=>!d.drop.includes(id)),fs=(shapeSel??[]).filter(id=>!d.drop.includes(id));
+   if(ms.length===1&&!fs.length){selected=ms[0];markSel=[];shapeSel=null;}else{markSel=ms;shapeSel=fs.length?fs:null;}
+ }
+ await saved;
+ if(shapeDrag)return; // another drag has begun
+ previewEl.replaceChildren();shapeLayerEl.removeAttribute("transform");
  for(const n of d.ids.flatMap(groupsOf))n.removeAttribute("transform");
  render();
 }
 hit.addEventListener("pointerup",endShapeDrag);
+// What one press changes on both sides (marks and figures) is one step to undo.
+function oneStep(run){groupAt=++stamp;try{return Promise.all(run());}finally{groupAt=null;}}
+// Several marks changed together: unsent ones are kept here, the rest go to the server in one edit.
+async function changeMarks(befores,afters,done){
+ const next=new Map(afters.map(m=>[m.id,m])),local=befores.filter(isFresh),remote=befores.filter(m=>!isFresh(m));
+ for(const m of befores)replaceLocal(m);
+ if(local.length)commitMarks(userMarks.map(m=>next.get(m.id)??m));
+ let asked=null;
+ if(remote.length){for(const m of remote)replaceLocal(next.get(m.id));asked=editOnServer({marks:remote.map(m=>editFields(next.get(m.id)))});}
+ render();
+ try{await asked;status.textContent=remote.length?t("vs.edit.doneNotify",{done}):done;}
+ catch(err){for(const m of remote)replaceLocal(m);status.textContent=t("vs.edit.failed",{message:errText(err)});}
+ render();
+}
+async function deleteMarks(list){
+ const local=list.filter(isFresh),remote=list.filter(m=>!isFresh(m));
+ if(local.length)commitMarks(userMarks.filter(u=>!local.some(m=>m.id===u.id)));
+ if(!remote.length)return;
+ try{await editOnServer({remove:remote.map(m=>({id:rawOf(m)}))});userMarks=userMarks.filter(u=>!remote.some(m=>m.id===u.id));status.textContent=t("vs.edit.deletedLocal");}
+ catch(err){status.textContent=t("vs.edit.deleteFailed",{message:errText(err)});}
+ render();
+}
+function copyMarks(list){
+ const copies=[];
+ for(const m of list){
+   const next=transformedMark(m,(x,y)=>({x:x+16*U(),y:y+16*U()}),false)??m;
+   const {anchor,anchorStatus,layer,...rest}=next;
+   copies.push({...rest,id:ID_PREFIX+(++seq),side:"user",label:nextLabel(copies)});
+ }
+ commitMarks([...userMarks,...copies]);status.textContent=t("vs.draw.added");
+ return copies.map(m=>m.id);
+}
 // One change to everything selected; unlocked figures only.
 function changeShapes(args){
  const list=selectedShapes();if(!list.length||!ready||editingObject||list.some(o=>o.locked))return null;
  return editObject(null,{ids:list.map(o=>o.id),...args});
 }
-function restyleShapes(restyle){changeShapes({restyle});}
-copyBtn.addEventListener("click",async()=>{const r=await changeShapes({duplicate:true});if(r?.createdIds){shapeSel=r.createdIds;render();}});
-deleteBtn.addEventListener("click",()=>{const change=changeShapes({remove:true});if(change){shapeSel=null;render();}});
+// A restyle does not wait for the last answer: edits are queued, and every press counts.
+function restyleShapes(restyle){const list=selectedShapes();if(list.length&&ready&&!list.some(o=>o.locked))editObject(null,{ids:list.map(o=>o.id),restyle});}
+const marksInHand=()=>selected&&mode==="select"&&!frames?[findMark(selected)].filter(Boolean):groupMarks();
+copyBtn.addEventListener("click",async()=>{
+ const marks=marksInHand(),figures=selectedShapes();if(!ready||editingObject||[...marks,...figures].some(x=>x.locked||x.type!=="shape"&&isLocked(x)))return;
+ let ids=[],made=null;
+ oneStep(()=>{if(marks.length)ids=copyMarks(marks);made=figures.length?changeShapes({duplicate:true}):null;return [made];});
+ const r=await made,fs=r?.createdIds??[];
+ if(ids.length===1&&!fs.length){selected=ids[0];markSel=[];shapeSel=null;}else{selected=null;markSel=ids;shapeSel=fs.length?fs:null;}
+ render();
+});
+deleteBtn.addEventListener("click",()=>{
+ const marks=marksInHand(),figures=selectedShapes();if(!ready||editingObject||figures.some(o=>o.locked)||marks.some(m=>!canDelete(m)))return;
+ if(marks.length===1&&!figures.length){deleteMark(marks[0]);return;}
+ selected=null;markSel=[];
+ oneStep(()=>{const gone=marks.length?deleteMarks(marks):null,change=figures.length?changeShapes({remove:true}):null;shapeSel=null;return [gone,change];});
+ render();
+});
 frontBtn.addEventListener("click",()=>changeShapes({order:"front"}));
 backBtn.addEventListener("click",()=>changeShapes({order:"back"}));
 groupBtn.addEventListener("click",()=>changeShapes({group:true}));
@@ -3006,9 +3258,9 @@ hit.addEventListener("pointermove",e=>{
  for(const ev of e.getCoalescedEvents?.()??[e]){const q=fromPointer(ev);if(!q)continue;eraseSweep(erasePrev,q);erasePrev=q;}
 });
 for(const type of ["pointerup","pointercancel"])hit.addEventListener(type,()=>{erasing=null;});
-hit.addEventListener("pointerdown",e=>{if(mode==="select"||mode==="text"||mode==="erase"||mode.startsWith("d-")||!ready||userMarks.length>=MAX_MARKS)return;start=fromPointer(e);if(!start)return;stroke=[start];
+hit.addEventListener("pointerdown",e=>{if(mode==="select"||mode==="text"||mode==="erase"||mode==="polygon"||mode.startsWith("d-")||!ready||userMarks.length>=MAX_MARKS)return;start=fromPointer(e);if(!start)return;stroke=[start];
  strokeStart=performance.now();batchStart??=strokeStart;strokePointer=e.pointerType;hit.setPointerCapture(e.pointerId);});
-hit.addEventListener("pointermove",e=>{if(!start||mode==="point"||mode==="select"||mode==="text"||mode==="erase"||mode.startsWith("d-"))return;const p=fromPointer(e);if(!p)return;
+hit.addEventListener("pointermove",e=>{if(!start||mode==="point"||mode==="select"||mode==="text"||mode==="erase"||mode==="polygon"||mode.startsWith("d-"))return;const p=fromPointer(e);if(!p)return;
  if(mode==="polyline"){
    // Pens and tablets report more samples than pointermove fires; use them all.
    for(const ev of e.getCoalescedEvents?.()??[e]){
@@ -3019,23 +3271,43 @@ hit.addEventListener("pointermove",e=>{if(!start||mode==="point"||mode==="select
    return;
  }
  renderMarks(previewEl,[{...draft(start,p),label:""}],"#579DF6","YOU");});
-hit.addEventListener("pointerup",e=>{if(!start||mode==="select"||mode==="text"||mode==="erase"||mode.startsWith("d-"))return;const p=fromPointer(e);if(p){
+// A finished mark: kept here until it is sent to the AI.
+function addMark(shape,first){
+ let mark={...shape,id:shape.id&&shape.id!=="preview"?shape.id:ID_PREFIX+(++seq)};
+ Object.assign(mark,strokeFacts());
+ // Paired view: a mark belongs to the image it was started on and stays inside it.
+ if(frames)mark=toView(toSide({...mark,side:sideAt(first)}));
+ if(mode!=="point"&&Math.hypot(px(mark.x2-mark.x),py(mark.y2-mark.y))<7*U()){status.textContent=t("vs.draw.tooShort");}else{commitMarks([...userMarks,mark]);selectedFocusId="mine-"+(userMarks.length-1);status.textContent=t("vs.draw.added");}
+
+}
+hit.addEventListener("pointerup",e=>{if(!start||mode==="select"||mode==="text"||mode==="erase"||mode==="polygon"||mode.startsWith("d-"))return;const p=fromPointer(e);if(p){
  if(mode==="polyline")stroke.push(p);
  let mark=mode==="polyline"
    ?{...freehandMark(thin(stroke)),id:ID_PREFIX+(++seq),label:nextLabel(),...styleFields()}
    :{...draft(start,p),id:ID_PREFIX+(++seq)};
- Object.assign(mark,strokeFacts());
- // Paired view: a mark belongs to the image it was started on and stays inside it.
- if(frames)mark=toView(toSide({...mark,side:sideAt(start)}));
- if(mode!=="point"&&Math.hypot(px(mark.x2-mark.x),py(mark.y2-mark.y))<7*U()){status.textContent=t("vs.draw.tooShort");}else{commitMarks([...userMarks,mark]);selectedFocusId="mine-"+(userMarks.length-1);status.textContent=t("vs.draw.added");}
+ addMark(mark,start);
  }start=null;previewEl.replaceChildren();render();});
 hit.addEventListener("pointercancel",()=>{start=null;stroke=[];previewEl.replaceChildren()});
 intentSelect.addEventListener("change",render);
 // Undo/redo over this canvas's marks since the last send.
-let past=[],future=[];
-function commitMarks(next){past.push(userMarks);if(past.length>60)past.shift();future=[];userMarks=next;}
-function undo(){if(!past.length){serverStep("undo");return;}future.push(userMarks);userMarks=past.pop();selectedFocusId=null;render();}
-function redo(){if(!future.length){serverStep("redo");return;}past.push(userMarks);userMarks=future.pop();selectedFocusId=null;render();}
+// Unsent marks are undone here and everything already on the server there, so
+// each step carries a stamp: undo takes back whichever side was changed last.
+let past=[],future=[],stamp=0,serverPast=[],serverFuture=[],groupAt=null;
+function commitMarks(next){past.push({marks:userMarks,at:groupAt??++stamp});if(past.length>60)past.shift();future=[];serverFuture=[];userMarks=next;}
+// An edit sent to the server: a new step there, which ends both redo chains.
+function noteServerEdit(){const at=groupAt??++stamp;serverPast.push(at);serverFuture=[];future=[];return ()=>{const i=serverPast.lastIndexOf(at);if(i>=0)serverPast.splice(i,1);};}
+async function step(action){
+ const undoing=action==="undo",from=undoing?past:future,server=undoing?serverPast:serverFuture,back=undoing?future:past;
+ const at=Math.max(from.at(-1)?.at??-1,server.at(-1)??-1),to=++stamp;
+ if(at<0){await serverStep(action,to);return;} // nothing done here: the server may still have history
+ for(;;){
+   const local=(undoing?past:future).at(-1);
+   if(local?.at===at){(undoing?past:future).pop();(undoing?future:past).push({marks:userMarks,at:to});userMarks=local.marks;selectedFocusId=null;render();}
+   else if((undoing?serverPast:serverFuture).at(-1)===at){if(!await serverStep(action,to))return;}
+   else return;
+ }
+}
+const undo=()=>step("undo"),redo=()=>step("redo");
 undoBtn.addEventListener("click",()=>textSession?textAction("undo"):undo());redoBtn.addEventListener("click",()=>textSession?textAction("redo"):redo());
 // Downloads open in the browser (sandboxed widgets cannot save files).
 function openLink(href){
@@ -3180,7 +3452,14 @@ async function displayMode(mode){
  }catch(err){status.textContent=t("vs.host.displayModeFailed",{message:errText(err)})}
 }
 scope.querySelector("#fullscreen").addEventListener("click",()=>displayMode("fullscreen"));
-scope.querySelector("#clear").addEventListener("click",()=>{if(userMarks.length){commitMarks([]);selectedFocusId=null;render()}});
+// "Clear my drawings": the unsent marks and the figures the user drew.
+const myFigures=()=>frames?[]:objects.filter(o=>o.mine&&!o.locked).map(o=>o.id);
+scope.querySelector("#clear").addEventListener("click",async()=>{
+ if(userMarks.length){commitMarks([]);selectedFocusId=null;render()}
+ await editTail; // a figure still on its way goes too
+ const ids=myFigures();shapeSel=null;
+ for(let i=0;i<ids.length;i+=60)await editObject(null,{ids:ids.slice(i,i+60),remove:true});
+});
 onKey("keydown",e=>{
  if(!(e.ctrlKey||e.metaKey)||e.target.closest?.("input,textarea,select"))return;
  const k=e.key.toLowerCase();
@@ -3239,6 +3518,40 @@ function reviewMessage(list){
 // The user's hand edits (layers, moved or deleted marks). The server also
 // tells AI on its next call; this makes it visible right away.
 const editMessage=list=>editParts(list,canvasRef(),i18nT);
+// Marks not yet sent are kept on the server as they are drawn, so closing the
+// card loses none. The AI still sees them only when they are sent.
+const draftsOf=()=>userMarks.filter(m=>!sentIds.has(m.id)).map(({id,type,x,y,x2,y2,points,smooth,closed,label,note,color,size,pen,strokeOrder,relativeStartMs,relativeEndMs,pointerType})=>
+ ({id,type,x,y,x2,y2,points,smooth,closed,label,note,color,size,pen,strokeOrder,relativeStartMs,relativeEndMs,pointerType,author:"user",grounding:"user-pointer"}));
+function saveDrafts(){
+ clearTimeout(draftTimer);draftTimer=null;
+ const id=draftFor,marks=draftsOf(),next=JSON.stringify(marks);
+ if(!id||id!==imageId||next===draftKept)return;
+ draftKept=next;
+ draftTail=draftTail.then(async()=>{
+   const r=await request("tools/call",{name:"edit_visual_canvas",arguments:{imageId:id,drafts:JSON.parse(next)}});
+   if(r?.isError)throw Error("not kept");
+ }).catch(()=>{if(draftFor===id&&draftKept===next)draftKept="";}); // tried again with the next change
+}
+async function loadDrafts(id){
+ let kept=[];
+ try{const r=(await request("tools/call",{name:"load_visual_canvas",arguments:{imageId:id,part:"drafts"}}))?.structuredContent;if(Array.isArray(r?.drafts))kept=r.drafts.filter(valid);}
+ catch{}
+ if(id!==imageId||disposed)return;
+ const have=new Set([...assistantMarks,...priorUserMarks,...userMarks].map(m=>m.id));
+ const back=kept.filter(m=>!have.has(m.id)).slice(0,MAX_MARKS-userMarks.length);
+ userMarks=[...back,...userMarks];
+ for(const m of back)broughtBack.add(m.id);
+ strokeCount=Math.max(strokeCount,...back.map(m=>m.strokeOrder??0));
+ draftKept=JSON.stringify(draftsOf().slice(0,back.length));draftFor=id;
+ if(back.length)status.textContent=t("vs.draw.restored",{n:back.length});
+ render();
+}
+// Called after each render: a single canvas only (not the demo scenes, a paired or a workspace view).
+function syncDrafts(){
+ if(!ready||!imageId||frames){draftAsked=null;draftFor=null;return;}
+ if(draftAsked!==imageId){draftAsked=imageId;draftFor=null;draftKept="[]";loadDrafts(imageId);return;}
+ if(draftFor===imageId&&!draftTimer&&JSON.stringify(draftsOf())!==draftKept)draftTimer=later(saveDrafts,250);
+}
 send.addEventListener("click",async()=>{
  const freshIds=userMarks.filter(m=>!sentIds.has(m.id)).map(m=>m.id);
  const reviewed=unsentReviews,edited=unsentEdits;
@@ -3347,7 +3660,7 @@ const interacting=()=>editsInFlight>0||pointers.size>0||!!panning||!!dragMove||!
 // Saved marks inside the undo/redo stacks follow the server too, so undoing a draft cannot bring back
 // an old version of a mark another viewer moved or deleted. Unsent marks in the stacks stay as they are.
 function reconcileHistory(byId){
- const fix=list=>list.map(marks=>marks.filter(m=>!sentIds.has(m.id)||byId.has(m.id)).map(m=>sentIds.has(m.id)?{...byId.get(m.id)}:m));
+ const fix=list=>list.map(step=>({...step,marks:step.marks.filter(m=>!sentIds.has(m.id)||byId.has(m.id)).map(m=>sentIds.has(m.id)?{...byId.get(m.id)}:m)}));
  past=fix(past);future=fix(future);
 }
 function applyPolled(s,id){
