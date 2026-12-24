@@ -39,7 +39,7 @@ A cancelled or timed-out search keeps what the engine had reported, marked `part
 
 ## Explorer (`org.estampes.pavane-explorer`)
 
-A second, read-only module over the three stored models. It asks for `module.models.read` and the Store lists each model for you to approve. `list_designs` gives each design's verdict, search state and whether they are out of date; `show_design` puts the criteria and the reading of every condition on a card; `show_history` plots the best score so far of the last search on axes of its own (a new canvas reads best). It runs no engine and writes nothing, so it works with the sidecar stopped.
+A second, read-only module over the three stored models. It asks for `module.models.read` and the Store lists each model for you to approve. `list_designs` gives each design's verdict, search state and whether they are out of date; `show_design` puts the criteria and the reading of every condition on a card; `show_history` plots the best score so far of the last search on axes of its own; on a canvas that already has a plot it asks for a new one. It runs no engine and writes nothing, so it works with the sidecar stopped.
 
 ## Limits
 

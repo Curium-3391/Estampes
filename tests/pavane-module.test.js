@@ -266,15 +266,15 @@ test("the explorer only reads: approval, listing, a card per condition and a his
   assert.equal(rows.filter((r) => r.value.startsWith("dc_gain_db ") && !r.label.startsWith("規格")).length, 2, "one row per condition reading");
   const plot = await look("show_history", { design: s.id }, { newCanvas: {} });
   assert.equal(plot.data.points, 2);
-  // Again on a canvas that already has axes with other ranges: the history stays on axes of its own, and Graph is only needed for that first plot.
+  const objects = canvasObjects(plot.entry);
+  const line = objects.find((o) => o.type === "shape");
+  const { xRange, yRange } = objects.find((o) => o.id === line.props.frame).props;
+  assert.ok(line.props.points.every(([x, y]) => x >= xRange[0] && x <= xRange[1] && y >= yRange[0] && y <= yRange[1]), "every point is inside its axes");
+  // A canvas that already has a plot, its own history included, is left as it is.
   await s.change("enable", GRAPH);
   const other = await s.h.router.execute({ module: GRAPH, capability: "plot_function", params: { expression: "sin(x)" }, newCanvas: {} });
-  for (const drawn of [plot, await look("show_history", { design: s.id }, { canvas: other.entry.imageId })]) {
-    const objects = canvasObjects(drawn.entry);
-    const line = objects.find((o) => o.type === "shape");
-    const { xRange, yRange } = objects.find((o) => o.id === line.props.frame).props;
-    assert.ok(line.props.points.every(([x, y]) => x >= xRange[0] && x <= xRange[1] && y >= yRange[0] && y <= yRange[1]), "every point is inside its axes");
-  }
+  for (const imageId of [other.entry.imageId, plot.entry.imageId]) await assert.rejects(look("show_history", { design: s.id }, { canvas: imageId }), /already has a plot/);
+  assert.equal(canvasObjects(other.entry).filter((o) => o.type === "axes-2d").length, 1);
   assert.equal(JSON.stringify([await s.stored("design"), await s.stored("check"), await s.stored("search")]), before);
   await s.change("disable", PAVANE);
   await assert.rejects(look("list_designs"), /not enabled/);
