@@ -1,0 +1,291 @@
+{
+  "schema": "estampes.module/2",
+  "id": "org.estampes.pavane-explorer",
+  "name": "Pavane explorer",
+  "nameI18n": {
+    "zh-TW": "Pavane 結果瀏覽"
+  },
+  "description": "Look through the circuit designs, checks and size searches the Pavane circuit engine stored. Read-only.",
+  "descriptionI18n": {
+    "zh-TW": "瀏覽 Pavane 電路引擎存下的設計、檢查與尺寸搜尋。只能讀取。"
+  },
+  "version": "1.0.0",
+  "publisher": {
+    "name": "Estampes Project",
+    "url": "https://github.com/Curium-3391/Estampes"
+  },
+  "license": "MPL-2.0",
+  "source": "https://github.com/Curium-3391/Estampes/tree/main/src/builtin-modules/pavane-explorer",
+  "category": "electronics",
+  "coreCompatibility": ">=0.22.0 <1.0.0",
+  "runtime": {
+    "kind": "builtin",
+    "entry": "pavane-explorer",
+    "abi": 1
+  },
+  "permissions": [
+    "module.models.read",
+    "canvas.read",
+    "canvas.write",
+    "workspace.write"
+  ],
+  "limits": {
+    "timeMs": 15000
+  },
+  "capabilities": [
+    {
+      "id": "list_designs",
+      "title": "List circuit designs",
+      "titleI18n": {
+        "zh-TW": "列出電路設計"
+      },
+      "description": "List the saved circuit designs with their last check verdict and search state, and whether each is out of date. Reads only.",
+      "target": "none",
+      "needs": [
+        "module.models.read"
+      ],
+      "reads": [
+        {
+          "module": "org.estampes.pavane",
+          "model": "design",
+          "dataVersions": [
+            1
+          ]
+        },
+        {
+          "module": "org.estampes.pavane",
+          "model": "check",
+          "dataVersions": [
+            1
+          ]
+        },
+        {
+          "module": "org.estampes.pavane",
+          "model": "search",
+          "dataVersions": [
+            1
+          ]
+        }
+      ],
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "designs": {
+            "type": "array",
+            "maxItems": 16,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "design_id": {
+                  "type": "string",
+                  "maxLength": 15,
+                  "pattern": "^md:[0-9a-f]{12}$"
+                },
+                "name": {
+                  "type": "string",
+                  "maxLength": 120
+                },
+                "verdict": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "maxLength": 16
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "check_stale": {
+                  "type": "boolean"
+                },
+                "search_state": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "maxLength": 16
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "search_stale": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "design_id",
+                "name",
+                "verdict",
+                "check_stale",
+                "search_state",
+                "search_stale"
+              ]
+            }
+          }
+        },
+        "required": [
+          "designs"
+        ]
+      }
+    },
+    {
+      "id": "show_design",
+      "title": "Show a design's measurements",
+      "titleI18n": {
+        "zh-TW": "顯示設計的量測"
+      },
+      "description": "Put a card on a document with a design's criteria and the reading of every condition from its last check. Reads only; a simulation result is not a design verification.",
+      "target": "document-or-new",
+      "needs": [
+        "module.models.read",
+        "canvas.write",
+        "workspace.write"
+      ],
+      "reads": [
+        {
+          "module": "org.estampes.pavane",
+          "model": "design",
+          "dataVersions": [
+            1
+          ]
+        },
+        {
+          "module": "org.estampes.pavane",
+          "model": "check",
+          "dataVersions": [
+            1
+          ]
+        },
+        {
+          "module": "org.estampes.pavane",
+          "model": "search",
+          "dataVersions": [
+            1
+          ]
+        }
+      ],
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "design": {
+            "type": "string",
+            "maxLength": 15,
+            "pattern": "^md:[0-9a-f]{12}$"
+          }
+        },
+        "required": [
+          "design"
+        ]
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "design_id": {
+            "type": "string",
+            "maxLength": 15,
+            "pattern": "^md:[0-9a-f]{12}$"
+          },
+          "stale": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "design_id",
+          "stale"
+        ]
+      }
+    },
+    {
+      "id": "show_history",
+      "title": "Plot a search's history",
+      "titleI18n": {
+        "zh-TW": "畫出搜尋歷程"
+      },
+      "description": "Plot the best score found so far at each evaluation of a design's last size search (score 0 or more: every criterion met at the nominal search conditions; not a verification). Uses the Graph module.",
+      "target": "document-or-new",
+      "needs": [
+        "module.models.read",
+        "canvas.read",
+        "canvas.write",
+        "workspace.write"
+      ],
+      "reads": [
+        {
+          "module": "org.estampes.pavane",
+          "model": "design",
+          "dataVersions": [
+            1
+          ]
+        },
+        {
+          "module": "org.estampes.pavane",
+          "model": "check",
+          "dataVersions": [
+            1
+          ]
+        },
+        {
+          "module": "org.estampes.pavane",
+          "model": "search",
+          "dataVersions": [
+            1
+          ]
+        }
+      ],
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "design": {
+            "type": "string",
+            "maxLength": 15,
+            "pattern": "^md:[0-9a-f]{12}$"
+          }
+        },
+        "required": [
+          "design"
+        ]
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "design_id": {
+            "type": "string",
+            "maxLength": 15,
+            "pattern": "^md:[0-9a-f]{12}$"
+          },
+          "stale": {
+            "type": "boolean"
+          },
+          "points": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "design_id",
+          "stale",
+          "points"
+        ]
+      },
+      "uses": [
+        {
+          "module": "org.estampes.graph",
+          "capability": "plot_points"
+        }
+      ]
+    }
+  ]
+}

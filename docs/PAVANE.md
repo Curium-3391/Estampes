@@ -37,6 +37,10 @@ Three models, readable by another module only if you approve it (#389): `design`
 
 A cancelled or timed-out search keeps what the engine had reported, marked `partial`. A refused search stores nothing: the job fails with the engine's reasons. An earlier best candidate is never replaced by a result without one.
 
+## Explorer (`org.estampes.pavane-explorer`)
+
+A second, read-only module over the three stored models. It asks for `module.models.read` and the Store lists each model for you to approve. `list_designs` gives each design's verdict, search state and whether they are out of date; `show_design` puts the criteria and the reading of every condition on a card; `show_history` plots the best score so far of the last search (needs Graph). It runs no engine and writes nothing, so it works with the sidecar stopped.
+
 ## Limits
 
 The image ships Level-1 MOS models only (no PDK). There are no waveform plots: the engine returns scalar readings.

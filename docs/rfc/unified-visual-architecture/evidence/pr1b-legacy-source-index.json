@@ -177,7 +177,7 @@
     },
     {
       "path": "src/modules/index.js",
-      "sha256": "9d6b0d9a5a1dc06130c2249eca6ca222ba9b6516d4d4f49bc7cd9782be643857"
+      "sha256": "5a95d51f12a78560aef0acfb6f5f138075214bb5378ce974dea9e8b60b8040c5"
     },
     {
       "path": "src/modules/jobs.js",
@@ -1199,6 +1199,15 @@
         "src/modules/index.js"
       ],
       "previousSha256": "e691de40f9aba6658f95419e12b6843cbd697aa1e5e198ea93aaa3c1d9328bb7"
+    },
+    {
+      "date": "2026-12-24",
+      "authorizedBy": "Curium (2026-12-24 13:58 Taipei: 「繼續」) after pavane-explorer was proposed in the Pavane SDK project thread; the seal itself was not named, review it with the PR",
+      "reason": "#386: register the read-only org.estampes.pavane-explorer module in the built-in module list",
+      "files": [
+        "src/modules/index.js"
+      ],
+      "previousSha256": "9d6b0d9a5a1dc06130c2249eca6ca222ba9b6516d4d4f49bc7cd9782be643857"
     }
   ]
 }

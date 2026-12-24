@@ -250,6 +250,29 @@ test("disabled: nothing runs, stored designs stay, and enabling brings them back
   await s.job("check_design", { design: id });
 });
 
+const EXPLORER = "org.estampes.pavane-explorer";
+test("the explorer only reads: approval, listing, a card per condition and a history plot, with the engine gone", async (t) => {
+  const s = await designed(t, { search: ({ ok }) => ok({ status: "OK", termination: "max_evals", partial: false, evals: 3, best, elapsed_s: 1,
+    history: [{ ...row, score: null }, { ...row, eval: 1, score: -0.2 }, { ...row, eval: 2, score: -0.5 }], binding: { ...binding(IR, {}), seed: 0 }, independently_verified: false }) });
+  await s.job("check_design", { design: s.id });
+  await s.job("size_search", { design: s.id, variables });
+  const look = (capability, params = {}, extra = {}) => s.h.router.execute({ module: EXPLORER, capability, params, ...extra });
+  await s.change("enable", GRAPH);
+  await s.change("enable", EXPLORER);
+  configure({ client: null });
+  const before = JSON.stringify([await s.stored("design"), await s.stored("check"), await s.stored("search")]);
+  assert.deepEqual((await look("list_designs")).data.designs, [{ design_id: s.id, name: "amp", verdict: "FAIL", check_stale: false, search_state: "complete", search_stale: false }]);
+  const card = await look("show_design", { design: s.id }, { newCanvas: {} });
+  const rows = canvasObjects(card.entry).find((o) => o.type === "info-card").props.rows;
+  assert.equal(rows.filter((r) => r.value.startsWith("dc_gain_db ") && !r.label.startsWith("規格")).length, 2, "one row per condition reading");
+  const plot = await look("show_history", { design: s.id }, { newCanvas: {} });
+  assert.equal(plot.data.points, 2);
+  assert.ok(plot.scene.created.length > 0);
+  assert.equal(JSON.stringify([await s.stored("design"), await s.stored("check"), await s.stored("search")]), before);
+  await s.change("disable", PAVANE);
+  await assert.rejects(look("list_designs"), /not enabled/);
+});
+
 // ---- the real engine ---------------------------------------------------------
 const sdk = process.env.PAVANE_SDK_SRC ?? "";
 const real = sdk && existsSync(join(sdk, "pavane_sdk")) && spawnSync("ngspice", ["-v"]).status === 0;
