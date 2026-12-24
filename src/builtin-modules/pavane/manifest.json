@@ -9,7 +9,7 @@
   "descriptionI18n": {
     "zh-TW": "用 ngspice 模擬類比電路、依規格檢查並搜尋元件尺寸。Pavane SDK 在另一個離線沙箱中執行。模擬結果是證據，不代表設計已驗證。"
   },
-  "version": "1.0.0",
+  "version": "1.1.0",
   "publisher": {
     "name": "Estampes Project",
     "url": "https://github.com/Curium-3391/Estampes"
@@ -1662,6 +1662,45 @@
         "search"
       ],
       "partialOnCancel": true
+    },
+    {
+      "id": "delete_design",
+      "title": "Delete a design",
+      "titleI18n": {
+        "zh-TW": "刪除設計"
+      },
+      "description": "Delete a saved design with its check and search results, for good. First call without confirm: nothing is deleted and you get what would go and a confirm code. Ask the user, and only when they agree call again with that code. Never delete a design the user did not agree to.",
+      "target": "none",
+      "needs": [
+        "module.storage.write"
+      ],
+      "writes": [
+        "design",
+        "check",
+        "search"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "design": { "type": "string", "maxLength": 15, "pattern": "^md:[0-9a-f]{12}$" },
+          "confirm": { "type": "string", "maxLength": 80, "description": "The code from the first call, sent only after the user agreed" }
+        },
+        "required": ["design"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "design_id": { "type": "string", "maxLength": 15, "pattern": "^md:[0-9a-f]{12}$" },
+          "name": { "type": "string", "maxLength": 120 },
+          "check_result": { "type": "boolean" },
+          "search_result": { "type": "boolean" },
+          "deleted": { "type": "boolean" },
+          "confirm": { "type": "string", "maxLength": 80 }
+        },
+        "required": ["design_id", "name", "check_result", "search_result", "deleted"]
+      }
     },
     {
       "id": "show_result",

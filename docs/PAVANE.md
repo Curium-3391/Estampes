@@ -20,6 +20,7 @@ When `ESTAMPES_PAVANE_SOCKET` is set, `/healthz` shows `pavane` with the SDK and
 | `save_design` | background job | stores a circuit, criteria and conditions; the job's `models` names a new design |
 | `check_design` | background job | hard circuit rules, then every condition, then each criterion |
 | `size_search` | background job | searches parameter values within your bounds, same topology |
+| `delete_design` | at once | deletes a design with its check and search results, in two steps |
 | `show_result` | at once | information card for a design: last check, last search, out of date or not |
 
 A circuit is SPICE netlist text (the SDK's allow-list parser) or `circuit-ir/1` JSON.
@@ -33,7 +34,9 @@ A circuit is SPICE netlist text (the SDK's allow-list parser) or `circuit-ir/1` 
 
 ## Stored data
 
-Three models, readable by another module only if you approve it (#389): `design` (by name, at most 16), `check` and `search` (one per design, updated in place). A result is out of date when the hashes it was made for differ from the design's. Designs cannot be deleted yet; saving under an existing name replaces one.
+Three models, readable by another module only if you approve it (#389): `design` (by name, at most 16), `check` and `search` (one per design, updated in place). A result is out of date when the hashes it was made for differ from the design's. Saving under an existing name replaces a design.
+
+`delete_design` first only reports what would be deleted and returns a `confirm` code; the assistant asks you, then calls it again with that code. This is a step for the assistant, not a button, so the server cannot prove you answered. Deleting frees the design's place among the 16 and cannot be undone. The server keeps an empty marker in place of each deleted record; earlier values remain in the storage engine's history until it compacts it.
 
 A cancelled or timed-out search keeps what the engine had reported, marked `partial`. A refused search stores nothing: the job fails with the engine's reasons. An earlier best candidate is never replaced by a result without one.
 
