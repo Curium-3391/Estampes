@@ -73,10 +73,14 @@ async function showHistory(p, ctx) {
   }
   if (!points.length) throw new Error("no evaluation of this search produced a score");
   const stale = isStale(design, search);
-  if (typeof ctx.use !== "function") throw new Error("drawing needs the Graph module, which is not available to this call");
-  const built = await ctx.use("org.estampes.graph", "plot_points", { points, style: points.length > 1 ? "line" : "dots",
-    label: cut((stale ? "已過期 " : "") + design.value.name + " 最佳分數（模擬）", 64) });
-  return { operations: built.operations, method: "best score so far per evaluation of the stored Pavane search", data: { design_id: p.design, stale, points: points.length },
+  // Its own axes, fitted to these points: axes already on the canvas have other ranges and would leave the plot outside them.
+  const span = (values) => { const lo = Math.min(...values), hi = Math.max(...values), pad = (hi - lo || 1) * 0.1; return [lo - pad, hi + pad]; };
+  const operations = [
+    { op: "object.create", ref: "axes", type: "axes-2d", props: { xRange: span(points.map((p) => p[0])), yRange: span(points.map((p) => p[1])), xLabel: "評估次數", yLabel: "最佳分數" } },
+    { op: "object.create", type: "shape", label: cut((stale ? "已過期 " : "") + design.value.name + " 最佳分數（模擬）", 64),
+      props: { kind: points.length > 1 ? "polyline" : "dots", space: "frame", frame: "$axes", points, style: { color: "blue" } } },
+  ];
+  return { operations, method: "best score so far per evaluation of the stored Pavane search", data: { design_id: p.design, stale, points: points.length },
     summary: cut(design.value.name + ": " + points.length + " point(s), best score " + shown(best) + (stale ? " (out of date)" : "") + "; a search score, not a verification", 300) };
 }
 

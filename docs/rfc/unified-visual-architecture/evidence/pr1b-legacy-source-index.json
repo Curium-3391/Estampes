@@ -1202,7 +1202,7 @@
     },
     {
       "date": "2026-12-24",
-      "authorizedBy": "Curium (2026-12-24 13:58 Taipei: 「繼續」) after pavane-explorer was proposed in the Pavane SDK project thread; the seal itself was not named, review it with the PR",
+      "authorizedBy": "Curium (2026-12-24 13:58 Taipei: 「繼續」) after pavane-explorer was proposed in the Pavane SDK project thread; this seal change approved by Curium in the Estampes project (2026-12-24 15:19 Taipei: 「同意」, to a proposal that named src/modules/index.js and the explorer reading Pavane data)",
       "reason": "#386: register the read-only org.estampes.pavane-explorer module in the built-in module list",
       "files": [
         "src/modules/index.js"

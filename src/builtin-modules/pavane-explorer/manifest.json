@@ -25,7 +25,6 @@
   },
   "permissions": [
     "module.models.read",
-    "canvas.read",
     "canvas.write",
     "workspace.write"
   ],
@@ -212,11 +211,10 @@
       "titleI18n": {
         "zh-TW": "畫出搜尋歷程"
       },
-      "description": "Plot the best score found so far at each evaluation of a design's last size search (score 0 or more: every criterion met at the nominal search conditions; not a verification). Uses the Graph module.",
+      "description": "Plot the best score found so far at each evaluation of a design's last size search (score 0 or more: every criterion met at the nominal search conditions; not a verification). Draws its own axes, so prefer a new canvas when the current one already has a plot.",
       "target": "document-or-new",
       "needs": [
         "module.models.read",
-        "canvas.read",
         "canvas.write",
         "workspace.write"
       ],
@@ -279,13 +277,7 @@
           "stale",
           "points"
         ]
-      },
-      "uses": [
-        {
-          "module": "org.estampes.graph",
-          "capability": "plot_points"
-        }
-      ]
+      }
     }
   ]
 }

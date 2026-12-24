@@ -257,7 +257,6 @@ test("the explorer only reads: approval, listing, a card per condition and a his
   await s.job("check_design", { design: s.id });
   await s.job("size_search", { design: s.id, variables });
   const look = (capability, params = {}, extra = {}) => s.h.router.execute({ module: EXPLORER, capability, params, ...extra });
-  await s.change("enable", GRAPH);
   await s.change("enable", EXPLORER);
   configure({ client: null });
   const before = JSON.stringify([await s.stored("design"), await s.stored("check"), await s.stored("search")]);
@@ -267,7 +266,15 @@ test("the explorer only reads: approval, listing, a card per condition and a his
   assert.equal(rows.filter((r) => r.value.startsWith("dc_gain_db ") && !r.label.startsWith("規格")).length, 2, "one row per condition reading");
   const plot = await look("show_history", { design: s.id }, { newCanvas: {} });
   assert.equal(plot.data.points, 2);
-  assert.ok(plot.scene.created.length > 0);
+  // Again on a canvas that already has axes with other ranges: the history stays on axes of its own, and Graph is only needed for that first plot.
+  await s.change("enable", GRAPH);
+  const other = await s.h.router.execute({ module: GRAPH, capability: "plot_function", params: { expression: "sin(x)" }, newCanvas: {} });
+  for (const drawn of [plot, await look("show_history", { design: s.id }, { canvas: other.entry.imageId })]) {
+    const objects = canvasObjects(drawn.entry);
+    const line = objects.find((o) => o.type === "shape");
+    const { xRange, yRange } = objects.find((o) => o.id === line.props.frame).props;
+    assert.ok(line.props.points.every(([x, y]) => x >= xRange[0] && x <= xRange[1] && y >= yRange[0] && y <= yRange[1]), "every point is inside its axes");
+  }
   assert.equal(JSON.stringify([await s.stored("design"), await s.stored("check"), await s.stored("search")]), before);
   await s.change("disable", PAVANE);
   await assert.rejects(look("list_designs"), /not enabled/);
