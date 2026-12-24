@@ -13,6 +13,10 @@
 // id order (so two changes over the same instances in opposite order cannot wait on each other); a second writer to the same records
 // could not be seen by those locks, so a second store over the same records is refused.
 //
+// Deleting (commit's counterpart, `remove`) leaves a tombstone: the record store has no removal, so the record stays with no value and no
+// history, and counts nowhere. An id is used again only when the store is at its total: the oldest tombstone is then taken for the new
+// instance, continuing its revision so that a change prepared against the deleted one still conflicts.
+//
 // The history (the last few commands per instance, with the value each replaced) is bounded by size, so a record stays far below the
 // UVA document limit. A command id older than that history is no longer recognised.
 import { randomBytes } from "node:crypto";
@@ -44,7 +48,7 @@ export function createModelStore({ records, total = DEFAULT_TOTAL, now = () => n
 
   // A record this module may open: its own, and of a version it declares it can read. Anything else is left exactly as it is.
   function open(record, type, module) {
-    if (!record) throw new ModelError("no model instance", "not-found");
+    if (!record || record.deleted) throw new ModelError("no model instance", "not-found");
     if (record.owner.module !== module) throw new ModelError("that instance belongs to another module", "forbidden");
     if (record.type.model !== type.id) throw new ModelError("that instance is a " + record.type.model + ", not a " + type.id, "wrong-type");
     const readable = new Set([type.dataVersion, ...(type.readsVersions ?? [])]);
@@ -60,12 +64,22 @@ export function createModelStore({ records, total = DEFAULT_TOTAL, now = () => n
     return out;
   };
   const trim = (history, type) => trimHistory(history, type.maxBytes ?? 16384);
+  // Where a new instance goes: a fresh id, or once the store holds `total` records the oldest deleted one.
+  async function slot(id = null) {
+    const all = [];
+    for (const key of await records.list("model")) { const r = await records.read("model", key); if (r) all.push(r); }
+    if (all.filter((r) => !r.deleted).length >= total) throw new ModelError("the store holds the most model instances it allows (" + total + ")", "limit");
+    const dead = all.filter((r) => r.deleted);
+    const reuse = id ? dead.find((r) => r.id === id) ?? null : all.length >= total ? dead.sort((a, b) => a.updatedAt.localeCompare(b.updatedAt))[0] ?? null : null;
+    return { id: id ?? reuse?.id ?? await fresh(), revision: (reuse?.revision ?? 0) + 1 };
+  }
   const view = (r) => ({ id: r.id, module: r.owner.module, model: r.type.model, dataVersion: r.type.dataVersion, revision: r.revision, value: clone(r.value), updatedAt: r.updatedAt, ...(r.partial ? { partial: true } : {}) });
 
   const api = {
     // type: the manifest's model type of `module`. Returns the new instance.
     // `partial` (#390): the value is what a stopped job had so far. It holds until the next change.
-    async create({ module, type, value, commandId, by = "assistant", partial = false }) {
+    create: (input) => withLocks(["new"], () => api.createNow(input)),
+    async createNow({ module, type, value, commandId, by = "assistant", partial = false }) {
       const checked = checkValue(type, value);
       const existing = await api.list({ module, model: type.id, raw: true });
       // The same command id again: the instance it made, not another one.
@@ -75,10 +89,9 @@ export function createModelStore({ records, total = DEFAULT_TOTAL, now = () => n
         return view(again);
       }
       if (existing.length >= (type.maxInstances ?? 32)) throw new ModelError(module + " already has " + existing.length + " " + type.id + " instances (the type allows " + (type.maxInstances ?? 32) + ")", "limit");
-      if ((await records.list("model")).length >= total) throw new ModelError("the store holds the most model instances it allows (" + total + ")", "limit");
-      const id = await fresh(), at = now();
-      const record = { schema: MODEL_SCHEMA, id, owner: { module }, type: { model: type.id, dataVersion: type.dataVersion }, revision: 1, createdAt: at, updatedAt: at, value: checked, ...(partial ? { partial: true } : {}),
-        history: [{ revision: 1, commandId: commandId ?? null, by, at, kind: "create", sig: sigOf(checked) }] };
+      const { id, revision } = await slot(), at = now();
+      const record = { schema: MODEL_SCHEMA, id, owner: { module }, type: { model: type.id, dataVersion: type.dataVersion }, revision, createdAt: at, updatedAt: at, value: checked, ...(partial ? { partial: true } : {}),
+        history: [{ revision, commandId: commandId ?? null, by, at, kind: "create", sig: sigOf(checked) }] };
       await records.writeMany([{ kind: "model", id, value: record, line: { kind: "create", commandId: commandId ?? null } }]);
       return view(record);
     },
@@ -86,17 +99,18 @@ export function createModelStore({ records, total = DEFAULT_TOTAL, now = () => n
     // #85 V3-B: puts an instance from a bundle on this server under the id it had (derived objects name it as their source). Never
     // overwrites: an id that is already here is left exactly as it is and reported. The value is checked against the module's type now;
     // history starts again at revision 1 (a bundle does not carry history).
-    async restore({ module, type, id, value, partial = false }) {
+    restore: (input) => withLocks(["new"], () => api.restoreNow(input)),
+    async restoreNow({ module, type, id, value, partial = false }) {
       if (typeof id !== "string" || !/^md:[0-9a-f]{12}$/.test(id)) throw new ModelError("not an instance id", "invalid");
       const have = await records.read("model", id);
-      if (have) return { status: "exists", same: have.owner.module === module && have.type.model === type.id && sigOf(have.value) === sigOf(value) };
+      if (have && !have.deleted) return { status: "exists", same: have.owner.module === module && have.type.model === type.id && sigOf(have.value) === sigOf(value) };
       const checked = checkValue(type, value);
       const existing = await api.list({ module, model: type.id, raw: true });
       if (existing.length >= (type.maxInstances ?? 32)) throw new ModelError(module + " already has " + existing.length + " " + type.id + " instances (the type allows " + (type.maxInstances ?? 32) + ")", "limit");
-      if ((await records.list("model")).length >= total) throw new ModelError("the store holds the most model instances it allows (" + total + ")", "limit");
+      const { revision } = await slot(id);
       const at = now();
-      const record = { schema: MODEL_SCHEMA, id, owner: { module }, type: { model: type.id, dataVersion: type.dataVersion }, revision: 1, createdAt: at, updatedAt: at, value: checked, ...(partial ? { partial: true } : {}),
-        history: [{ revision: 1, commandId: "import:" + id, by: "import", at, kind: "create", sig: sigOf(checked) }] };
+      const record = { schema: MODEL_SCHEMA, id, owner: { module }, type: { model: type.id, dataVersion: type.dataVersion }, revision, createdAt: at, updatedAt: at, value: checked, ...(partial ? { partial: true } : {}),
+        history: [{ revision, commandId: "import:" + id, by: "import", at, kind: "create", sig: sigOf(checked) }] };
       await records.writeMany([{ kind: "model", id, value: record, line: { kind: "create", commandId: "import:" + id } }]);
       return { status: "restored", instance: view(record) };
     },
@@ -104,7 +118,7 @@ export function createModelStore({ records, total = DEFAULT_TOTAL, now = () => n
     // One instance as a bundle carries it (owner, type, revision, value; no history), or null. Needs no module to be loaded.
     async peek(id) {
       const r = typeof id === "string" ? await records.read("model", id) : null;
-      return r ? { id: r.id, module: r.owner.module, model: r.type.model, dataVersion: r.type.dataVersion, revision: r.revision, value: clone(r.value), ...(r.partial ? { partial: true } : {}) } : null;
+      return r && !r.deleted ? { id: r.id, module: r.owner.module, model: r.type.model, dataVersion: r.type.dataVersion, revision: r.revision, value: clone(r.value), ...(r.partial ? { partial: true } : {}) } : null;
     },
 
     async read({ module, type, id }) { return view(open(await records.read("model", id), type, module)); },
@@ -114,7 +128,7 @@ export function createModelStore({ records, total = DEFAULT_TOTAL, now = () => n
       const out = [];
       for (const id of await records.list("model")) {
         const r = await records.read("model", id);
-        if (r && r.owner.module === module && (model === undefined || r.type.model === model)) out.push(raw ? r : { id: r.id, model: r.type.model, dataVersion: r.type.dataVersion, revision: r.revision, updatedAt: r.updatedAt, ...(r.partial ? { partial: true } : {}) });
+        if (r && !r.deleted && r.owner.module === module && (model === undefined || r.type.model === model)) out.push(raw ? r : { id: r.id, model: r.type.model, dataVersion: r.type.dataVersion, revision: r.revision, updatedAt: r.updatedAt, ...(r.partial ? { partial: true } : {}) });
       }
       return out;
     },
@@ -125,7 +139,7 @@ export function createModelStore({ records, total = DEFAULT_TOTAL, now = () => n
       for (const id of await records.list("model")) {
         if (out.length >= limit) break;
         const r = await records.read("model", id);
-        if (r) out.push({ id: r.id, module: r.owner.module, model: r.type.model, dataVersion: r.type.dataVersion, revision: r.revision, bytes: bytes(r.value), updatedAt: r.updatedAt });
+        if (r && !r.deleted) out.push({ id: r.id, module: r.owner.module, model: r.type.model, dataVersion: r.type.dataVersion, revision: r.revision, bytes: bytes(r.value), updatedAt: r.updatedAt });
       }
       return out;
     },
@@ -162,12 +176,35 @@ export function createModelStore({ records, total = DEFAULT_TOTAL, now = () => n
       });
     },
 
+    // Deletes instances. changes: [{ id, type, expectedRevision }]. All or nothing, and not undoable: the value and history are dropped.
+    async remove({ module, commandId, by = "assistant", changes }) {
+      if (!commandId) throw new ModelError("a change needs a command id", "input");
+      if (!changes?.length) throw new ModelError("nothing to delete", "input");
+      const ids = changes.map((c) => c.id);
+      if (new Set(ids).size !== ids.length) throw new ModelError("an instance appears twice in one change", "input");
+      return withLocks(ids, async () => {
+        const current = [];
+        for (const c of changes) current.push(open(await records.read("model", c.id), c.type, module));
+        const stale = staleOf(changes, current);
+        if (stale.length) throw new ModelError("changed since revision " + stale.map((s) => s.id + "@" + s.expectedRevision).join(", ") + "; read it again and retry", "conflict", { stale });
+        const at = now();
+        const entries = current.map((r) => {
+          const revision = r.revision + 1;
+          const next = { schema: MODEL_SCHEMA, id: r.id, owner: r.owner, type: r.type, revision, createdAt: r.createdAt, updatedAt: at, deleted: true, value: {},
+            history: [{ revision, commandId, by, at, kind: "delete" }] };
+          return { kind: "model", id: r.id, value: next, line: { kind: "delete", commandId, revision } };
+        });
+        await records.writeMany(entries);
+        return { status: "applied", instances: entries.map((e) => ({ id: e.id, module, model: e.value.type.model, revision: e.value.revision, deleted: true })) };
+      });
+    },
+
     // Undo what `commandId` wrote: only while it is still the latest change of every instance it touched. A new change with its own
     // command id and the revision it checked; if anyone changed an instance since, it is a conflict and nothing is written.
     async undo({ module, types, commandId, undoCommandId, by = "assistant" }) {
       if (!undoCommandId) throw new ModelError("an undo needs its own command id", "input");
       const ids = [];
-      for (const id of await records.list("model")) { const r = await records.read("model", id); if (r?.owner.module === module && r.history.some((h) => h.commandId === commandId)) ids.push(id); }
+      for (const id of await records.list("model")) { const r = await records.read("model", id); if (r && !r.deleted && r.owner.module === module && r.history.some((h) => h.commandId === commandId)) ids.push(id); }
       if (!ids.length) throw new ModelError("no instance of " + module + " has a change with command id " + commandId + " in its history", "not-found");
       return withLocks(ids, async () => {
         const current = [];

@@ -151,6 +151,7 @@ async function checkDesign(p, ctx) {
   ctx.progress?.("simulating " + design.value.conditions.length + " condition(s)");
   const r = await engine().run("check", { ir: design.ir, spec: specOf(design.value), analysis: analysisOf(design.value) }, { timeoutMs: CHECK_MS, signal: ctx.signal });
   const value = checkValue(design, r);
+  await readDesign(ctx, p.design); // deleted while simulating: nothing to store a result for
   const existing = await findBy(modelsOf(ctx), "check", (v) => v.design_id === design.design.id);
   return { ...change("check", existing, value),
     data: { design_id: value.design_id, verdict: value.verdict, reason: value.reason, independently_verified: false, meaning: MEANING_CHECK },
@@ -217,6 +218,7 @@ async function sizeSearch(p, ctx) {
     if (!hash) throw new Error("the circuit engine did not identify the best candidate");
     best = bestOf(r.best, hash);
   }
+  await readDesign(ctx, p.design); // deleted while searching
   const state = r.termination === "max_evals" ? "complete" : r.best ? "partial" : "failed";
   const rows = (r.history ?? []).map(historyRow);
   const value = { ...base, state, termination: r.termination, evals: r.evals ?? 0, elapsed_s: num(r.elapsed_s) ?? 0, binding: bindingOf(r.binding), best: r.best ? best : null,
@@ -227,6 +229,35 @@ async function sizeSearch(p, ctx) {
       best_candidate_id: value.best?.candidate_id ?? null, independently_verified: false, meaning: MEANING_SEARCH,
       ...(hits.length ? { at_bounds: hits, advice: cut(limitText(hits), 300) } : {}) },
     summary: cut(design.value.name + ": search " + state + " (" + value.termination + "), " + value.evals + " evaluation(s)" + (value.best ? ", best " + value.best.candidate_id + " " + value.best.verdict_at_search : "") + "; not verified" + warning(value.best), 300) };
+}
+
+// ---- delete ------------------------------------------------------------------
+// Two steps, so there is something to show the person first: without `confirm` nothing is written and the answer says what would go;
+// with the code from that answer it goes. The code names the revisions, so anything saved since asks again. The server cannot tell
+// whether the person really answered; the capability description and this text tell the assistant to ask.
+async function deleteDesign(p, ctx) {
+  const models = modelsOf(ctx);
+  const design = await models.read("design", p.design);
+  const designs = new Set((await models.list("design")).map((d) => d.id));
+  const own = [], orphans = [];
+  for (const model of ["check", "search"]) {
+    for (const item of await models.list(model)) {
+      const one = await models.read(model, item.id);
+      // A result whose design is already gone (a job that outlived it) goes too.
+      if (one.value.design_id === design.id) own.push({ ...one, model });
+      else if (!designs.has(one.value.design_id)) orphans.push({ ...one, model });
+    }
+  }
+  const all = [{ ...design, model: "design" }, ...own];
+  const code = "delete-" + design.id.slice(3) + "-" + all.map((i) => i.revision).join(".");
+  const what = { design_id: design.id, name: design.value.name, check_result: own.some((i) => i.model === "check"), search_result: own.some((i) => i.model === "search") };
+  if (p.confirm !== code) {
+    return { data: { ...what, deleted: false, confirm: code },
+      summary: cut("NOT deleted. Ask the user whether to delete design " + design.value.name + (own.length ? " and its " + own.map((i) => i.model).join(" and ") + " result" : "") +
+        "; it cannot be undone. Only after they agree, call delete_design again with confirm " + code, 300) };
+  }
+  return { models: [...all, ...orphans].slice(0, 8).map((i) => ({ id: i.id, model: i.model, expectedRevision: i.revision, delete: true })),
+    data: { ...what, deleted: true }, summary: cut("deleted design " + design.value.name, 300) };
 }
 
 // ---- card --------------------------------------------------------------------
@@ -253,7 +284,7 @@ async function showResult(p, ctx) {
     summary: cut(design.value.name + ": " + (check ? check.verdict : "not checked") + (stale ? " (out of date)" : ""), 300) };
 }
 
-const CAPABILITIES = { simulate_netlist: simulate, save_design: saveDesign, check_design: checkDesign, size_search: sizeSearch, show_result: showResult };
+const CAPABILITIES = { simulate_netlist: simulate, save_design: saveDesign, check_design: checkDesign, size_search: sizeSearch, delete_design: deleteDesign, show_result: showResult };
 
 export async function run(capability, params, ctx) {
   const handler = CAPABILITIES[capability];
