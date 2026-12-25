@@ -4,6 +4,7 @@ The version in `package.json` is the single source of truth. Earlier milestone d
 
 ## Unreleased
 
+- Pavane results say which stage did not converge (AC or transient) and keep the four stage fields with each condition (module 1.2.0). Results stored earlier stay valid. An older Estampes refuses a check stored with these fields.
 - Pavane uses the `v3` slew bench when none is named (it used `v1`, under which a circuit slewing faster than about 1.5 V/µs on SKY130 was reported as not converged and the slew rate was not judged). Designs saved earlier keep `v1`; save them again to change.
 - Pavane: the pinned SDK moves to `16c2b10` (rebuild the sidecar image). A size search with a fixed ratio inside a matched group no longer rounds a member's size twice, so searching again from its best design is accepted; such ratio members can differ beyond the 6th digit from before.
 - Module views (#402): opening a panel again no longer leaves it on older stored data while the answer names newer data. An open card reads the surface again on a new tool result, what a view writes back no longer makes its instance the latest one, and `manage_surface_panels` takes `models` to name the instance to show. Tested with the scripted host only.

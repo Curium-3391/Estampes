@@ -16,4 +16,12 @@ export const modelName = (id) => (id === "level1" ? "Level-1" : id === "sky130" 
 
 // The engine says per condition whether the simulation converged. A verdict can be PASS over readings that did not, so this is said wherever results are.
 export const notConverged = (evidence) => (evidence ?? []).filter((e) => e.converged === false && !e.instrument_failure).length;
-export const convergenceWarning = (evidence) => { const n = notConverged(evidence); return n ? "WARNING: " + n + " of " + evidence.length + " condition(s) did not converge (converged=false); readings and verdict are unconfirmed" : ""; };
+// Which measurement stages gave no reading, where the stored evidence says (results kept before SDK 16c2b10 do not).
+export const failedStages = (evidence) => ["ac", "tran"].filter((stage) => (evidence ?? []).some((e) => e[stage + "_converged"] === false && !e.instrument_failure));
+const STAGE_NAMES = { ac: "AC", tran: "transient" };
+export const convergenceWarning = (evidence) => {
+  const n = notConverged(evidence);
+  if (!n) return "";
+  const stages = failedStages(evidence).map((stage) => STAGE_NAMES[stage]).join(" and ");
+  return "WARNING: " + n + " of " + evidence.length + " condition(s) did not converge (" + (stages || "converged=false") + "); readings and verdict are unconfirmed";
+};

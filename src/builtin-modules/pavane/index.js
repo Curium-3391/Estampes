@@ -5,7 +5,7 @@
 // hash comes from the engine. A simulation result is not a design verification.
 import { readFileSync } from "node:fs";
 import { PavaneClientError, createPavaneClient } from "../../pavane/client.js";
-import { convergenceWarning, isStale, modelName, notConverged, range, shown } from "../../pavane/results.js";
+import { convergenceWarning, isStale, modelName, notConverged, range, shown, failedStages } from "../../pavane/results.js";
 
 export const manifest = JSON.parse(readFileSync(new URL("./manifest.json", import.meta.url), "utf8"));
 
@@ -43,7 +43,8 @@ const irText = (ir) => {
 const modelNote = (result) => (result.binding?.model_id ? "，" + modelName(result.binding.model_id) + " 模型" : "");
 const cut = (s, n) => String(s ?? "").slice(0, n);
 const convergenceRows = (evidence) => (notConverged(evidence)
-  ? [{ label: "收斂警告", value: evidence.length + " 個條件中有 " + notConverged(evidence) + " 個回報未收斂（converged=false），讀值與判定尚未確認" }] : []);
+  ? [{ label: "收斂警告", value: evidence.length + " 個條件中有 " + notConverged(evidence) + " 個回報未收斂（"
+    + (failedStages(evidence).map((stage) => (stage === "ac" ? "AC 段" : "暫態段")).join("、") || "converged=false") + "），讀值與判定尚未確認" }] : []);
 const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const present = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== null && v !== undefined));
 
@@ -74,6 +75,10 @@ const analysisInput = (p) => ({ ...(p.conditions?.length ? { conditions: p.condi
 const specOf = (d) => ({ criteria: d.criteria.map(present) });
 const analysisOf = (d) => ({ conditions: d.conditions.map(present), tran_edge_check: d.tran_edge_check });
 
+// The two measurement stages apart. Absent when the SDK does not say.
+const stagesOf = (e) => Object.fromEntries(["ac", "tran"].flatMap((stage) => (typeof e[stage + "_converged"] === "boolean"
+  ? [[stage + "_converged", e[stage + "_converged"]], [stage + "_failure", e[stage + "_failure"] ? cut(e[stage + "_failure"], 64) : null]] : [])));
+
 const bindingOf = (b) => {
   if (!b) return null;
   const { evidence_refs: _refs, ...rest } = b;
@@ -84,7 +89,7 @@ const bindingOf = (b) => {
 async function simulate(p, ctx) {
   const r = await engine().run("simulate", { ...circuitOf(p), analysis: analysisInput(p) }, { timeoutMs: SIMULATE_MS, signal: ctx.signal });
   const evidence = (r.evidence ?? []).slice(0, 60).map((e, i) => ({
-    condition: i, converged: !!e.converged, instrument_failure: e.instrument_failure ? cut(e.instrument_failure, 64) : null,
+    condition: i, converged: !!e.converged, ...stagesOf(e), instrument_failure: e.instrument_failure ? cut(e.instrument_failure, 64) : null,
     metrics: Object.entries(e.observations ?? {}).filter(([name, v]) => !name.startsWith("opa.") && num(v) !== null).slice(0, 32).map(([name, value]) => ({ name: cut(name, 96), value })),
   }));
   const status = r.status === "OK" || r.status === "SIM_ERROR" ? r.status : "INVALID_INPUT";
@@ -148,7 +153,7 @@ export function checkValue(design, r) {
     design_id: design.design.id, design_revision: design.design.revision, verdict: r.verdict, reason: cut(r.reason ?? r.verdict, 64), binding: bindingOf(r.binding),
     axioms: (r.axioms ?? []).slice(0, 16).map((a) => ({ id: cut(a.id, 64), severity: a.severity, status: a.status, note: cut(a.note, 300) })),
     criteria, conditions: design.value.conditions,
-    evidence: records.slice(0, 60).map((e, i) => ({ id: cut(e.id, 200), condition: i, converged: !!e.converged, instrument_failure: e.instrument_failure ? cut(e.instrument_failure, 64) : null,
+    evidence: records.slice(0, 60).map((e, i) => ({ id: cut(e.id, 200), condition: i, converged: !!e.converged, ...stagesOf(e), instrument_failure: e.instrument_failure ? cut(e.instrument_failure, 64) : null,
       values: columns.map((m) => num(e.observations?.[m])) })),
     diagnostics: diagnosticsOf(r.diagnostics ?? r.warnings), independently_verified: false,
   };
@@ -162,7 +167,8 @@ async function checkDesign(p, ctx) {
   await readDesign(ctx, p.design); // deleted while simulating: nothing to store a result for
   const existing = await findBy(modelsOf(ctx), "check", (v) => v.design_id === design.design.id);
   // Designs saved before v3 became the default hold "v1", and keep it until they are saved again.
-  const oldBench = convergenceWarning(value.evidence) && design.value.tran_edge_check === "v1";
+  // Only the transient stage depends on the bench.
+  const oldBench = design.value.tran_edge_check === "v1" && value.evidence.some((e) => !e.converged && !e.instrument_failure && e.tran_converged !== true);
   const warned = convergenceWarning(value.evidence) + (oldBench ? "; this design uses slew bench v1, save it again with tran_edge_check v3" : "");
   return { ...change("check", existing, value),
     data: { design_id: value.design_id, verdict: value.verdict, reason: value.reason, independently_verified: false, meaning: cut(warned ? warned + ". Not a design verification" : MEANING_CHECK, 200) },

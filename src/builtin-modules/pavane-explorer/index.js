@@ -1,14 +1,15 @@
 // A read-only view of what the Pavane engine module stored: designs, checks and searches, read through ctx.shared (#389).
 // It runs no engine, writes no model and computes no verdict or hash.
 import { readFileSync } from "node:fs";
-import { convergenceWarning, isStale, modelName, notConverged, range, shown } from "../../pavane/results.js";
+import { convergenceWarning, isStale, modelName, notConverged, range, shown, failedStages } from "../../pavane/results.js";
 
 export const manifest = JSON.parse(readFileSync(new URL("./manifest.json", import.meta.url), "utf8"));
 
 const modelNote = (result) => (result.binding?.model_id ? "，" + modelName(result.binding.model_id) + " 模型" : "");
 const cut = (s, n) => String(s ?? "").slice(0, n);
 const convergenceRows = (evidence) => (notConverged(evidence)
-  ? [{ label: "收斂警告", value: evidence.length + " 個條件中有 " + notConverged(evidence) + " 個回報未收斂（converged=false），讀值與判定尚未確認" }] : []);
+  ? [{ label: "收斂警告", value: evidence.length + " 個條件中有 " + notConverged(evidence) + " 個回報未收斂（"
+    + (failedStages(evidence).map((stage) => (stage === "ac" ? "AC 段" : "暫態段")).join("、") || "converged=false") + "），讀值與判定尚未確認" }] : []);
 const shared = (ctx) => {
   if (!ctx.shared) throw new Error("the circuit engine's results cannot be read; enable org.estampes.pavane and approve this module in the Store");
   return ctx.shared;

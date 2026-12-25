@@ -196,6 +196,24 @@ test("readings that did not converge are said in the replies and on the card", a
   assert.match(r.summary, /did not converge/);
 });
 
+test("the stage that did not converge is named, and kept with the result", async (t) => {
+  const stages = { converged: false, ac_converged: true, tran_converged: false, ac_failure: null, tran_failure: "TRAN_NOT_SETTLED" };
+  const engine = await fakeEngine(t, {
+    simulate: ({ ok, params }) => ok({ status: "OK", evidence: [{ id: "ev-1", instrument_failure: null, observations: { dc_gain_db: 40 }, ...stages }], binding: binding(params.ir), independently_verified: false }),
+    check: ({ ok, params }) => ok({ ...checkReply(params), evidence: checkReply(params).evidence.map((e) => ({ ...e, ...stages })) }),
+  });
+  const s = await setup(t, engine.path);
+  await s.change("enable", PAVANE);
+  const r = await s.run("simulate_netlist", { ir_json: JSON.stringify(IR) });
+  assert.match(r.summary, /did not converge \(transient\)/);
+  assert.equal(r.data.evidence[0].tran_failure, "TRAN_NOT_SETTLED");
+  const design = (await s.job("save_design", { name: "ota", ir_json: JSON.stringify(IR), criteria: CRITERIA })).models[0].id;
+  await s.job("check_design", { design });
+  const [stored] = await s.stored("check");
+  assert.equal(stored.value.evidence[0].tran_converged, false);
+  assert.equal(stored.value.evidence[0].ac_converged, true);
+});
+
 test("the v3 slew bench is named unless the caller names another, and an older v1 design says so", async (t) => {
   const engine = await fakeEngine(t, { check: ({ ok, params }) => ok({ ...checkReply(params), evidence: checkReply(params).evidence.map((e) => ({ ...e, converged: params.analysis.tran_edge_check !== "v1" })) }) });
   const s = await setup(t, engine.path);
