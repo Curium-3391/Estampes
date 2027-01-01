@@ -9,7 +9,7 @@
   "descriptionI18n": {
     "zh-TW": "用 ngspice 模擬類比電路、依規格檢查並搜尋元件尺寸。Pavane SDK 在另一個離線沙箱中執行。模擬結果是證據，不代表設計已驗證。"
   },
-  "version": "1.2.0",
+  "version": "1.3.0",
   "publisher": {
     "name": "Estampes Project",
     "url": "https://github.com/Curium-3391/Estampes"
@@ -608,6 +608,44 @@
               ]
             }
           },
+          "effective_analysis": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "conditions": {
+                "type": "array",
+                "maxItems": 60,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "process_corner": {
+                      "type": "string",
+                      "maxLength": 16
+                    },
+                    "temp_c": {
+                      "type": "number"
+                    },
+                    "vsupp_v": {
+                      "type": "number"
+                    }
+                  }
+                }
+              },
+              "tran_edge_check": {
+                "type": "string",
+                "enum": [
+                  "v1",
+                  "v2",
+                  "v3"
+                ]
+              }
+            },
+            "required": [
+              "conditions",
+              "tran_edge_check"
+            ]
+          },
           "independently_verified": {
             "const": false
           }
@@ -882,6 +920,67 @@
                   "eval": {
                     "type": "integer",
                     "minimum": 0
+                  },
+                  "evidence": {
+                    "type": "array",
+                    "maxItems": 60,
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "condition": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "converged": {
+                          "type": "boolean"
+                        },
+                        "ac_converged": {
+                          "type": "boolean"
+                        },
+                        "tran_converged": {
+                          "type": "boolean"
+                        },
+                        "ac_failure": {
+                          "oneOf": [
+                            {
+                              "type": "string",
+                              "maxLength": 64
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "tran_failure": {
+                          "oneOf": [
+                            {
+                              "type": "string",
+                              "maxLength": 64
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "instrument_failure": {
+                          "oneOf": [
+                            {
+                              "type": "string",
+                              "maxLength": 64
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "condition",
+                        "converged",
+                        "instrument_failure"
+                      ]
+                    }
                   }
                 },
                 "required": [
@@ -1002,6 +1101,96 @@
                 "code",
                 "message",
                 "path"
+              ]
+            }
+          },
+          "effective_analysis": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "conditions": {
+                "type": "array",
+                "maxItems": 60,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "process_corner": {
+                      "type": "string",
+                      "maxLength": 16
+                    },
+                    "temp_c": {
+                      "type": "number"
+                    },
+                    "vsupp_v": {
+                      "type": "number"
+                    }
+                  }
+                }
+              },
+              "tran_edge_check": {
+                "type": "string",
+                "enum": [
+                  "v1",
+                  "v2",
+                  "v3"
+                ]
+              }
+            },
+            "required": [
+              "conditions",
+              "tran_edge_check"
+            ]
+          },
+          "strategy": {
+            "type": "string",
+            "enum": [
+              "joint",
+              "coordinate"
+            ]
+          },
+          "at_bounds": {
+            "type": "array",
+            "maxItems": 32,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "component": {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                "match": {
+                  "type": "array",
+                  "maxItems": 31,
+                  "items": {
+                    "type": "string",
+                    "maxLength": 64
+                  }
+                },
+                "param": {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                "bound": {
+                  "type": "string",
+                  "enum": [
+                    "min",
+                    "max"
+                  ]
+                },
+                "value": {
+                  "type": "number"
+                },
+                "model_limit": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "component",
+                "param",
+                "bound",
+                "value"
               ]
             }
           },
@@ -1141,7 +1330,7 @@
               "v2",
               "v3"
             ],
-            "description": "Slew-rate bench; default v3"
+            "description": "Slew-rate bench; left out, the engine chooses"
           }
         }
       },
@@ -1270,6 +1459,44 @@
           "model_id": {
             "type": "string",
             "maxLength": 64
+          },
+          "effective_analysis": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "conditions": {
+                "type": "array",
+                "maxItems": 60,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "process_corner": {
+                      "type": "string",
+                      "maxLength": 16
+                    },
+                    "temp_c": {
+                      "type": "number"
+                    },
+                    "vsupp_v": {
+                      "type": "number"
+                    }
+                  }
+                }
+              },
+              "tran_edge_check": {
+                "type": "string",
+                "enum": [
+                  "v1",
+                  "v2",
+                  "v3"
+                ]
+              }
+            },
+            "required": [
+              "conditions",
+              "tran_edge_check"
+            ]
           },
           "independently_verified": {
             "const": false
@@ -1423,7 +1650,7 @@
               "v2",
               "v3"
             ],
-            "description": "Slew-rate bench; default v3"
+            "description": "Slew-rate bench; left out, the engine chooses"
           }
         },
         "required": [
@@ -1658,7 +1885,8 @@
             "type": "number",
             "minimum": 0.01,
             "maximum": 2
-          }
+          },
+          "strategy": {"type": "string", "enum": ["joint", "coordinate"], "description": "How the search moves: joint, all variables together (the engine default), or coordinate, one at a time"}
         },
         "required": [
           "design",
