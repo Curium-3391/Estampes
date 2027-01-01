@@ -34,6 +34,7 @@
       "target": "none",
       "needs": [],
       "description": "List the stored flows (id, name, revision, node and edge counts); archived ones only with includeArchived. Read-only.",
+      "keywords": ["流程清單", "列出流程"],
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -54,6 +55,7 @@
       "target": "none",
       "needs": [],
       "description": "Read one flow: graph, revision, validity, the plan and each node's last result (shortened). Read-only.",
+      "keywords": ["流程內容", "流程狀態"],
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -78,6 +80,7 @@
       "target": "none",
       "needs": [],
       "description": "List the capabilities that can be a step of a flow (enabled modules, no document needed, answer at once) with their inputs and outputs. Read-only.",
+      "keywords": ["可用步驟", "流程節點"],
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -94,6 +97,7 @@
       "target": "none",
       "needs": [],
       "description": "Create an empty flow with a name.",
+      "keywords": ["新增流程", "建立流程"],
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -123,6 +127,7 @@
       "target": "none",
       "needs": [],
       "description": "Change a flow with named operations against the revision you read; if it changed since, nothing is applied.",
+      "keywords": ["編輯流程", "連接步驟", "串接", "接起來"],
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -255,6 +260,7 @@
       "target": "none",
       "needs": [],
       "description": "Hide a flow (archived: true) or bring it back (false). Nothing is lost; an archived flow cannot be edited or run.",
+      "keywords": ["封存流程", "還原流程", "隱藏流程"],
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -283,6 +289,7 @@
       "target": "none",
       "needs": [],
       "description": "Undo the edit whose command id is `of`, only while it is still the latest change.",
+      "keywords": ["復原流程", "撤銷"],
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -318,6 +325,7 @@
       "target": "none",
       "needs": [],
       "description": "Run the nodes that are stale, in dependency order, through each module's own checks. Results are kept only if the flow did not change meanwhile.",
+      "keywords": ["執行流程", "跑流程"],
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,

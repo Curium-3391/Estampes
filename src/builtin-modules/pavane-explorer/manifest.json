@@ -40,6 +40,7 @@
         "zh-TW": "列出電路設計"
       },
       "description": "List the saved circuit designs with their last check verdict and search state, and whether each is out of date. Reads only.",
+      "keywords": ["電路設計清單", "列出電路"],
       "target": "none",
       "needs": [
         "module.models.read"
@@ -148,6 +149,7 @@
         "zh-TW": "顯示設計的量測"
       },
       "description": "Put a card on a document with a design's criteria and the reading of every condition from its last check. Reads only; a simulation result is not a design verification.",
+      "keywords": ["量測結果", "量測數值", "規格條件"],
       "target": "document-or-new",
       "needs": [
         "module.models.read",
@@ -217,6 +219,7 @@
         "zh-TW": "畫出搜尋歷程"
       },
       "description": "Plot the best score found so far at each evaluation of a design's last size search (score 0 or more: every criterion met at the nominal search conditions; not a verification). Draws its own axes; a canvas that already has a plot is refused, so use a new canvas then.",
+      "keywords": ["搜尋歷程", "最佳分數", "收斂曲線"],
       "target": "document-or-new",
       "needs": [
         "module.models.read",

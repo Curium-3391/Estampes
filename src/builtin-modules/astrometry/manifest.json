@@ -56,6 +56,7 @@
         "zh-TW": "解算星場"
       },
       "description": "Upload the canvas's image to Astrometry.net and find where in the sky it points. Runs in the background (30 s to a few minutes): returns a job id, check it with get_module_job. When done, named objects are marked on the canvas and the job holds centre RA/Dec, scale, rotation and radius. Scale or position hints help.",
+      "keywords": ["星圖解算", "星空", "星座", "恆星", "天體", "天文定位", "夜空照片", "plate solving"],
       "target": "document",
       "needs": [
         "canvas.write",
@@ -324,6 +325,7 @@
         "zh-TW": "畫出視野在全天的位置"
       },
       "description": "Draw an all-sky map (RA/Dec grid) with the solved field outlined, from the centre and size a solve returned. Needs no network. Without a canvas a new blank canvas is made. The outline is approximate: it ignores lens distortion and image flipping.",
+      "keywords": ["全天星圖", "視野位置", "赤經", "赤緯", "天球"],
       "target": "document-or-new",
       "needs": [
         "canvas.write",

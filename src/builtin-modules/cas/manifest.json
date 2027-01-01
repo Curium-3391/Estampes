@@ -44,6 +44,7 @@
         "cas.compute"
       ],
       "description": "Run one SymPy operation on an expression (text or LaTeX) and keep it as a cell of a notebook. Returns the exact result (plain text, LaTeX, typed AST), an approximation when numeric, and a status: exact, approximate, complex, conditional, partial (no closed form) or undefined. Never invent a result: only what this returns is verified by SymPy.",
+      "keywords": ["計算", "化簡", "展開", "因式分解", "微分", "導數", "積分", "極限", "級數", "解方程式", "矩陣", "algebra"],
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -297,6 +298,7 @@
         "cas.compute"
       ],
       "description": "Run one SymPy operation on one expression and return it as typed fields a flow can pass to another step: text (the exact result as input syntax), latex, value (a single real number) and solutions. Keeps no notebook. Use it for the steps of a flow; use calculate to keep a cell.",
+      "keywords": ["流程計算", "化簡", "微分", "積分", "解方程式", "代數", "simplify", "factor", "integrate", "derivative", "solve"],
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -490,6 +492,7 @@
         "cas.compute"
       ],
       "description": "Like compute, for a result that must be a single real number (value), so it can feed another step's number input. Fails when the result is not one.",
+      "keywords": ["數值計算", "實數"],
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -661,6 +664,7 @@
         "cas.compute"
       ],
       "description": "Define a variable or function for the whole notebook (f(x) = x^2 + a, a = 3), or give a symbol assumptions (positive, real ...). Cells that used older definitions become stale until recomputed.",
+      "keywords": ["定義變數", "定義函數", "假設"],
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -769,6 +773,7 @@
         "cas.compute"
       ],
       "description": "Read a notebook's definitions, cells, results, freshness and plot links. Without a notebook id, lists notebooks.",
+      "keywords": ["筆記本", "計算紀錄"],
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -800,6 +805,7 @@
         "cas.compute"
       ],
       "description": "Recompute one cell, or every stale cell of a notebook (at most 20), so results match the current definitions.",
+      "keywords": ["重新計算", "重算", "過期"],
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -845,6 +851,7 @@
         "workspace.write"
       ],
       "description": "Draw the result of a notebook cell as an editable function plot (y = f(x)) on the canvas's axes, or on a new canvas. Only exact or approximate real single-variable results are plotted; conditional, partial, complex or multivariable results are refused and nothing changes. A stale cell must be recomputed first. Pass object to refresh a plot this cell already made.",
+      "keywords": ["計算結果畫圖", "結果繪圖"],
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -1008,6 +1015,7 @@
         "cas.compute"
       ],
       "description": "Change notebook options. autoRefresh: when on, a change to a definition or assumption (from the calculator panel or from you) recomputes the stale cells and redraws their linked Graph plots on every canvas they are plotted on; turning it on also redraws plots that are already stale.",
+      "keywords": ["筆記本選項", "自動更新"],
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
