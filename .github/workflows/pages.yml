@@ -33,7 +33,7 @@ jobs:
           cache: npm
       - run: npm ci --omit=dev --ignore-scripts
       - run: npm run demo:build
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: dist/demo
   deploy:
