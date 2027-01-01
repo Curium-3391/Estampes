@@ -22,7 +22,7 @@ jobs:
             *) echo "::error::Unsupported publication ref"; exit 1 ;;
           esac
       - if: github.ref_type == 'tag'
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -42,7 +42,7 @@ jobs:
     runs-on: ubuntu-latest
     needs: verify
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Build and start with compose
         run: |
           cp .env.example .env
@@ -133,7 +133,7 @@ jobs:
           fi
           echo "allowed=true" >> "$GITHUB_OUTPUT"
       - if: steps.publish.outputs.allowed == 'true'
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
       - if: steps.publish.outputs.allowed == 'true'
