@@ -47,6 +47,7 @@ Then refresh the connector and **start a new conversation**; an existing one kee
 | Check | Meaning |
 | --- | --- |
 | `curl -s http://127.0.0.1:8787/healthz` shows `"cas":{"available":true,…}` | Fine. |
+| No `cas` entry at all | The calculator module is not enabled; enable it in the Store. |
 | `"available":false` with a `reason` | The `cas` container is down or its socket is missing. Only calculations fail; canvases, marks and plots keep working. |
 | `docker compose ps cas` | Should be `healthy`. If not: `docker compose logs cas`. |
 | `docker compose up -d cas` | Starts it again. |

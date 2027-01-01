@@ -69,6 +69,15 @@ jobs:
           test "$(docker inspect -f '{{.HostConfig.NetworkMode}}' estampes-cas)" = none
           test -z "$(docker inspect -f '{{json .NetworkSettings.Ports}}' estampes-cas | grep -v '^{}$')"
           test "$(docker compose exec -T cas id -u)" != 0
+          # /healthz probes a module only once it is enabled, so enable the calculator as the Store does.
+          docker compose exec -T -e KEY="$key" estampes node --input-type=module -e "
+            import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
+            const client = new Client({ name: 'smoke', version: '0' }, { versionNegotiation: { mode: 'auto' } });
+            await client.connect(new StreamableHTTPClientTransport(new URL('http://127.0.0.1:8787/mcp?key=' + process.env.KEY)));
+            const plan = await client.callTool({ name: 'prepare_module_change', arguments: { action: 'enable', module: 'org.estampes.cas' } });
+            const done = await client.callTool({ name: 'store_commit_plan', arguments: { planId: plan.structuredContent.plan.planId, consent: plan._meta['estampes/consent'].consent } });
+            if (done.structuredContent.result.state !== 'enabled') throw new Error(JSON.stringify(done));
+            await client.close();"
           curl -fsS http://127.0.0.1:8787/healthz | grep -q '"available":true'
           docker compose exec -T estampes node -e "
             import('/app/src/cas/client.js').then(async ({ createCasClient }) => {

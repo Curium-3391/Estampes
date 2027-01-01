@@ -14,6 +14,7 @@ const manifest = (id) => ({ schema: "estampes.module/1", id, name: "Stand-in", d
   category: "diagram", coreCompatibility: ">=0.10.0 <1.0.0", permissions: ["canvas.read"], runtime: { kind: "builtin", entry: "x" },
   capabilities: [{ id: "noop", title: "noop", description: "Does nothing.", target: "none", inputSchema: { type: "object", properties: {}, additionalProperties: false } }] });
 const host = async (builtins) => createModuleHost({ storageDir: await mkdtemp(join(tmpdir(), "hooks-")), coreVersion: "0.10.0", builtins, canvases: { ensure: ensureImage, create: async (o) => createBlankCanvas(o), save: async () => {} } });
+const change = async (h, action, id) => { const plan = await h.lifecycle.prepare(action, id); await h.lifecycle.commit(plan.planId, { consent: plan.consent }); };
 
 test("init runs once per module with the context, health is reported under the module's key, a module without hooks is skipped", async () => {
   const seen = [];
@@ -22,7 +23,20 @@ test("init runs once per module with the context, health is reported under the m
   const h = await host([a, b]);
   await h.initBuiltins({ marker: 1 });
   assert.deepEqual(seen, [{ marker: 1 }]);
+  await change(h, "enable", "org.example.a");
   assert.deepEqual(await h.health(), { a: { available: true } });
+});
+
+test("health is asked only of enabled modules, and follows enabling and disabling", async () => {
+  let asked = 0;
+  const a = { manifest: manifest("org.example.a"), run: () => ({}), healthKey: "a", health: async () => { asked++; return { available: true }; } };
+  const h = await host([a]);
+  assert.deepEqual(await h.health(), {});
+  await change(h, "enable", "org.example.a");
+  assert.deepEqual(await h.health(), { a: { available: true } });
+  await change(h, "disable", "org.example.a");
+  assert.deepEqual(await h.health(), {});
+  assert.equal(asked, 1, "a module that is not enabled is not probed at all");
 });
 
 test("a hook that throws stops nothing: init is audited, health reads as unavailable, the other modules still report", async () => {
@@ -30,6 +44,8 @@ test("a hook that throws stops nothing: init is audited, health reads as unavail
   const good = { manifest: manifest("org.example.good"), run: () => ({}), init: () => {}, healthKey: "good", health: async () => ({ available: true }) };
   const h = await host([bad, good]);
   await h.initBuiltins({});
+  await change(h, "enable", "org.example.bad");
+  await change(h, "enable", "org.example.good");
   const out = await h.health();
   assert.deepEqual(out.good, { available: true });
   assert.equal(out.bad.available, false);

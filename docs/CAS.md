@@ -38,7 +38,7 @@ Changing a definition or assumption marks every cell and link stale (never silen
 
 ## Deployment
 
-`docker compose up -d --build` starts both containers. `/healthz` shows `"cas": {"available": true, "engine": {...}}`. Stopping `cas` only disables calculations. Without Docker: `pip install -r cas-service/requirements.lock`, `cd cas-service && ESTAMPES_CAS_SOCKET=/tmp/cas.sock python -m estampes_cas`, and set the same variable for Estampes.
+`docker compose up -d --build` starts both containers. Once the calculator module is enabled in the Store, `/healthz` shows `"cas": {"available": true, "engine": {...}}`. Stopping `cas` only disables calculations. Without Docker: `pip install -r cas-service/requirements.lock`, `cd cas-service && ESTAMPES_CAS_SOCKET=/tmp/cas.sock python -m estampes_cas`, and set the same variable for Estampes.
 
 ## Try it in ChatGPT
 
