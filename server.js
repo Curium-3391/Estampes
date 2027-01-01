@@ -857,7 +857,7 @@ let cardCount = 0;
 const opensCanvasCard = (cfg) => cfg._meta?.ui?.resourceUri === VISUAL_URI && !cfg._meta.ui.visibility;
 function stampCard(result) {
   const s = result?.structuredContent;
-  if (result?.isError || s?.kind !== "estampes.visual_surface" || !s.imageId || s.pair || s.workspace || result._meta?.["estampes/presentation"] === "background") return result;
+  if (result?.isError || (s?.kind !== "estampes.visual_surface" && s?.kind !== "estampes.module_job") || !s.imageId || s.pair || s.workspace || result._meta?.["estampes/presentation"] === "background") return result;
   latestCard.delete(s.imageId);
   latestCard.set(s.imageId, ++cardCount);
   if (latestCard.size > 500) latestCard.delete(latestCard.keys().next().value);

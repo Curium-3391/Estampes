@@ -157,7 +157,7 @@ test("the module cannot run unless the user granted its permissions", async () =
   await assert.rejects(start(h, entry), /Only the user can enable/);
 });
 
-test("job tools return the canvas payload, so the widget shows the photo and not its sample", async () => {
+test("a started job returns the canvas payload; checking it opens no card", async () => {
   const { registerModuleTools } = await import("../src/modules/mcp-tools.js");
   const { h, entry } = await boot(fakeSite().transport);
   const tools = new Map();
@@ -172,9 +172,9 @@ test("job tools return the canvas payload, so the widget shows the photo and not
   const id = started.structuredContent.job.id;
   const checked = await tools.get("get_module_job").handler({ job: id, waitSeconds: 5 });
   assert.equal(checked.structuredContent.job.status, "done");
-  assert.equal(checked.structuredContent.imageId, entry.imageId);
-  assert.ok(checked._meta["estampes/image"]);
-  assert.equal(tools.get("get_module_job").spec._meta.ui.resourceUri, "ui://v");
+  assert.equal(checked._meta, undefined);
+  assert.match(checked.content.at(-1).text, new RegExp("present_visual with imageId " + entry.imageId));
+  assert.equal(tools.get("get_module_job").spec._meta, undefined);
 });
 
 test("marks: bright named stars come first and overlapping labels are skipped", async () => {
