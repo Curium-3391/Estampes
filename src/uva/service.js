@@ -496,7 +496,15 @@ export async function createUvaService({enabled=false,directory:root='',profile=
     }
     let ext={[MIRROR_KEY]:{sourceHash,syncedAt:time,authority:'legacy-canvas',...(graph?{canvasKey:key}:{})},'estampes.beta:legacyArchives':mapped.sidecars};
     let d,expected=null;
-    if(prior){d=structuredClone(prior);scene.revision=prior.scenes[0].revision+1;d.scenes[0]=scene;d.bindings=mapped.document.bindings;d.revision++;d.updatedAt=time;d.extensions=ext;expected=prior.revision;}
+    if(prior){
+      d=structuredClone(prior);
+      // The scene revision moves only when the scene does. A record can change
+      // only in what is kept beside it (change log, metadata, views), and the
+      // store rejects a revision step without a content change.
+      const content=({revision,...rest})=>canonicalJson(rest),before=prior.scenes[0];
+      scene.revision=before.revision+(content(before)===content(scene)?0:1);
+      d.scenes[0]=scene;d.bindings=mapped.document.bindings;d.revision++;d.updatedAt=time;d.extensions=ext;expected=prior.revision;
+    }
     else d={schema:'estampes.document/1',id:docId,kind:graph?'graph':'image',title:(graph?'Graph ':'Canvas ')+key,revision:1,state:'active',persistence:profile==='linux-local-durable'?'durable':'memory',createdAt:time,updatedAt:time,defaultSceneId:scene.id,scenes:[scene],bindings:mapped.document.bindings,annotationSupport:'shared-v1',provenance:graph?{createdBy:'migration'}:{createdBy:'migration',legacySetKey:key},extensions:ext};
     let residualBytes=0;
     if(canvasStore){

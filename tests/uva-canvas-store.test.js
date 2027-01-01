@@ -460,3 +460,40 @@ test("a derived binding on a canvas moves into its document, survives edits, a k
   await rm(join(storage, "images"), { recursive: true, force: true });
   assert.deepEqual(await derivedOf(), [binding]);
 });
+
+test("a record whose marks are unchanged, only the data kept beside them, is still committed", { timeout: 120000 }, async (t) => {
+  const { storage, beta } = await folders(t);
+  let s = await start(storage, beta);
+  const imageId = await upload(s, "#335577");
+  await s.call("present_visual", { imageId, annotations: [{ id: "a1", type: "point", x: .5, y: .5, label: "kept" }] });
+  await committed(s, storage);
+  const sceneBefore = (await openDoc(s, "Canvas " + imageId)).scenes[0];
+  await s.stop();
+
+  // Pending records that change the change log, then the processed-view data,
+  // and leave the canvas itself alone.
+  const path = pendingPath(storage, imageId);
+  const stored = async () => {
+    const { createUvaService } = await import("../src/uva/service.js");
+    const service = await createUvaService({ enabled: true, directory: beta, profile: "linux-process-crash-test", mirror: true, canvasStore: true });
+    try { return await service.canvasState(imageId); } finally { await service.close(); }
+  };
+  for (const change of [(extra) => { extra.log.push({ op: "log-only" }); }, (extra) => { extra.derived = { recipes: [] }; }]) {
+    const was = await stored(), extra = structuredClone(was.extra);
+    change(extra);
+    await writeFile(path, JSON.stringify({ schema: "estampes.canvas-pending/2", seq: was.seq + 1, canvas: was.canvas, extra }));
+    s = await start(storage, beta);
+    await until(async () => !(await pendingFiles(storage)).length);
+    assert.equal((await s.diagnostics()).mirror.lastError, undefined);
+    assert.deepEqual((await openDoc(s, "Canvas " + imageId)).scenes[0], sceneBefore, "the scene and its revision are untouched");
+    await s.stop();
+    assert.deepEqual((await stored()).extra, extra);
+  }
+
+  // The next real edit still moves the scene on by one.
+  s = await start(storage, beta);
+  await s.call("present_visual", { imageId, annotations: [{ id: "a2", type: "point", x: .25, y: .25, label: "later" }] });
+  await until(async () => !(await pendingFiles(storage)).length);
+  assert.equal((await openDoc(s, "Canvas " + imageId)).scenes[0].revision, sceneBefore.revision + 1);
+  await s.stop();
+});
