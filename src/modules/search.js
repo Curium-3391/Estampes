@@ -10,27 +10,63 @@ import { allCapabilities } from "./model-capabilities.js";
 import { createHash } from "node:crypto";
 import { localized } from "./manifest.js";
 import { capabilityPermissions, pendingApproval, riskOf } from "./permissions.js";
+import { foldHan } from "./search-fold.js";
 
 export const SEARCH_DEFAULTS = { limit: 10, maxLimit: 25, maxBytes: 16 * 1024, summaryChars: 120, titleChars: 60 };
 
 const clean = (s) => String(s ?? "").replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, " ").replace(/\s+/g, " ").trim();
 const cut = (s, n) => { const c = [...clean(s)]; return c.length > n ? { text: c.slice(0, n - 1).join("") + "…", truncated: true } : { text: c.join(""), truncated: false }; };
 
-// Words are runs of letters or digits; CJK text has no spaces, so every
-// character and every adjacent pair of characters counts as a word.
+// Ranking is lexical and offline. A query and a manifest are reduced to the
+// same words: NFKC, lower case, traditional and simplified Han folded together,
+// text split where the script changes, and CJK runs (which have no spaces) cut
+// into single characters and adjacent pairs. None of the lists below names a
+// module or capability.
+const CJK = /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]+$/u;
+const SCRIPT_RUNS = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]+|[^\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]+/gu;
+const fold = (text) => foldHan(String(text ?? "").normalize("NFKC").toLowerCase());
+const words = (list) => list.split(" ").map(fold);
+// Function words. They are dropped: sharing one says nothing about the task.
+const STOP_LATIN = new Set("a an the of to in on at by for with and or is are be it this that my me i you we do does how what can please some from as".split(" "));
+const STOP_CJK = words("幫我 請 這個 這 那個 那 的 了 把 給 我 你 想 要 嗎 呢 吧 和 與 或 在 是 有 看看 然後"); // stop words, not user-visible text. i18n-ignore
+// Measure words are removed without splitting, so that the words around them stay adjacent.
+const JOIN_CJK = words("一個 一條 一下"); // measure words, not user-visible text. i18n-ignore
+// Words for the thing every request on a visual canvas is about. They may raise a
+// score, but do not make a match on their own unless the query has nothing else.
+const GENERIC = new Set(words("image images photo photos picture pictures 照片 圖片")); // generic words, not user-visible text. i18n-ignore
+// A number with an electrical unit also says which quantity is meant.
+const UNITS = [
+  [/\d\s*(?:[kmu]?v(?![a-z])|伏)/i, "voltage 電壓"], // i18n-ignore
+  [/\d\s*(?:[kmg]?(?:Ω|ω|ohms?)|[kmg]?歐)/i, "resistance resistor 電阻"], // i18n-ignore
+  [/\d\s*[kmg]?hz(?![a-z])/i, "frequency 頻率"], // i18n-ignore
+  [/\d\s*db(?![a-z])/i, "gain 增益"], // i18n-ignore
+  [/\d\s*[pnuµμm]f(?![a-z])/i, "capacitance capacitor 電容"], // i18n-ignore
+  [/\d\s*[munµμ]?a(?![a-z])/i, "current 電流"], // i18n-ignore
+];
+
 export function tokens(text) {
   const out = [];
-  for (const run of clean(text).toLowerCase().split(/[^\p{L}\p{N}]+/u)) {
-    if (!run) continue;
-    const cjk = [...run].filter((ch) => /[㐀-鿿豈-﫿぀-ヿ가-힯]/u.test(ch)); // character ranges for word splitting, not user-visible text. i18n-ignore
-    if (cjk.length === [...run].length && cjk.length) {
-      const chars = [...run];
-      out.push(...chars);
-      for (let i = 0; i + 1 < chars.length; i++) out.push(chars[i] + chars[i + 1]);
-    } else out.push(run);
+  for (const run of fold(clean(text)).split(/[^\p{L}\p{N}]+/u).flatMap((r) => r.match(SCRIPT_RUNS) ?? [])) {
+    if (CJK.test(run)) {
+      let parts = [JOIN_CJK.reduce((t, w) => t.split(w).join(""), run)];
+      for (const stop of STOP_CJK) parts = parts.flatMap((p) => p.split(stop));
+      for (const part of parts) {
+        const chars = [...part];
+        out.push(...chars);
+        for (let i = 0; i + 1 < chars.length; i++) out.push(chars[i] + chars[i + 1]);
+      }
+    } else if (!STOP_LATIN.has(run) && !/^\p{N}+$/u.test(run)) {
+      out.push(run.length > 3 && run.endsWith("s") && !run.endsWith("ss") ? run.slice(0, -1) : run);
+    }
   }
   return out;
 }
+
+const queryWords = (query) => {
+  const units = UNITS.filter(([re]) => re.test(clean(query).normalize("NFKC"))).map(([, add]) => add);
+  return [...new Set(tokens([query, ...units].join(" ")))];
+};
+const isWeak = (w) => GENERIC.has(w) || ([...w].length === 1 && CJK.test(w));
 
 const stable = (v) => Array.isArray(v) ? "[" + v.map(stable).join(",") + "]"
   : v && typeof v === "object" ? "{" + Object.keys(v).sort().map((k) => JSON.stringify(k) + ":" + stable(v[k])).join(",") + "}" : JSON.stringify(v ?? null);
@@ -42,41 +78,56 @@ export function schemaHash(manifest, cap) {
   return sha(stable({ input: cap.inputSchema, target: manifest.v2?.targets[cap.id] ?? cap.target, permissions: capabilityPermissions(manifest, cap), ...(manifest.v2?.derives?.[cap.id] ? { derives: manifest.v2.derives[cap.id] } : {}), ...(manifest.v2?.outputs?.[cap.id] ? { output: manifest.v2.outputs[cap.id] } : {}) })).slice(0, 16);
 }
 
+const everyLanguage = (o, field) => [...new Set([o[field], ...Object.values(o[field + "I18n"] ?? {})])].filter(Boolean).join(" ");
+
 export function buildIndex(mods, lang = "zh-TW") {
   const docs = [];
   for (const mod of mods) {
     const m = mod.manifest;
-    for (const c of allCapabilities(m)) {
+    allCapabilities(m).forEach((c, order) => {
       const title = localized(c, "title", lang) ?? c.id;
+      // Only the last part of the id: the reverse-DNS prefix is not about the task.
       const fields = {
-        id: tokens(m.id + " " + c.id.replace(/_/g, " ")), title: tokens(title), module: tokens(localized(m, "name", lang) ?? ""),
-        category: tokens(m.category ?? ""), keywords: tokens((c.keywords ?? []).join(" ")), description: tokens((c.description ?? "") + " " + (localized(m, "description", lang) ?? "")),
+        id: tokens(m.id.split(".").at(-1) + " " + c.id), title: tokens(everyLanguage(c, "title") || c.id), module: tokens(everyLanguage(m, "name")),
+        category: tokens(m.category ?? ""), keywords: tokens((c.keywords ?? []).join(" ")), description: tokens((c.description ?? "") + " " + everyLanguage(m, "description")),
       };
-      docs.push({ mod, cap: c, title, fields });
-    }
+      docs.push({ mod, cap: c, order, title, fields });
+    });
   }
   const df = new Map();
   for (const d of docs) for (const t of new Set(Object.values(d.fields).flat())) df.set(t, (df.get(t) ?? 0) + 1);
-  const fingerprint = sha(mods.map((x) => [x.manifest.id, x.manifest.version, x.record.state, (x.record.granted ?? []).join(",")].join("|")).sort().join("\n") + "\n" + lang).slice(0, 12);
+  const fingerprint = sha(mods.map((x) => [x.manifest.id, x.manifest.version, x.record.state, (x.record.granted ?? []).join(",")].join("|")).sort().join("\n") + "\n" + lang + "|rank2").slice(0, 12);
   return { docs, df, n: docs.length, fingerprint };
 }
 
 const WEIGHT = { id: 6, title: 5, keywords: 4, module: 3, category: 2, description: 1 };
+// Fields that say what a capability is for; a word found only elsewhere is weaker evidence.
+const NAMING = new Set(["id", "title", "keywords", "module"]);
+const SINGLE_CHARACTER = 0.3;
 
-function score(index, doc, words, query) {
+// 0 means "not a match". Besides an id or title lookup, a match needs one query
+// word in a naming field, or two query words anywhere (one, if the query only
+// has one). A single shared character or a generic word is not enough.
+function score(index, doc, query, { all, strong }) {
   const q = clean(query).toLowerCase();
-  let s = 0;
+  let s = 0, named = false, found = 0;
   const full = (doc.mod.manifest.id + "/" + doc.cap.id).toLowerCase();
-  if (q && (q === doc.cap.id.toLowerCase() || q === full)) s += 100;
-  else if (q && (full.includes(q) || clean(doc.title).toLowerCase() === q)) s += 40;
-  for (const w of words) {
+  if (q && (q === doc.cap.id.toLowerCase() || q === full)) { s += 100; named = true; }
+  else if (q && ((q.length >= 4 && full.includes(q)) || clean(doc.title).toLowerCase() === q)) { s += 40; named = true; }
+  for (const w of all) {
     const idf = Math.log(1 + (index.n - (index.df.get(w) ?? 0) + 0.5) / ((index.df.get(w) ?? 0) + 0.5));
+    const weight = [...w].length === 1 && CJK.test(w) ? SINGLE_CHARACTER : 1;
+    let hit = false;
     for (const [field, list] of Object.entries(doc.fields)) {
       const tf = list.filter((t) => t === w).length;
-      if (tf) s += WEIGHT[field] * idf * (tf / (tf + 1.2));
+      if (!tf) continue;
+      s += WEIGHT[field] * weight * idf * (tf / (tf + 1.2));
+      hit = true;
+      if (NAMING.has(field) && strong.has(w)) named = true;
     }
+    if (hit && strong.has(w)) found++;
   }
-  return s;
+  return named || (found && found >= Math.min(2, strong.size)) ? s : 0;
 }
 
 function encodeCursor(offset, fp, key) { return Buffer.from(offset + "." + fp + "." + key).toString("base64url"); }
@@ -117,16 +168,19 @@ export function searchCapabilities(index, { query = "", category, state = "enabl
     if (c.key !== key) throw new SearchError("this cursor belongs to a different query, category or state; search again without it", "cursor");
     offset = c.offset;
   }
-  const words = [...new Set(tokens(query))];
+  const all = queryWords(query);
+  const specific = all.filter((w) => !isWeak(w));
+  const terms = { all, strong: new Set(specific.length ? specific : all) };
+  const asked = clean(query) !== "";
   const matches = [];
   for (const doc of index.docs) {
     if (state === "enabled" && doc.mod.record.state !== "enabled") continue;
     if (category && doc.mod.manifest.category !== category) continue;
-    if (!words.length) { matches.push({ doc, s: 0 }); continue; }
-    const s = score(index, doc, words, query);
+    if (!asked) { matches.push({ doc, s: 0 }); continue; }
+    const s = score(index, doc, query, terms);
     if (s > 0) matches.push({ doc, s });
   }
-  matches.sort((a, b) => b.s - a.s || a.doc.mod.manifest.id.localeCompare(b.doc.mod.manifest.id) || a.doc.cap.id.localeCompare(b.doc.cap.id));
+  matches.sort((a, b) => b.s - a.s || a.doc.mod.manifest.id.localeCompare(b.doc.mod.manifest.id) || (asked ? a.doc.order - b.doc.order : a.doc.cap.id.localeCompare(b.doc.cap.id)));
   const total = matches.length;
   const rows = [];
   let bytes = 0, byBudget = false;

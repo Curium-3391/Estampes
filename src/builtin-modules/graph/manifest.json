@@ -35,6 +35,7 @@
         "zh-TW": "畫函數"
       },
       "description": "Plot y = f(x). Without a canvas a new blank canvas with axes is created. Reuses the canvas's axes when it has some; otherwise creates axes that fit the curve. Expressions use x, numbers, + - * / ^, implicit multiplication (2x, 3(x+1)), |x|, pi, e and functions such as sin cos tan sqrt abs exp ln log (base 10) floor min max.",
+      "keywords": ["畫函數", "函數圖形", "函數圖像", "曲線圖", "作圖", "繪圖"],
       "target": "canvas-or-new",
       "inputSchema": {
         "type": "object",
@@ -206,6 +207,7 @@
         "zh-TW": "畫參數式曲線"
       },
       "description": "Plot the curve (x(t), y(t)), e.g. a circle, ellipse, spiral, cycloid, Lissajous figure or a polar curve r(t) as x = r(t) cos(t), y = r(t) sin(t). New axes use equal units on both axes and fit the curve. Expressions use t and the same operators and functions as plot_function.",
+      "keywords": ["參數方程式", "橢圓", "螺旋線", "擺線", "利薩如", "極座標"],
       "target": "canvas-or-new",
       "inputSchema": {
         "type": "object",
@@ -368,6 +370,7 @@
         "zh-TW": "畫隱函數曲線"
       },
       "description": "Plot the curve of an equation in x and y, e.g. x^2 + y^2 = 25, x*y = 1 or y^2 = x^3 - x; an expression without = means = 0. New axes use equal units on both axes and fit a closed curve, else span about ±10. The curve is traced where the two sides' difference changes sign, so a curve that only touches zero, such as (x - y)^2 = 0, is not found: write x - y = 0.",
+      "keywords": ["隱函數", "方程式曲線", "方程式的圖形"],
       "target": "canvas-or-new",
       "inputSchema": {
         "type": "object",
@@ -517,6 +520,7 @@
         "zh-TW": "畫 3D 圖"
       },
       "description": "Plot in three dimensions, seen from an angle the user can turn: a surface z = f(x, y) (give z), a parametric surface (x, y, z of u and v with uRange and vRange) or a space curve (x, y, z of t with tRange). Without a canvas a new blank canvas is created. It draws its own 3D box and does not use 2D axes.",
+      "keywords": ["三維", "立體圖", "曲面", "空間曲線"],
       "target": "canvas-or-new",
       "inputSchema": {
         "type": "object",
@@ -763,6 +767,7 @@
         "zh-TW": "修改函數圖"
       },
       "description": "Change an existing plot: a new expression and domain (function), x, y and tRange (parametric), equation (implicit) or the formula, ranges and view angles (3D: azimuth, elevation turn it), colour or label. The curve is re-computed; the object keeps its id.",
+      "keywords": ["修改圖形", "更改算式", "定義域", "視角"],
       "target": "canvas",
       "inputSchema": {
         "type": "object",
@@ -974,6 +979,7 @@
         "zh-TW": "設定座標軸"
       },
       "description": "Change the x/y range, grid, π ticks, title or axis labels of the canvas's axes (or create axes on a blank canvas). Every plot on them is redrawn.",
+      "keywords": ["座標軸", "範圍", "格線", "刻度", "軸標籤"],
       "target": "canvas-or-new",
       "inputSchema": {
         "type": "object",
@@ -1095,6 +1101,7 @@
         "zh-TW": "畫資料點"
       },
       "description": "Plot (x, y) data on the canvas's axes as a line or as dots, e.g. measurements or a table of values.",
+      "keywords": ["資料點", "數據點", "折線圖", "散佈圖", "量測值"],
       "target": "canvas-or-new",
       "inputSchema": {
         "type": "object",
@@ -1205,6 +1212,7 @@
         "zh-TW": "畫圓"
       },
       "description": "Draw one circle from its centre and radius. On axes (frame) it is a circle in the data; otherwise the radius is a fraction of the canvas width.",
+      "keywords": ["畫圓", "圓形", "圓心", "半徑"],
       "target": "canvas-or-new",
       "inputSchema": {
         "type": "object",
@@ -1303,6 +1311,7 @@
         "zh-TW": "畫點"
       },
       "description": "Draw one point.",
+      "keywords": ["畫點", "標一個點"],
       "target": "canvas-or-new",
       "inputSchema": {
         "type": "object",
@@ -1394,6 +1403,7 @@
         "zh-TW": "畫線或曲線"
       },
       "description": "Draw a straight line from (x, y) to (x2, y2). Give c1x, c1y, c2x, c2y as well for a cubic Bézier curve with those control points.",
+      "keywords": ["直線", "線段", "貝茲曲線"],
       "target": "canvas-or-new",
       "inputSchema": {
         "type": "object",

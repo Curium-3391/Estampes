@@ -165,6 +165,8 @@ test("reports are throttled and written only through the view's own action, with
     await f.evaluate(() => { for (let i = 0; i < 5; i++) estampes.report({ text: "r" + i }); });
     await ui.page.waitForFunction(() => true);
     await new Promise((r) => setTimeout(r, 2500));
+    // The trailing write goes out after the throttle interval; a slow runner can take longer than that to deliver it.
+    for (let i = 0; i < 200 && sc.inst.value.text !== "r4"; i++) await new Promise((r) => setTimeout(r, 100));
     const saves = sc.calls.filter(([c]) => c === "save").map(([, p]) => p);
     assert.ok(saves.length >= 1 && saves.length <= 2, "throttled: " + JSON.stringify(saves));
     assert.deepEqual(saves[0], { data: "r0", id: sc.inst.id, revision: 1 });

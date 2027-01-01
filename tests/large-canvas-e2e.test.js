@@ -39,7 +39,7 @@ test("a card shows, follows and edits a canvas too big for one result; the model
     const ui = await s.open({ imageId });
     await all(ui, 240);
     await draw(s, imageId, 240, 280); // the open card follows by polling
-    await all(ui, 240);
+    await all(ui, 280);
     // An edit made in the card answers with the whole canvas too.
     await ui.frame.locator('[data-mode="select"]').click();
     const box = await ui.frame.locator("#surface").boundingBox();
