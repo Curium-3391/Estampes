@@ -27,20 +27,18 @@ test("checking a job has no UI; job results and refused calls never show the sam
       assert.equal(await ui.frame.locator("#surface").isVisible(), false, "no sample picture");
       assert.deepEqual(ui.errors, []);
     }
-    // A job on a canvas shows that canvas.
-    const made = await s.quietPresent({ blank: {} });
-    const imageId = made.structuredContent.imageId;
-    const ui = await s.open({ result: async () => ({ ...made, structuredContent: { ...made.structuredContent, kind: "estampes.module_job", job } }) });
-    await ui.frame.locator("#surface").waitFor({ state: "visible", timeout: 15000 });
-    assert.ok(imageId);
-    assert.equal(await ui.frame.locator("#data-only").isVisible(), false);
     // Before any result arrives, the call's input alone must not bring up the sample picture.
     const waiting = await empty();
     await post(waiting, "tool-input", { arguments: { module: "org.estampes.cas", capability: "calculate", params: {} } });
     await waiting.frame.locator("#data-only").waitFor({ state: "visible", timeout: 15000 });
     assert.equal(await waiting.frame.locator("#surface").isVisible(), false);
-    await post(waiting, "tool-result", made);
+    // A job on a canvas shows that canvas, not the sample picture: its size tells them apart.
+    const made = await s.quietPresent({ blank: { width: 1200, height: 900 } });
+    await post(waiting, "tool-result", { ...made, structuredContent: { ...made.structuredContent, kind: "estampes.module_job", job } });
     await waiting.frame.locator("#surface").waitFor({ state: "visible", timeout: 15000 });
+    await waiting.page.waitForTimeout(500);
+    const box = (await waiting.frame.locator("#surface").getAttribute("viewBox")).split(" ").map(Number);
+    assert.equal(box[2] / box[3], 1200 / 900, "the job's canvas, not the 640x360 sample");
     assert.deepEqual(waiting.errors, []);
   } finally { await s.close(); }
 });

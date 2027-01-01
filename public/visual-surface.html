@@ -1978,11 +1978,10 @@ function applyHostResult(result){
  // statically. With nothing loaded there is nothing to show: say so, not the sample picture (#304).
  // A job with no canvas and a refused call have nothing to show either; a job on a canvas shows that canvas.
  if(r?.kind==="estampes.module_result"||(r?.kind==="estampes.module_job"&&!r.imageId)||result?.isError){showDataOnly();return;}
- if(r?.kind==="estampes.module_job")result={...result,structuredContent:{...r,kind:"estampes.visual_surface"}};
+ if(r?.kind==="estampes.module_job"){r={...r,kind:"estampes.visual_surface"};result={...result,structuredContent:r};}
  // Panels opened on a workspace come with no canvas to draw.
  if(r?.kind==="estampes.surface_state"){workbenchApi?.reload();return;}
  if(r?.kind!=="estampes.visual_surface")return;
- r=result.structuredContent;
  const meta=result?._meta??window.openai?.toolResponseMetadata??{};
  const key=JSON.stringify([r,meta]);
  if(key===hostResultKey)return;
