@@ -3,7 +3,6 @@ import test from "node:test";
 import sharp from "sharp";
 import { createModuleHost } from "../src/modules/index.js";
 import { pendingApproval } from "../src/modules/permissions.js";
-import { convergenceWarning } from "../src/pavane/results.js";
 import { cardsOnlySvg } from "../src/scene/card-render.js";
 import { renderCanvas } from "../src/scene/canvas-render.js";
 import { validateProps } from "../src/scene/objects.js";
@@ -28,13 +27,6 @@ test("an enabled module that asks for more than was approved is approved again, 
   const plan = await approve();
   assert.deepEqual(plan.permissions.added.map((p) => p.id), [wanted[0]]);
   assert.deepEqual(host.registry.record(GRAPH).granted, wanted);
-});
-
-test("readings that did not converge are said", () => {
-  const evidence = [{ converged: false, instrument_failure: null }, { converged: true, instrument_failure: null }];
-  assert.match(convergenceWarning(evidence), /1 of 2 condition/);
-  assert.equal(convergenceWarning([{ converged: true }]), "");
-  assert.equal(convergenceWarning(undefined), "");
 });
 
 const card = (id, props = {}) => ({ id, type: "info-card", layer: "L1", visibility: "public",

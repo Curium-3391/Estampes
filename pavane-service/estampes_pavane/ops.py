@@ -4,7 +4,6 @@ The SDK builds what ngspice runs and inserts only registered models."""
 from functools import lru_cache
 from pathlib import Path
 
-from . import geometry
 from .limits import PavaneError
 from .pin import source_hash
 
@@ -12,7 +11,7 @@ CIRCUIT = {"ir", "netlist", "subckt", "portMap", "supplies"}
 FIELDS = {
     "simulate": (set(), {"analysis"}),
     "check": ({"spec"}, {"analysis"}),
-    "search": ({"spec", "variables"}, {"analysis", "seed", "maxEvals", "step"}),
+    "search": ({"spec", "variables"}, {"analysis", "seed", "maxEvals", "step", "strategy"}),
 }
 
 
@@ -31,7 +30,7 @@ def validate_params(method, params):
         raise PavaneError("bad_request", "send either ir or netlist")
     if "ir" in params and set(params) & {"subckt", "portMap", "supplies"}:
         raise PavaneError("bad_request", "subckt, portMap and supplies go with netlist")
-    for name, kind in (("netlist", str), ("subckt", str), ("portMap", dict), ("supplies", dict)):
+    for name, kind in (("netlist", str), ("subckt", str), ("strategy", str), ("portMap", dict), ("supplies", dict)):
         if name in params and not isinstance(params[name], kind):
             raise PavaneError("bad_request", "%s has the wrong type" % name)
     for key, value in list(params.get("portMap", {}).items()):
@@ -97,25 +96,28 @@ def run(method, params, wall_s, cancelled, progress):
     return dict(measure(method, ir, params, wall_s, cancelled, progress), ir=ir, importWarnings=warnings)
 
 
+def compact(row):
+    """A history row without its per-evaluation details. The caller keeps none of
+    them, and 200 rows of them can outgrow one reply."""
+    return {k: v for k, v in row.items() if k not in ("stages", "moves")}
+
+
 def measure(method, ir, params, wall_s, cancelled, progress):
     from pavane_sdk import api
 
     analysis = params.get("analysis")
     if method == "check":
-        return api.check_design(ir, params["spec"], analysis)  # the SDK judges the sizes itself
-    refused = geometry.outside(ir)
-    if refused:
-        refusal = {"status": "INVALID_INPUT", "verdict": "INVALID_INPUT", "diagnostics": refused[:50],
-                   "independently_verified": False}
-        return refusal if method == "simulate" else dict(refusal, termination="invalid_input", partial=False)
+        return api.check_design(ir, params["spec"], analysis)
     if method == "simulate":
         return api.simulate(ir, analysis)
-    variables, limited = geometry.clamp(ir, params["variables"])
-    # Sent with every step too, so a search stopped part-way still says which bounds were the model's.
-    extra = {"model_limits": limited} if limited else {}
+    # Only when named, so the SDK's own default search is what runs.
+    chosen = {"strategy": params["strategy"]} if "strategy" in params else {}
     result = api.size_search(
-        ir, params["spec"], variables, analysis=analysis,
+        ir, params["spec"], params["variables"], analysis=analysis,
         seed=params.get("seed", 0), max_evals=params.get("maxEvals", 40), step=params.get("step", 0.25),
-        wall_s=wall_s, cancelled=cancelled, progress=lambda step: progress(dict(step, **extra)),
+        wall_s=wall_s, cancelled=cancelled,
+        progress=lambda step: progress(dict(step, row=compact(step["row"])) if "row" in step else step), **chosen,
     )
-    return dict(result, **extra)
+    if "history" in result:
+        result = dict(result, history=[compact(row) for row in result["history"]])
+    return result

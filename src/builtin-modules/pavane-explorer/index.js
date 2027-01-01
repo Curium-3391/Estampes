@@ -1,15 +1,12 @@
 // A read-only view of what the Pavane engine module stored: designs, checks and searches, read through ctx.shared (#389).
 // It runs no engine, writes no model and computes no verdict or hash.
 import { readFileSync } from "node:fs";
-import { convergenceWarning, isStale, modelName, notConverged, range, shown, failedStages } from "../../pavane/results.js";
+import { convergenceRows, convergenceWarning, isStale, modelName, notConverged, range, shown } from "../pavane/results.js";
 
 export const manifest = JSON.parse(readFileSync(new URL("./manifest.json", import.meta.url), "utf8"));
 
 const modelNote = (result) => (result.binding?.model_id ? "，" + modelName(result.binding.model_id) + " 模型" : "");
 const cut = (s, n) => String(s ?? "").slice(0, n);
-const convergenceRows = (evidence) => (notConverged(evidence)
-  ? [{ label: "收斂警告", value: evidence.length + " 個條件中有 " + notConverged(evidence) + " 個回報未收斂（"
-    + (failedStages(evidence).map((stage) => (stage === "ac" ? "AC 段" : "暫態段")).join("、") || "converged=false") + "），讀值與判定尚未確認" }] : []);
 const shared = (ctx) => {
   if (!ctx.shared) throw new Error("the circuit engine's results cannot be read; enable org.estampes.pavane and approve this module in the Store");
   return ctx.shared;
@@ -42,7 +39,8 @@ async function listDesigns(_p, ctx) {
   return { data: { designs }, summary: cut(designs.length ? designs.map((d) => d.name + ": " + (d.verdict ?? "not checked") + (d.check_stale ? " (out of date)" : "") + (d.not_converged ? " (" + d.not_converged + " condition(s) did not converge)" : "")).join("; ") : "no designs saved", 300) };
 }
 
-const condition = (c) => [c.process_corner, c.temp_c === null ? null : c.temp_c + " °C", c.vsupp_v === null ? null : "±" + c.vsupp_v + " V"].filter(Boolean).join(", ") || "預設";
+// A stored condition as asked for holds null where nothing was named; what the engine filled in leaves the key out.
+const condition = (c) => [c.process_corner, c.temp_c == null ? null : c.temp_c + " °C", c.vsupp_v == null ? null : "±" + c.vsupp_v + " V"].filter(Boolean).join(", ") || "預設";
 
 async function showDesign(p, ctx) {
   const design = await readDesign(ctx, p.design);
@@ -57,7 +55,7 @@ async function showDesign(p, ctx) {
     // Readings are stored in the order of the criteria of the design they were made for.
     const metrics = check.criteria.length ? check.criteria.map((c) => c.metric) : design.value.criteria.map((c) => c.metric);
     for (const e of check.evidence) {
-      rows.push({ label: cut(condition(check.conditions[e.condition] ?? {}), 40),
+      rows.push({ label: cut(condition(check.effective_analysis?.conditions[e.condition] ?? check.conditions[e.condition] ?? {}), 40),
         value: cut(e.instrument_failure ? "量測失敗：" + e.instrument_failure : metrics.map((m, i) => m + " " + shown(e.values[i])).join("，"), 240) });
     }
   }

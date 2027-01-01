@@ -4,8 +4,8 @@
 // It never simulates, judges or hashes anything itself: every verdict and every
 // hash comes from the engine. A simulation result is not a design verification.
 import { readFileSync } from "node:fs";
-import { PavaneClientError, createPavaneClient } from "../../pavane/client.js";
-import { convergenceWarning, isStale, modelName, notConverged, range, shown, failedStages } from "../../pavane/results.js";
+import { PavaneClientError, createPavaneClient } from "./client.js";
+import { boundsBefore, boundsOf, convergenceRows, convergenceWarning, isStale, modelName, notConverged, range, shown } from "./results.js";
 
 export const manifest = JSON.parse(readFileSync(new URL("./manifest.json", import.meta.url), "utf8"));
 
@@ -42,13 +42,11 @@ const irText = (ir) => {
 };
 const modelNote = (result) => (result.binding?.model_id ? "，" + modelName(result.binding.model_id) + " 模型" : "");
 const cut = (s, n) => String(s ?? "").slice(0, n);
-const convergenceRows = (evidence) => (notConverged(evidence)
-  ? [{ label: "收斂警告", value: evidence.length + " 個條件中有 " + notConverged(evidence) + " 個回報未收斂（"
-    + (failedStages(evidence).map((stage) => (stage === "ac" ? "AC 段" : "暫態段")).join("、") || "converged=false") + "），讀值與判定尚未確認" }] : []);
 const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const present = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== null && v !== undefined));
 
 const diagnosticsOf = (list) => (list ?? []).slice(0, 16).map((d) => ({ code: cut(d.code, 64), message: cut(d.message, 300), path: cut(d.path ?? (d.line !== undefined ? "line " + d.line : ""), 128) }));
+const notes = (...lists) => lists.flatMap((list) => list ?? []);
 const refusal = (result) => "the circuit engine refused the input: " + diagnosticsOf(result.diagnostics).map((d) => "[" + d.code + "] " + (d.path ? d.path + ": " : "") + d.message).join("; ").slice(0, 600);
 
 // The circuit part of a request: netlist text (the SDK's allow-list parser reads it) or circuit-ir/1.
@@ -67,13 +65,21 @@ function circuitOf(p) {
 }
 
 const conditionRow = (c) => ({ process_corner: c?.process_corner ?? null, temp_c: c?.temp_c ?? null, vsupp_v: c?.vsupp_v ?? null });
-// The slew bench used when none is named. It is sent with every request: SDK releases differ in their own default, and under "v1"
-// any circuit slewing faster than that bench's 200 ns input ramp is reported as not converged.
-const DEFAULT_TRAN_EDGE = "v3";
-const analysisInput = (p) => ({ ...(p.conditions?.length ? { conditions: p.conditions } : {}), tran_edge_check: p.tran_edge_check ?? DEFAULT_TRAN_EDGE });
+// What the caller names, nothing more: the engine fills in the rest and says what it used (`effective_analysis`).
+const analysisInput = (p) => ({ ...(p.conditions?.length ? { conditions: p.conditions } : {}), ...(p.tran_edge_check ? { tran_edge_check: p.tran_edge_check } : {}) });
 // The spec and analysis of a stored design, always built the same way, so the engine's hashes of them stay the same.
 const specOf = (d) => ({ criteria: d.criteria.map(present) });
 const analysisOf = (d) => ({ conditions: d.conditions.map(present), tran_edge_check: d.tran_edge_check });
+
+// An engine older than this module does not say what it filled in, which worst reading it judged or where a search stopped.
+const current = (r) => {
+  if (r.binding && !r.effective_analysis) throw new Error("the circuit engine is older than this module; rebuild the pavane service from the SDK that pavane-service/sdk.pin names");
+  return r;
+};
+const asked = async (method, params, options) => current(await engine().run(method, params, options));
+const effectiveOf = (a) => ({ conditions: a.conditions.slice(0, 60).map((c) => present({ process_corner: c.process_corner, temp_c: num(c.temp_c), vsupp_v: num(c.vsupp_v) })),
+  tran_edge_check: a.tran_edge_check });
+const effective = (r) => (r.effective_analysis ? { effective_analysis: effectiveOf(r.effective_analysis) } : {});
 
 // The two measurement stages apart. Absent when the SDK does not say.
 const stagesOf = (e) => Object.fromEntries(["ac", "tran"].flatMap((stage) => (typeof e[stage + "_converged"] === "boolean"
@@ -87,15 +93,15 @@ const bindingOf = (b) => {
 
 // ---- simulate ----------------------------------------------------------------
 async function simulate(p, ctx) {
-  const r = await engine().run("simulate", { ...circuitOf(p), analysis: analysisInput(p) }, { timeoutMs: SIMULATE_MS, signal: ctx.signal });
+  const r = await asked("simulate", { ...circuitOf(p), analysis: analysisInput(p) }, { timeoutMs: SIMULATE_MS, signal: ctx.signal });
   const evidence = (r.evidence ?? []).slice(0, 60).map((e, i) => ({
     condition: i, converged: !!e.converged, ...stagesOf(e), instrument_failure: e.instrument_failure ? cut(e.instrument_failure, 64) : null,
     metrics: Object.entries(e.observations ?? {}).filter(([name, v]) => !name.startsWith("opa.") && num(v) !== null).slice(0, 32).map(([name, value]) => ({ name: cut(name, 96), value })),
   }));
   const status = r.status === "OK" || r.status === "SIM_ERROR" ? r.status : "INVALID_INPUT";
   const warned = convergenceWarning(evidence);
-  const diagnostics = [...(warned ? [{ code: "NOT_CONVERGED", message: warned, path: "" }] : []), ...diagnosticsOf(r.diagnostics ?? r.importWarnings ?? r.warnings)].slice(0, 16);
-  const data = { status, evidence, diagnostics, ...(r.binding ? { model_id: cut(r.binding.model_id, 64) } : {}), independently_verified: false };
+  const diagnostics = [...(warned ? [{ code: "NOT_CONVERGED", message: warned, path: "" }] : []), ...diagnosticsOf(notes(r.diagnostics, r.importWarnings, r.warnings))].slice(0, 16);
+  const data = { status, evidence, diagnostics, ...effective(r), ...(r.binding ? { model_id: cut(r.binding.model_id, 64) } : {}), independently_verified: false };
   const first = evidence[0]?.metrics.map((m) => m.name + " " + Number(m.value.toPrecision(5))).join(", ");
   return { data, summary: cut(status === "INVALID_INPUT" ? refusal(r) : (warned ? warned + ". " : "") + "simulated " + evidence.length + " condition(s)" + (data.model_id ? " with the " + modelName(data.model_id) + " models" : "") + ", " + status + (first ? ": " + first : "") + " (not a verification)", 300) };
 }
@@ -114,15 +120,14 @@ async function saveDesign(p, ctx) {
   const models = modelsOf(ctx);
   const criteria = p.criteria.map((c) => ({ id: c.id ?? c.metric, metric: c.metric, min: c.min ?? null, max: c.max ?? null }));
   const conditions = (p.conditions?.length ? p.conditions : [{}]).map(conditionRow);
-  const tran_edge_check = p.tran_edge_check ?? DEFAULT_TRAN_EDGE;
-  const draft = { criteria, conditions, tran_edge_check };
+  const draft = { criteria, conditions, tran_edge_check: p.tran_edge_check };
   const circuit = circuitOf(p);
   ctx.progress?.("checking the circuit and specification");
   // The engine's check is what names the circuit, the spec and the conditions by hash (and refuses bad input).
-  const r = await engine().run("check", { ...circuit, spec: specOf(draft), analysis: analysisOf(draft) }, { timeoutMs: CHECK_MS, signal: ctx.signal });
+  const r = await asked("check", { ...circuit, spec: specOf(draft), analysis: analysisOf(draft) }, { timeoutMs: CHECK_MS, signal: ctx.signal });
   if (!r.binding) throw new Error(refusal(r));
   const value = { name: p.name, ir_json: irText(r.ir ?? circuit.ir), circuit_ir_hash: r.binding.circuit_ir_hash, candidate_id: r.binding.candidate_id,
-    ...draft, constraint_set_hash: r.binding.constraint_set_hash, analysis_config_hash: r.binding.analysis_config_hash, status: "active", superseded_by: null };
+    ...draft, tran_edge_check: r.effective_analysis.tran_edge_check, constraint_set_hash: r.binding.constraint_set_hash, analysis_config_hash: r.binding.analysis_config_hash, status: "active", superseded_by: null };
   const existing = await findBy(models, "design", (v) => v.name === p.name);
   const data = { ...(existing ? { design_id: existing.id } : {}), created: !existing, candidate_id: value.candidate_id, circuit_ir_hash: value.circuit_ir_hash, diagnostics: diagnosticsOf(r.importWarnings) };
   return { ...change("design", existing, value), data, summary: cut((existing ? "replaced design " : "saved design ") + p.name + " (" + value.candidate_id + ")", 300) };
@@ -134,20 +139,10 @@ async function readDesign(ctx, id) {
 }
 
 // ---- check -------------------------------------------------------------------
-const violation = (c, v) => Math.max(c.min === null ? -Infinity : c.min - v, c.max === null ? -Infinity : v - c.max);
-
 export function checkValue(design, r) {
   const records = r.evidence ?? [];
-  const criteria = (r.criteria ?? []).slice(0, 16).map((row) => {
-    const bounds = { min: num(row.min), max: num(row.max) };
-    // Over several conditions the engine gives one reading per evidence id: the one furthest past (or nearest) its limit is the worst.
-    const readings = row.measured && typeof row.measured === "object"
-      ? Object.entries(row.measured).map(([id, v]) => ({ v: num(v), condition: records.findIndex((e) => e.id === id) }))
-      : [{ v: num(row.measured), condition: records.length === 1 ? 0 : -1 }];
-    const worst = readings.filter((x) => x.v !== null).sort((a, b) => violation(bounds, b.v) - violation(bounds, a.v))[0];
-    return { id: cut(row.id, 64), metric: cut(row.metric, 64), ...bounds, status: row.status,
-      worst_value: worst?.v ?? null, worst_condition: worst && worst.condition >= 0 ? worst.condition : null };
-  });
+  const criteria = (r.criteria ?? []).slice(0, 16).map((row) => ({ id: cut(row.id, 64), metric: cut(row.metric, 64), min: num(row.min), max: num(row.max), status: row.status,
+    worst_value: num(row.worst_value), worst_condition: Number.isInteger(row.worst_condition_index) ? row.worst_condition_index : null }));
   const columns = criteria.length ? criteria.map((c) => c.metric) : design.value.criteria.map((c) => c.metric);
   return {
     design_id: design.design.id, design_revision: design.design.revision, verdict: r.verdict, reason: cut(r.reason ?? r.verdict, 64), binding: bindingOf(r.binding),
@@ -155,21 +150,21 @@ export function checkValue(design, r) {
     criteria, conditions: design.value.conditions,
     evidence: records.slice(0, 60).map((e, i) => ({ id: cut(e.id, 200), condition: i, converged: !!e.converged, ...stagesOf(e), instrument_failure: e.instrument_failure ? cut(e.instrument_failure, 64) : null,
       values: columns.map((m) => num(e.observations?.[m])) })),
-    diagnostics: diagnosticsOf(r.diagnostics ?? r.warnings), independently_verified: false,
+    diagnostics: diagnosticsOf(notes(r.diagnostics, r.warnings)), ...effective(r), independently_verified: false,
   };
 }
 
 async function checkDesign(p, ctx) {
   const design = await readDesign(ctx, p.design);
   ctx.progress?.("simulating " + design.value.conditions.length + " condition(s)");
-  const r = await engine().run("check", { ir: design.ir, spec: specOf(design.value), analysis: analysisOf(design.value) }, { timeoutMs: CHECK_MS, signal: ctx.signal });
+  const r = await asked("check", { ir: design.ir, spec: specOf(design.value), analysis: analysisOf(design.value) }, { timeoutMs: CHECK_MS, signal: ctx.signal });
   const value = checkValue(design, r);
   await readDesign(ctx, p.design); // deleted while simulating: nothing to store a result for
   const existing = await findBy(modelsOf(ctx), "check", (v) => v.design_id === design.design.id);
-  // Designs saved before v3 became the default hold "v1", and keep it until they are saved again.
+  // Designs saved while "v1" was the default hold it, and keep it until they are saved again.
   // Only the transient stage depends on the bench.
   const oldBench = design.value.tran_edge_check === "v1" && value.evidence.some((e) => !e.converged && !e.instrument_failure && e.tran_converged !== true);
-  const warned = convergenceWarning(value.evidence) + (oldBench ? "; this design uses slew bench v1, save it again with tran_edge_check v3" : "");
+  const warned = convergenceWarning(value.evidence) + (oldBench ? "; this design uses the older slew bench v1, save it again without tran_edge_check" : "");
   return { ...change("check", existing, value),
     data: { design_id: value.design_id, verdict: value.verdict, reason: value.reason, independently_verified: false, meaning: cut(warned ? warned + ". Not a design verification" : MEANING_CHECK, 200) },
     summary: cut(design.value.name + ": " + value.verdict + " (" + value.reason + "); " + (warned ? warned + "; " : "") + "a simulation check, not a design verification", 300) };
@@ -177,25 +172,10 @@ async function checkDesign(p, ctx) {
 
 // ---- search ------------------------------------------------------------------
 const historyRow = (h) => ({ eval: h.eval, candidate_id: h.candidate_id, score: num(h.score), verdict: h.verdict, accepted: !!h.accepted });
-const bestOf = (best, hash) => ({ candidate_id: best.candidate_id, circuit_ir_hash: hash, ir_json: irText(best.ir), score: num(best.score), verdict_at_search: best.verdict_at_search, eval: best.eval });
+const bestOf = (best, hash) => ({ candidate_id: best.candidate_id, circuit_ir_hash: hash, ir_json: irText(best.ir), score: num(best.score), verdict_at_search: best.verdict_at_search, eval: best.eval,
+  // Only when something did not converge: it is all the card needs them for, and the model has a size limit.
+  ...(notConverged(best.evidence) ? { evidence: best.evidence.slice(0, 60).map((e, i) => ({ condition: i, converged: !!e.converged, ...stagesOf(e), instrument_failure: e.instrument_failure ? cut(e.instrument_failure, 64) : null })) } : {}) });
 
-// Variables whose best value sits on the search's own min or max: the search could not look past it, so a wider range may do better.
-// The engine rounds a tried value to six significant digits, so a limit with more digits is met to within that.
-const onLimit = (v, limit) => Math.abs(v - limit) <= Math.abs(limit) * 1e-5;
-export function atBounds(variables, best, modelLimits = []) {
-  if (!best) return [];
-  const components = JSON.parse(best.ir_json).components ?? [];
-  return variables.flatMap((asked) => {
-    // The range really searched: the device models may end before the one asked for.
-    const limit = modelLimits.find((l) => l.component === asked.component && l.param === asked.param);
-    const x = { ...asked, min: limit?.min ?? asked.min, max: limit?.max ?? asked.max };
-    const value = num(components.find((c) => c.id === x.component)?.params?.[x.param]);
-    // A range of one value is a fixed parameter, not a limit the user could have meant to search past.
-    if (value === null || x.min === x.max) return [];
-    const bound = onLimit(value, x.max) ? "max" : onLimit(value, x.min) ? "min" : null;
-    return bound ? [{ component: x.component, ...(x.match?.length ? { match: x.match } : {}), param: x.param, bound, value, ...(limit?.[bound] === undefined ? {} : { model_limit: true }) }] : [];
-  });
-}
 const listed = (items, text, n, rest) => items.slice(0, n).map(text).join(rest.sep) + (items.length > n ? rest.more(items.length - n) : "");
 // Only a range the caller chose can be widened; where the device models end, it cannot.
 const limitText = (hits) => {
@@ -222,29 +202,30 @@ async function sizeSearch(p, ctx) {
       throw new Error("the circuit engine is too old for this matching; rebuild the pavane service, then search again");
   }
   const base = { design_id: design.design.id, design_revision: design.design.revision, max_evals: maxEvals, wall_s: SEARCH_MS / 1000,
-    variables: p.variables, independently_verified: false };
+    variables: p.variables, ...(p.strategy ? { strategy: p.strategy } : {}), independently_verified: false };
   // What the engine would bind this search to, asked for first: a search stopped part-way has no final answer to take it from.
-  const measured = await engine().run("simulate", { ir: design.ir, analysis: analysisOf(design.value) }, { timeoutMs: CHECK_MS, signal: ctx.signal });
+  const measured = await asked("simulate", { ir: design.ir, analysis: analysisOf(design.value) }, { timeoutMs: CHECK_MS, signal: ctx.signal });
   const startBinding = measured.binding ? { ...bindingOf(measured.binding), constraint_set_hash: design.value.constraint_set_hash, seed: p.seed ?? 0 } : null;
   const started = Date.now(), history = [];
-  let best = null, limits = [];
+  let best = null, limits = [], bounds = [];
   const limited = () => (limits.length ? { model_limits: limits } : {});
   // What is known so far, kept if the job is cancelled or runs out of time. An earlier best candidate is never traded for none.
   const earlierBest = !!existing?.value.best;
-  const warning = (found) => { const hits = atBounds(p.variables, found, limits); return hits.length ? "; " + limitText(hits) : ""; };
+  const warning = (found, hits) => [found ? convergenceWarning(found.evidence) : "", limitText(hits)].filter(Boolean).map((text) => "; " + text).join("");
   const onProgress = (step) => {
     if (step.model_limits) limits = step.model_limits;
     if (step.row) history.push(historyRow(step.row));
-    if (step.best?.circuit_ir_hash) best = bestOf(step.best, step.best.circuit_ir_hash);
+    if (step.best?.circuit_ir_hash) { best = bestOf(step.best, step.best.circuit_ir_hash); bounds = boundsOf(step.best.at_bounds); }
     ctx.progress?.("evaluation " + step.eval + " of " + step.max_evals + (num(step.best_score) === null ? "" : ", best score " + Number(step.best_score.toPrecision(3))));
-    if (best || !earlierBest) ctx.checkpoint?.({ ...change("search", existing, { ...base, ...limited(), state: "partial", termination: "interrupted", evals: step.eval + 1,
+    if (best || !earlierBest) ctx.checkpoint?.({ ...change("search", existing, { ...base, ...limited(), state: "partial", termination: "interrupted", evals: step.eval + 1, ...effective(measured), at_bounds: bounds,
       elapsed_s: Math.round((Date.now() - started) / 100) / 10, binding: startBinding, best, history: history.slice(-200), history_truncated: history.length > 200 || history.length < step.eval + 1,
-      diagnostics: [] }), summary: cut(design.value.name + ": search stopped early after " + (step.eval + 1) + " evaluation(s)" + warning(best), 300) });
+      diagnostics: [] }), summary: cut(design.value.name + ": search stopped early after " + (step.eval + 1) + " evaluation(s)" + warning(best, bounds), 300) });
   };
   const r = await engine().run("search", { ir: design.ir, spec: specOf(design.value), analysis: analysisOf(design.value), variables: p.variables,
-    maxEvals, seed: p.seed ?? 0, step: p.step ?? 0.25 }, { timeoutMs: SEARCH_MS, signal: ctx.signal, onProgress });
+    maxEvals, seed: p.seed ?? 0, step: p.step ?? 0.25, ...(p.strategy ? { strategy: p.strategy } : {}) }, { timeoutMs: SEARCH_MS, signal: ctx.signal, onProgress });
   // A refused request is an error with the engine's reasons, not a result; so is a run with no candidate when an earlier one has one.
   if (r.termination === "invalid_input" || r.status === "INVALID_INPUT" || !r.termination) throw new Error(refusal(r));
+  current(r);
   if (!r.best && earlierBest) throw new Error("the search found no candidate (" + r.termination + "); the earlier result is kept");
   if (r.best) {
     // The full hash of the best circuit comes from the engine: from the search itself, or else from measuring that circuit once.
@@ -257,14 +238,14 @@ async function sizeSearch(p, ctx) {
   limits = r.model_limits ?? [];
   const state = r.termination === "max_evals" ? "complete" : r.best ? "partial" : "failed";
   const rows = (r.history ?? []).map(historyRow);
-  const value = { ...base, ...limited(), state, termination: r.termination, evals: r.evals ?? 0, elapsed_s: num(r.elapsed_s) ?? 0, binding: bindingOf(r.binding), best: r.best ? best : null,
+  bounds = r.best ? boundsOf(r.at_bounds) : [];
+  const value = { ...base, ...limited(), ...effective(r), ...(r.strategy ? { strategy: r.strategy } : {}), at_bounds: bounds, state, termination: r.termination, evals: r.evals ?? 0, elapsed_s: num(r.elapsed_s) ?? 0, binding: bindingOf(r.binding), best: r.best ? best : null,
     history: rows.slice(-200), history_truncated: rows.length > 200, diagnostics: diagnosticsOf(r.diagnostics) };
-  const hits = atBounds(p.variables, value.best, limits);
   return { ...change("search", existing, value),
     data: { design_id: value.design_id, state, termination: value.termination, evals: value.evals, best_verdict: value.best?.verdict_at_search ?? null,
       best_candidate_id: value.best?.candidate_id ?? null, independently_verified: false, meaning: MEANING_SEARCH, ...limited(),
-      ...(hits.length ? { at_bounds: hits, advice: cut(limitText(hits), 300) } : {}) },
-    summary: cut(design.value.name + ": search " + state + " (" + value.termination + "), " + value.evals + " evaluation(s)" + (value.best ? ", best " + value.best.candidate_id + " " + value.best.verdict_at_search : "") + "; not verified" + warning(value.best), 300) };
+      ...(bounds.length ? { at_bounds: bounds, advice: cut(limitText(bounds), 300) } : {}) },
+    summary: cut(design.value.name + ": search " + state + " (" + value.termination + "), " + value.evals + " evaluation(s)" + (value.best ? ", best " + value.best.candidate_id + " " + value.best.verdict_at_search : "") + "; not verified" + warning(value.best, bounds), 300) };
 }
 
 // ---- delete ------------------------------------------------------------------
@@ -312,8 +293,9 @@ async function showResult(p, ctx) {
   }
   if (search) rows.push({ label: "尺寸搜尋", value: cut((isStale(design, search) ? "已過期：" : "") + search.state + "（" + search.termination + "），" + search.evals + " 次" + (search.best ? "，最佳 " + search.best.candidate_id + " " + search.best.verdict_at_search : "") + modelNote(search), 240) });
   // Next to the design name, so a long list of criteria and rules cannot push it off the card.
-  const hits = search && !isStale(design, search) ? atBounds(search.variables, search.best, search.model_limits) : [];
-  rows.splice(1, 0, ...convergenceRows(check?.evidence), ...limitRows(hits));
+  const fresh = search && !isStale(design, search) ? search : null;
+  const hits = fresh ? fresh.at_bounds ?? boundsBefore(fresh) : [];
+  rows.splice(1, 0, ...convergenceRows(check?.evidence), ...convergenceRows(fresh?.best?.evidence, "最佳解收斂"), ...limitRows(hits));
   const note = { label: "注意", value: "模擬結果，不是設計驗證" };
   return { operations: [{ op: "object.create", type: "info-card", props: { title: "Pavane 電路結果", rows: [...rows.slice(0, 23), note] } }],
     method: "Pavane SDK results stored for " + design.design.id, data: { design_id: design.design.id, stale },

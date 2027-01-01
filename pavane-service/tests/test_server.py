@@ -11,6 +11,8 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 STUB = os.path.join(HERE, "stub")
+sys.path.insert(0, ROOT)
+from estampes_pavane.ops import compact  # noqa: E402
 
 
 class Conn:
@@ -162,6 +164,14 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         for n in range(3):
             await self.c.send("simulate", {"ir": {"do": "sleep"}}, rid=str(n))
         self.assertEqual((await self.c.call("simulate", {"ir": {}}, rid="x"))["error"]["code"], "resource_limit")
+
+
+
+
+class CompactTest(unittest.TestCase):
+    def test_history_rows_drop_their_per_evaluation_details(self):
+        row = {"eval": 1, "candidate_id": "c", "score": 0.5, "verdict": "FAIL", "accepted": True, "stages": [{}], "moves": [{}]}
+        self.assertEqual(sorted(compact(row)), ["accepted", "candidate_id", "eval", "score", "verdict"])
 
 
 if __name__ == "__main__":

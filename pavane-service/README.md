@@ -38,7 +38,7 @@ process, memory and CPU limits.
 | `health` | | versions; an error if the engine or ngspice is missing |
 | `simulate` | `ir` or `netlist`, `analysis?`, `timeoutMs?` | measurements and evidence |
 | `check` | `ir` or `netlist`, `spec`, `analysis?`, `timeoutMs?` | `PASS` / `FAIL` / `INCOMPLETE` / `SIM_ERROR` / `INVALID_INPUT` |
-| `search` | `ir` or `netlist`, `spec`, `variables`, `analysis?`, `seed?`, `maxEvals?`, `step?`, `timeoutMs?` | best candidate and history; sends `{v, id, progress}` frames first |
+| `search` | `ir` or `netlist`, `spec`, `variables`, `analysis?`, `seed?`, `maxEvals?`, `step?`, `strategy?`, `timeoutMs?` | best candidate and history (rows without the SDK's per-evaluation `stages` and `moves`, which would not fit a reply); sends `{v, id, progress}` frames first |
 | `cancel` | `target` (a request id) | `{cancelled}` |
 
 Error codes: `bad_request`, `unsupported`, `timeout`, `cancelled`,

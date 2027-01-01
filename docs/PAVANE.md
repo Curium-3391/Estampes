@@ -29,10 +29,11 @@ A circuit is SPICE netlist text (the SDK's allow-list parser) or `circuit-ir/1` 
 
 - `PASS` means the simulated readings met the criteria under the listed conditions and models. It is **not** a design verification, and `independently_verified` is always `false`.
 - Missing evidence is never `PASS`.
-- Slew rate is measured on the SDK's `v3` bench unless `tran_edge_check` names another. A design saved before this default keeps `v1`, under which a fast circuit is reported as not converged and the slew rate is not judged; save it again to change it.
+- What you do not name, the engine chooses: conditions and the slew-rate bench (`v3` with the pinned SDK). Replies and stored checks and searches say what was used (`effective_analysis`), and a saved design keeps the bench it was saved with. A design saved while `v1` was the default keeps `v1`, under which a fast circuit is reported as not converged and the slew rate is not judged; save it again to change it.
+- The worst reading of each criterion, and the condition it came from, are the engine's (`worst_value`, `worst_condition`). A criterion with a missing reading has no worst value.
 - When the engine reports a condition as not converged, the replies and result cards say so next to the verdict, naming the stage (AC or transient). Evidence keeps `ac_converged`, `tran_converged`, `ac_failure` and `tran_failure`; an Estampes older than this refuses a stored check that has them. The verdict itself stays the engine's.
 - A finished search means its budget ran out, not that the specification is met. Its best candidate must be saved and checked.
-- Every verdict and hash comes from the engine; Estampes computes none.
+- Every verdict, worst reading, size limit and hash comes from the engine; Estampes computes none.
 
 ## Stored data
 
@@ -50,7 +51,7 @@ A second, read-only module over the three stored models. It asks for `module.mod
 
 The image has two sets of MOS models. `NMOS_OTA` / `PMOS_OTA` netlist lines use the built-in Level-1 card. `X` lines naming `sky130_fd_pr__nfet_01v8` / `sky130_fd_pr__pfet_01v8` (w and l in µm) use SkyWater SKY130, with a `process_corner` of `tt`, `ss`, `ff`, `sf` or `fs` per condition. A circuit uses one set, not both. No other SKY130 device is included.
 
-SKY130 has models for W from 0.36 µm (nfet) or 0.42 µm (pfet) and L from 0.15 µm, both up to 100 µm. `simulate_netlist` refuses a size outside that and says which; `check_design` fails it on the `device_geometry` rule. A size search keeps its `min`/`max` inside the range (also for matched ratios), reports the narrowed bounds in `model_limits`, and says so when the best candidate sits on one. Result cards name the models (Level-1 or SKY130) each result came from.
+SKY130 has models for W from 0.36 µm (nfet) or 0.42 µm (pfet) and L from 0.15 µm, both up to 100 µm. The engine enforces this: `simulate_netlist` refuses a size outside it and says which (`MODEL_GEOMETRY`); `check_design` fails it on the `device_geometry` rule. A size search keeps its `min`/`max` inside the range (also for matched ratios), reports the narrowed bounds in `model_limits`, and says so when the best candidate sits on one. Result cards name the models (Level-1 or SKY130) each result came from.
 
 SKY130 is slower: in a two-CPU container, a 5T OTA search of 20 evaluations over 3 conditions took about 90 s. A long search can reach the engine's 10-minute limit and then returns a partial result.
 
@@ -58,7 +59,7 @@ There are no waveform plots: the engine returns scalar readings.
 
 ## Tests
 
-`node --test tests/pavane-module.test.js`. The last test uses the real engine when `PAVANE_SDK_SRC` names the SDK's `sdk/src` and ngspice is installed; otherwise it is skipped, as in CI.
+`node --test tests/pavane-module.test.js`. Two tests use the real engine when `PAVANE_SDK_SRC` names the SDK's `sdk/src` and ngspice is installed, and the SKY130 one also needs `PAVANE_SKY130_LIB` to name the entry file beside its model files; otherwise they are skipped, as in CI.
 
 ## Matched components
 
@@ -78,11 +79,28 @@ only. Without
 `match` the search changes each component on its own. A pavane service built
 with an SDK that has no matching is refused rather than ignoring `match`.
 
+## How a size search moves
+
+By default the engine moves all variables together (`joint`). `strategy:
+"coordinate"` changes one at a time, as searches did before: with the same seed
+it gives the same candidates as the previous SDK. The same seed therefore gives
+a different result than before unless you ask for `coordinate`. The result card
+warns when the best candidate's readings did not converge.
+
 ## A best candidate on a search limit
 
-When the best candidate's value for a variable equals that variable's `min` or
-`max`, `size_search` reports it (`at_bounds`, `advice`) and the result card shows
-it: the search could not look past the limit, so widen the range and search again.
+When the engine reports that the best candidate sits on a variable's limit,
+`size_search` says so (`at_bounds`, `advice`) and the result card shows it: the
+search could not look past that limit, so widen the range and search again, or,
+for a device model's limit, change something else. Searches stored before the
+engine reported this are still read by comparing the best values with the ranges.
+
+## Upgrading
+
+Rebuild the pavane service together with Estampes. A service built from an older
+SDK is refused with that instruction. Stored designs, checks and searches stay
+as they are and are not marked out of date by the upgrade. Going back to an older
+Estampes, it refuses stored checks and searches that carry the new fields.
 
 ## Gate area limit
 
