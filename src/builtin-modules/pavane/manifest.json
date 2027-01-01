@@ -1233,6 +1233,7 @@
         "zh-TW": "模擬電路"
       },
       "description": "Measure one circuit with ngspice (DC gain, bandwidth, phase margin, slew rate) under the listed conditions. Judges no specification and stores nothing. A simulation reading is not a verified design.",
+      "keywords": ["電路", "模擬", "仿真", "電壓", "電阻", "電容", "分壓", "並聯", "串聯", "濾波", "穩壓", "放大器"],
       "target": "none",
       "needs": [
         "pavane.compute"
@@ -1517,6 +1518,7 @@
         "zh-TW": "儲存設計與規格"
       },
       "description": "Store a circuit with its pass criteria and conditions, to check or size later. Saving under an existing name replaces that design, and older results then count as stale. Runs in the background: check the job for the design id.",
+      "keywords": ["儲存電路", "電路設計", "通過條件"],
       "target": "none",
       "needs": [
         "pavane.compute",
@@ -1725,6 +1727,7 @@
         "zh-TW": "依規格檢查設計"
       },
       "description": "Run the hard circuit rules, simulate every condition and judge each criterion of a saved design. PASS only means the simulated readings meet the criteria under the listed models and conditions; it is not a design verification. Missing evidence is never PASS. Runs in the background.",
+      "keywords": ["電路檢查", "驗證規格", "是否達標"],
       "target": "none",
       "needs": [
         "pavane.compute",
@@ -1795,6 +1798,7 @@
         "zh-TW": "搜尋元件尺寸"
       },
       "description": "Search a saved design's parameter values (same topology) towards its criteria, within your bounds (SKY130 sizes are kept in range). Keep parts equal (input pair, mirror) with a variable's `match` (or {component, ratio} for 1:2). Background job; cancelling keeps what was found. The best candidate is not verified: save and check it. Finishing does not mean the specification is met.",
+      "keywords": ["元件尺寸", "電晶體尺寸", "參數最佳化", "sizing"],
       "target": "none",
       "needs": [
         "pavane.compute",
@@ -2061,6 +2065,7 @@
         "zh-TW": "刪除設計"
       },
       "description": "Delete a saved design with its check and search results, for good. First call without confirm: nothing is deleted and you get what would go and a confirm code. Ask the user, and only when they agree call again with that code. Never delete a design the user did not agree to.",
+      "keywords": ["刪除電路", "刪除設計"],
       "target": "none",
       "needs": [
         "module.storage.write"
@@ -2100,6 +2105,7 @@
         "zh-TW": "顯示設計結果"
       },
       "description": "Put an information card for a saved design on a document: the last check, the last search, and whether they are out of date.",
+      "keywords": ["檢查結果", "結果卡片"],
       "target": "document-or-new",
       "needs": [
         "module.storage.write",
