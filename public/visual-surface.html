@@ -1879,6 +1879,8 @@ const cleanItems=list=>(Array.isArray(list)?list:[]).filter(it=>it&&/^wi-\d{1,4}
  .map(it=>({id:it.id,imageId:it.imageId,width:Number(it.width),height:Number(it.height),placement:it.placement??{},label:String(it.label??"").slice(0,40),set:typeof it.set==="string"&&it.set.split("#")[0]===it.imageId?it.set:it.copy?null:it.imageId}));
 function applyInput(args){
  if(!args)return;
+ // A module run or job check: which canvas, if any, comes with the result. Not the sample picture meanwhile.
+ if(typeof args.job==="string"||(typeof args.module==="string"&&typeof args.capability==="string")){showDataOnly(true);return;}
  // A workspace call's input has no layout yet; wait for its result.
  if(typeof args.workspaceId==="string"&&!args.workspace)return;
  const wsArg=args.workspace&&cleanItems(args.workspace.items).length?args.workspace:null;
@@ -1971,13 +1973,16 @@ async function completeViews(list){
 // changed host output/metadata still refreshes the canvas.
 let hostResultKey=null;
 function applyHostResult(result){
- const r=result?.structuredContent;
+ let r=result?.structuredContent;
  // A module result with no canvas (models.get, a calculation) opens this widget too, because execute_module declares it
  // statically. With nothing loaded there is nothing to show: say so, not the sample picture (#304).
- if(r?.kind==="estampes.module_result"){if(!gotResult&&!imageId&&!pair&&!ws){rootEl.classList.add("data-only");}return;}
+ // A job with no canvas and a refused call have nothing to show either; a job on a canvas shows that canvas.
+ if(r?.kind==="estampes.module_result"||(r?.kind==="estampes.module_job"&&!r.imageId)||result?.isError){showDataOnly();return;}
+ if(r?.kind==="estampes.module_job")result={...result,structuredContent:{...r,kind:"estampes.visual_surface"}};
  // Panels opened on a workspace come with no canvas to draw.
  if(r?.kind==="estampes.surface_state"){workbenchApi?.reload();return;}
  if(r?.kind!=="estampes.visual_surface")return;
+ r=result.structuredContent;
  const meta=result?._meta??window.openai?.toolResponseMetadata??{};
  const key=JSON.stringify([r,meta]);
  if(key===hostResultKey)return;
@@ -1987,6 +1992,12 @@ function applyHostResult(result){
  diagNote({source:"host result ("+(result?._meta?"_meta":"no _meta")+")",sourceAt:Date.now()});
  applyResult(result);hostResultKey=key;
  workbenchApi?.reload();
+}
+function showDataOnly(pending=false){
+ if(gotResult||imageId||pair||ws)return;
+ rootEl.classList.add("data-only");
+ const note=scope.querySelector("#data-only"),key=pending?"vs.dataOnly.pending":"vs.dataOnly.text";
+ note.dataset.i18n=key;note.textContent=t(key);
 }
 let backgroundResult=null,backgroundShown=false;
 // Which card this is for its canvas (see stampCard in server.js). When a newer one exists this one folds to a line; it is hidden, not
@@ -2005,6 +2016,7 @@ function supersede(newest){
 }
 function showBackground(result,key){
  backgroundResult={result,key};hostResultKey=key;
+ rootEl.classList.remove("data-only");
  rootEl.classList.add("background-run");document.body.classList.add("estampes-background");
  let note=rootEl.querySelector(":scope > .background-note");
  if(!note){note=el("div",{className:"background-note",role:"status"});rootEl.prepend(note);}

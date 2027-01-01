@@ -44,7 +44,7 @@ Estampes exposes its tools at `/mcp`. Users never name them; the AI chooses. Thi
 | `execute_module` | Run a capability of an **enabled** module (for example Graph's `plot_function`) on a canvas, or on a new blank canvas. Returns object ids, the scene revision and a preview image. `present: false` runs it in the background: the user's canvas is not reopened (only a one-line note with a 顯示畫布 button), for iterative tuning before `present_visual` shows the final result. |
 | `compute_module` | Same run as `execute_module` (same arguments without `present`, same checks) but with no UI resource, so the host opens no card. For calculations and intermediate steps; show the canvas afterwards with `present_visual`. |
 | `read_module_data` | Read the data a module stores (its model instances, for example a simulator report) without opening a canvas card: list the instances, or read one with `model` and `id`. Read-only; the module must be enabled. Use it instead of `execute_module` `models.get`, which is bound to the canvas widget. |
-| `get_module_job` | Check a background job started by `execute_module` (for example plate solving): status, progress, result and created objects; can wait up to 25 s. See [Background jobs](MODULES.md#background-jobs). |
+| `get_module_job` | Check a background job started by `execute_module` (for example plate solving): status, progress, result and created objects; can wait up to 25 s; no card. See [Background jobs](MODULES.md#background-jobs). |
 | `cancel_module_job` | Stop a background job that is still running; its result is not applied. |
 | `get_surface_state`, `manage_surface_panels` | Read which panels are open on a canvas and their layouts; open, close or arrange panels. `manage_surface_panels` also shows the Visual Surface, so it is how the calculator opens beside a canvas. See [Surfaces](SURFACES.md). |
 | `add_image_layer` | Promote the base image into an editable layer, or copy another canvas (with its objects and marks) in as independent layers. PNG transparency is kept; the source is never modified. See [Canvas reads](CANVAS-READS.md). |
@@ -145,9 +145,9 @@ with `present_visual`.
 open the canvas in the chat. When tuning a module result over several runs,
 pass `execute_module({..., present: false})`; the run still returns its
 preview image and revision (and refuses a stale `expectedRevision`), but the
-chat shows only a one-line background note. Polling a running job with
-`get_module_job` is shown the same way; the finished job opens the canvas.
-To open no card at all, use `compute_module` instead.
+chat shows only a one-line background note. To open no card at all, use
+`compute_module` instead. Checking a background job with `get_module_job`
+never opens a card; show the finished canvas with `present_visual`.
 Show the final result with `present_visual({imageId})`, which always opens
 the shared editable canvas. Edits never change image pixels, annotation geometry or
 authorship. The assistant cannot unlock layers or reorder across a locked layer.
