@@ -10,7 +10,7 @@ no network. Estampes works unchanged without it.
 1. Start the sidecar: `PAVANE_SDK_DIR=/path/to/sdk docker compose -f compose.yaml -f compose.pavane.yaml up -d --build`. The override sets `ESTAMPES_PAVANE_SOCKET` for Estampes.
 2. Approve the module in the Store. It asks for `pavane.compute`, `module.storage.write`, `canvas.write` and `workspace.write`.
 
-When `ESTAMPES_PAVANE_SOCKET` is set, `/healthz` shows `pavane` with the SDK and ngspice versions, or why it is unavailable (also while the module is disabled).
+When `ESTAMPES_PAVANE_SOCKET` is set and the module is enabled, `/healthz` shows `pavane` with the SDK and ngspice versions, or why it is unavailable.
 
 ## Capabilities
 

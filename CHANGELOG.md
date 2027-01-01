@@ -4,6 +4,7 @@ The version in `package.json` is the single source of truth. Earlier milestone d
 
 ## Unreleased
 
+- `/healthz` reports a built-in module (the calculator as `cas`, the circuit engine as `pavane`) only while it is enabled; a module that is not enabled is not probed (#418). Anything that watched these keys on an install where the module is off sees them disappear.
 - Pavane (module 1.3.0): the pinned SDK moves to `a9d4d43`; **rebuild the sidecar image**, an older one is refused. The worst reading of each criterion, the conditions and slew bench actually used, the variables on a limit and the SKY130 size limits now come from the SDK, and the module and sidecar no longer work them out themselves (#418, #420). `size_search` uses the SDK's `joint` search by default, so the same seed gives a different result than before; `strategy: "coordinate"` gives the previous one. Stored results stay valid and are not marked out of date. An older Estampes refuses a check or search stored with the new fields. The module's client and result helpers moved into `src/builtin-modules/pavane/`.
 - `search_capabilities` is far less likely to answer an unrelated request with some module (notably in Chinese), finds simplified-Chinese and mixed-language queries, and the built-in modules carry Chinese search keywords. A module without keywords in the user's language is now harder to find. Measured offline only; see docs/SEARCH-BENCHMARK.md.
 - The tool descriptions say when to use `compute_module` instead of `execute_module` (no card). Not tested with a real model.

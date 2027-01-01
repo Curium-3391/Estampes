@@ -51,7 +51,7 @@ export async function createModuleHost({ storageDir = "", coreVersion, canvases,
   await derivedIndex.load();
   host.derivedIndex = derivedIndex;
   host.derivedState = newDerivedState();
-  // Optional hooks of built-in modules (#174-4): `init(context)` once, after the host exists; `health()` for /healthz under `healthKey`.
+  // Optional hooks of built-in modules (#174-4): `init(context)` once, after the host exists; `health()` for /healthz under `healthKey`, asked only while the module is enabled (#418).
   // A hook that throws never stops the host or another module: init errors are logged to the audit, a failed health reads as unavailable.
   host.initBuiltins = async (context) => {
     for (const b of builtins) {
@@ -62,7 +62,7 @@ export async function createModuleHost({ storageDir = "", coreVersion, canvases,
   host.health = async () => {
     const out = {};
     for (const b of builtins) {
-      if (typeof b.health !== "function" || typeof b.healthKey !== "string") continue;
+      if (typeof b.health !== "function" || typeof b.healthKey !== "string" || registry.record(b.manifest.id)?.state !== "enabled") continue;
       out[b.healthKey] = await Promise.resolve(b.health()).catch((error) => ({ available: false, reason: String(error?.message || error).slice(0, 200) }));
     }
     return out;

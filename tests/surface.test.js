@@ -101,8 +101,9 @@ test("surface over MCP: panels, calculator, plot, layouts per profile, restart",
     for (const n of ["surface_get_state", "surface_apply", "surface_cas"]) assert.deepEqual(tools[n]._meta.ui.visibility, ["app"], n);
     for (const n of ["get_surface_state", "manage_surface_panels"]) assert.notDeepEqual(tools[n]._meta?.ui?.visibility, ["app"], n);
 
-    const health = await (await fetch("http://127.0.0.1:" + s.port + "/healthz")).json();
-    assert.equal(health.cas.available, true);
+    // The calculator is probed only once it is enabled (#418).
+    const healthz = async () => (await fetch("http://127.0.0.1:" + s.port + "/healthz")).json();
+    assert.equal((await healthz()).cas, undefined);
 
     // Enable Graph and the calculator the way the user does, in the Store.
     for (const id of ["org.estampes.graph", "org.estampes.cas"]) {
@@ -110,6 +111,7 @@ test("surface over MCP: panels, calculator, plot, layouts per profile, restart",
       const done = await call(s.client, "store_commit_plan", { planId: prep.structuredContent.plan.planId, consent: prep._meta["estampes/consent"].consent });
       assert.equal(done.structuredContent.result.state, "enabled");
     }
+    assert.equal((await healthz()).cas.available, true);
     const plotted = await call(s.client, "execute_module", { module: "org.estampes.graph", capability: "plot_function", params: { expression: "x^2" }, newCanvas: { kind: "image" } });
     const imageId = (JSON.stringify(plotted.structuredContent).match(/img:[0-9a-f]{16}/) ?? [])[0];
     assert.ok(imageId, "a blank canvas was made");
